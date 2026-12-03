@@ -1,0 +1,19 @@
+[project]
+name = "dbt-connector"
+version = "0.1.0"
+description = "dbt 连接器：解析 dbt manifest 生成 AI 元数据索引与报表表/列白名单"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["dbt_connector*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

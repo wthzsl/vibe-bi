@@ -1,0 +1,477 @@
+/**
+ * 门户验收（M7）：路由守卫、Mock 登录、目录 → 报表渲染、403、admin 菜单。
+ */
+import { App as AntApp } from "antd";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "./App";
+import { api, ApiError } from "./api";
+
+const TOKEN_KEY = "vibe_portal_token";
+
+const SUMMARY = {
+  report_key: "sales_overview",
+  name: "销售月度概览",
+  status: "active",
+  visibility_scope: "all",
+  current_version: 1,
+  updated_at: null,
+};
+
+const CONFIG = {
+  id: "sales_overview",
+  name: "销售月度概览",
+  theme: "corporate-blue",
+  filters: [{ key: "month", type: "date", label: "统计月份", default: "2026-10" }],
+  queries: { q_kpi: { sql: "select 1", params: ["month"] } },
+  components: [
+    {
+      id: "kpi",
+      type: "kpi-row",
+      items: [
+        { label: "销售总额", query: "q_kpi", field: "total_amt", format: "number" },
+        { label: "订单数", query: "q_kpi", field: "order_count", format: "number" },
+      ],
+    },
+  ],
+};
+
+// 自包含 HTML 资产：页面运行时只通过 window.vibeQuery 取数，不内嵌数据/不写 SQL
+const ASSET_HTML =
+  '<!doctype html><html><head><meta charset="utf-8"></head>' +
+  '<body><div id="kpi">加载中</div><script>\n' +
+  'window.vibeQuery("q_kpi", { month: "2026-10" }).then(function (rows) {\n' +
+  '  document.getElementById("kpi").textContent = String(rows[0].total_amt);\n' +
+  "});\n" +
+  "</script></body></html>";
+
+const MANIFEST = {
+  id: "sales_overview",
+  name: "销售月度概览",
+  entry: "index.html",
+  models: ["ads.example_sales"],
+  queries: { q_kpi: { sql: "select 1", params: ["month"] } },
+  export: { enabled: true, queries: ["q_kpi"] },
+};
+
+vi.mock("./api", () => {
+  const viewer = {
+    id: 2,
+    name: "viewer1",
+    external_id: "viewer1",
+    department: "D001",
+    roles: ["viewer"],
+    attributes: { org_code: "D001" },
+  };
+  const admin = {
+    id: 1,
+    name: "dev-admin",
+    external_id: "dev-admin",
+    department: null,
+    roles: ["admin"],
+    attributes: {},
+  };
+
+  const api = {
+    login: vi.fn(async (username: string) => {
+      localStorage.setItem("vibe_portal_token", `tok-${username}`);
+      return `tok-${username}`;
+    }),
+    me: vi.fn(async () =>
+      (localStorage.getItem("vibe_portal_token") ?? "").includes("admin") ? admin : viewer,
+    ),
+    logout: vi.fn(async () => {
+      localStorage.removeItem("vibe_portal_token");
+    }),
+    listDashboards: vi.fn(async () => [
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        visibility_scope: "all",
+        current_version: 1,
+        updated_at: null,
+      },
+    ]),
+    getDashboard: vi.fn(async () => ({
+      report_key: "sales_overview",
+      name: "销售月度概览",
+      status: "active",
+      visibility_scope: "all",
+      config: CONFIG,
+    })),
+    getAsset: vi.fn(async () => ({
+      report_key: "sales_overview",
+      entry: "index.html",
+      html: ASSET_HTML,
+      manifest: MANIFEST,
+    })),
+    query: vi.fn(async (_reportId: string, queryId: string) =>
+      queryId === "q_kpi" ? [{ total_amt: 1286, order_count: 1210 }] : [],
+    ),
+    exportCsv: vi.fn(async () => new Blob(["\ufeff部门,金额\nD001,1286\n"], { type: "text/csv" })),
+    adminUsers: vi.fn(async () => []),
+    adminRoles: vi.fn(async () => []),
+    adminAudit: vi.fn(async () => []),
+    adminUpdateRoles: vi.fn(async () => undefined),
+    adminUpdateAttributes: vi.fn(async () => undefined),
+    updateVisibility: vi.fn(async () => undefined),
+    updateStatus: vi.fn(async () => undefined),
+    listVersions: vi.fn(async () => [
+      {
+        id: 11,
+        version: 2,
+        note: "改标题",
+        created_by: 2,
+        created_at: "2026-11-01T09:00:00",
+        is_current: true,
+      },
+      {
+        id: 10,
+        version: 1,
+        note: "init",
+        created_by: 2,
+        created_at: "2026-10-20T09:00:00",
+        is_current: false,
+      },
+    ]),
+    publish: vi.fn(async () => undefined),
+    rollback: vi.fn(async () => undefined),
+    createShare: vi.fn(async () => ({
+      token: "share-token-1",
+      mode: "link",
+      expires_at: "2026-12-03T09:00:00",
+    })),
+    getShare: vi.fn(async () => ({
+      report_key: "sales_overview",
+      name: "销售月度概览",
+      entry: "index.html",
+      html: ASSET_HTML,
+      manifest: MANIFEST,
+      expires_at: "2026-12-03T09:00:00",
+    })),
+    shareQuery: vi.fn(async (_token: string, _reportId: string, queryId: string) =>
+      queryId === "q_kpi" ? [{ total_amt: 1286, order_count: 1210 }] : [],
+    ),
+  };
+
+  class ApiError extends Error {
+    status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  return {
+    API_BASE: "http://api.test",
+    ApiError,
+    api,
+    getToken: () => localStorage.getItem("vibe_portal_token"),
+    setToken: (token: string | null) => {
+      if (token) localStorage.setItem("vibe_portal_token", token);
+      else localStorage.removeItem("vibe_portal_token");
+    },
+  };
+});
+
+function renderAt(path: string) {
+  // 与 main.tsx 同构：App.useApp() 的 message/modal 需要 antd <App> 上下文
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <AntApp>
+        <App />
+      </AntApp>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  // 默认让查询成功；个别用例自行覆盖
+  vi.mocked(api.getDashboard).mockResolvedValue({
+    report_key: SUMMARY.report_key,
+    name: SUMMARY.name,
+    status: SUMMARY.status,
+    visibility_scope: SUMMARY.visibility_scope,
+    config: CONFIG,
+  });
+});
+
+describe("portal 路由守卫与主流程", () => {
+  it("未登录访问首页会跳到登录页", async () => {
+    renderAt("/");
+    expect(await screen.findByPlaceholderText("如 dev-admin")).toBeInTheDocument();
+    expect(screen.queryByText("报表目录")).not.toBeInTheDocument();
+    expect(api.listDashboards).not.toHaveBeenCalled();
+  });
+
+  it("Mock 登录成功后进入报表目录", async () => {
+    renderAt("/login");
+    const user = userEvent.setup();
+    await user.type(await screen.findByPlaceholderText("如 dev-admin"), "viewer1");
+    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(localStorage.getItem(TOKEN_KEY)).toBe("tok-viewer1");
+  });
+
+  it("报表页以 sandbox iframe 托管发布版 HTML 资产", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/dashboards/sales_overview");
+
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    expect(frame.tagName).toBe("IFRAME");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.srcdoc).toContain("window.vibeQuery");
+    expect(frame.srcdoc).toContain("q_kpi");
+    // 导出按钮已注入报表（悬停可见），宿主容器挂 vibe-report-host 类供全屏/悬停显隐样式命中
+    expect(frame.srcdoc).toContain("vibe-export-btn");
+    expect(frame.closest(".vibe-report-host")).not.toBeNull();
+  });
+
+  it("顶部导航「报表目录」始终回到目录列表，看板右缘有回列表的目录键", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/dashboards/sales_overview");
+    // 高负载下 iframe/目录渲染可能超过默认 1s，统一放宽查找超时
+    await screen.findByTitle("index.html", {}, { timeout: 8000 });
+
+    // 看板右缘工具键：回报表目录列表
+    fireEvent.click(await screen.findByRole("button", { name: "返回报表目录" }, { timeout: 8000 }));
+    expect(
+      await screen.findByText("销售月度概览", {}, { timeout: 8000 }),
+    ).toBeInTheDocument();
+
+    // 再进报表，点顶部「报表目录」同样回列表，不再跳回上次看的报表
+    fireEvent.click(await screen.findByText("销售月度概览", {}, { timeout: 8000 }));
+    await screen.findByTitle("index.html", {}, { timeout: 8000 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "报表目录" }, { timeout: 8000 }));
+    expect(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 8000 }),
+    ).toBeInTheDocument();
+  }, 90000);
+
+  it("iframe 通过 window.vibeQuery 桥接请求，父窗口用会话调 /api/query 回传", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/dashboards/sales_overview");
+
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    const postSpy = vi.spyOn(frame.contentWindow!, "postMessage");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow as Window,
+        data: {
+          source: "vibe-bridge",
+          type: "query",
+          id: "q1",
+          queryId: "q_kpi",
+          params: { month: "2026-10" },
+        },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.query).toHaveBeenCalledWith("sales_overview", "q_kpi", { month: "2026-10" }),
+    );
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "vibe:query-result", id: "q1", ok: true }),
+        "*",
+      ),
+    );
+  });
+
+  it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    Object.defineProperty(window.URL, "createObjectURL", {
+      value: vi.fn(() => "blob:mock"),
+      configurable: true,
+    });
+    Object.defineProperty(window.URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+
+    renderAt("/dashboards/sales_overview");
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    // 导出按钮已下沉到报表内图表卡片（悬停可见），点击后由 iframe 发导出消息给父窗口，
+    // params 为该查询最近一次取数参数（当前页面筛选状态）
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow as Window,
+        data: {
+          source: "vibe-bridge",
+          type: "export",
+          queryId: "q_kpi",
+          params: { month: "2026-10" },
+        },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.exportCsv).toHaveBeenCalledWith("sales_overview", "q_kpi", {
+        month: "2026-10",
+      }),
+    );
+    clickSpy.mockRestore();
+  }, 20000);
+
+  it("无权限报表展示 403 页", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.getAsset).mockRejectedValueOnce(new ApiError(403, "无权查看该报表"));
+    renderAt("/dashboards/sales_overview");
+
+    expect(
+      await screen.findByText("你没有该报表的查看权限，如需开通请联系报表管理员。"),
+    ).toBeInTheDocument();
+  });
+
+  it("admin 看到平台管理菜单，viewer 看不到", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    const adminView = renderAt("/");
+    expect(await screen.findByText("平台管理")).toBeInTheDocument();
+    adminView.unmount();
+
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.queryByText("平台管理")).not.toBeInTheDocument();
+  });
+
+  it("作者本人在卡片右上角菜单里删除（归档）报表", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    // 弹层在 jsdom 里定位在屏外，用 fireEvent 避开 userEvent 的指针位置检查；
+    // 高负载下目录卡片渲染可能超过默认 1s，统一放宽查找超时
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /删\s*除/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /确\s*认\s*删\s*除/ }, { timeout: 10000 }),
+    );
+
+    await waitFor(
+      () => expect(api.updateStatus).toHaveBeenCalledWith("sales_overview", "archived"),
+      { timeout: 10000 },
+    );
+  }, 90000);
+
+  it("已上线报表的菜单里可以下线", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /下\s*线/ }));
+
+    await waitFor(
+      () => expect(api.updateStatus).toHaveBeenCalledWith("sales_overview", "offline"),
+      { timeout: 10000 },
+    );
+  }, 90000);
+
+  it("历史版本弹窗里可以把旧版本回滚上线", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /历\s*史\s*版\s*本/ }));
+
+    // 弹窗先列出两个历史版本（v2 在线，v1 可回滚）
+    expect(await screen.findByText("init")).toBeInTheDocument();
+    expect(screen.getByText("改标题")).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "回滚到此版本" }, { timeout: 10000 }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /确\s*认\s*回\s*滚/ }, { timeout: 10000 }),
+    );
+
+    await waitFor(() => expect(api.rollback).toHaveBeenCalledWith("sales_overview", 10), {
+      timeout: 10000,
+    });
+  }, 120000);
+
+  it("作者在更多操作里生成分享链接（免登录只读，给帆软挂外部链接）", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /生成分享链接/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /生成链接/ }, { timeout: 10000 }));
+
+    await waitFor(() => expect(api.createShare).toHaveBeenCalledWith("sales_overview", 720), {
+      timeout: 10000,
+    });
+    const input = (await screen.findByLabelText(
+      "分享链接地址",
+      {},
+      { timeout: 8000 },
+    )) as HTMLInputElement;
+    expect(input.value).toContain("/s/share-token-1");
+  }, 120000);
+
+  it("分享页 /s/:token 免登录渲染，取数走 shareQuery 而不是登录态接口", async () => {
+    renderAt("/s/share-token-1");
+
+    const frame = (await screen.findByTitle(
+      "index.html",
+      {},
+      { timeout: 8000 },
+    )) as HTMLIFrameElement;
+    expect(frame.srcdoc).toContain("window.vibeQuery");
+    // 不需要登录：没有跳去登录页，也不拉用户画像
+    expect(screen.queryByPlaceholderText("如 dev-admin")).toBeNull();
+    expect(api.me).not.toHaveBeenCalled();
+
+    // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息
+    await waitFor(
+      () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow as Window,
+            data: { source: "vibe-bridge", type: "query", id: "q1", queryId: "q_kpi", params: {} },
+          }),
+        );
+        expect(api.shareQuery).toHaveBeenCalledWith(
+          "share-token-1",
+          "sales_overview",
+          "q_kpi",
+          {},
+        );
+      },
+      { timeout: 8000 },
+    );
+  }, 120000);
+
+  it("非作者本人的普通用户看不到报表操作菜单", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer2");
+    vi.mocked(api.me).mockResolvedValue({
+      id: 3,
+      name: "viewer2",
+      external_id: "viewer2",
+      department: null,
+      roles: ["viewer"],
+      attributes: {},
+    });
+    renderAt("/");
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "销售月度概览 操作" })).toBeNull();
+    expect(screen.queryByText("Offline")).toBeNull();
+    expect(screen.getByText("Online")).toBeInTheDocument();
+  }, 20000);
+});

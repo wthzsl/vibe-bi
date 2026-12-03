@@ -1,0 +1,19 @@
+[project]
+name = "vibe-mcp"
+version = "0.1.0"
+description = "vibe-bi 云端看板开发 MCP 插件（Qoder 远程连平台，本地零依赖）"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.0",
+    "httpx>=0.27",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["vibe_mcp*"]
+
+[project.scripts]
+vibe-mcp = "vibe_mcp.server:main"

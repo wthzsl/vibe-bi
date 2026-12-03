@@ -1,0 +1,312 @@
+/**
+ * 访问令牌页：生成 / 查看 / 撤销 MCP 远程开发用的个人令牌。
+ * 明文只在创建成功时展示一次，之后只能看到前缀；撤销立即失效。
+ */
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useState } from "react";
+
+import { api, ApiError, type ApiToken, type ApiTokenCreated } from "../api";
+import { PageShell } from "../components/PageShell";
+import { StatusTag, type Tone } from "../components/StatusTag";
+import { SPACE } from "../theme/layout";
+
+const SCOPE_OPTIONS = [
+  { value: "workspace:read", label: "读取工作区（workspace:read）" },
+  { value: "workspace:write", label: "写云端文件与存版本（workspace:write）" },
+  { value: "report:publish", label: "发布与回滚（report:publish）" },
+];
+
+const STATUS_META: Record<ApiToken["status"], { tone: Tone; text: string }> = {
+  active: { tone: "success", text: "可用" },
+  revoked: { tone: "neutral", text: "已撤销" },
+  expired: { tone: "warning", text: "已过期" },
+};
+
+function formatTime(value: string | null): string {
+  if (!value) return "—";
+  return value.replace("T", " ").replace("Z", "").slice(0, 16);
+}
+
+export function TokensPage() {
+  const { message } = App.useApp();
+  const [tokens, setTokens] = useState<ApiToken[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState<ApiTokenCreated | null>(null);
+  const [form] = Form.useForm<{ name: string; scopes: string[]; expires_days: number | null }>();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setTokens(await api.listTokens());
+      setError(null);
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const onCreate = async (values: {
+    name: string;
+    scopes: string[];
+    expires_days: number | null;
+  }) => {
+    setSubmitting(true);
+    try {
+      const result = await api.createToken({
+        name: values.name.trim(),
+        scopes: values.scopes,
+        expires_days: values.expires_days,
+      });
+      setCreating(false);
+      setCreated(result);
+      form.resetFields();
+      await load();
+    } catch (err: unknown) {
+      void message.error(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onRevoke = async (record: ApiToken) => {
+    try {
+      await api.revokeToken(record.id);
+      void message.success(`已撤销「${record.name}」，该令牌立即失效`);
+      await load();
+    } catch (err: unknown) {
+      void message.error(err instanceof ApiError ? err.message : String(err));
+    }
+  };
+
+  const copy = async (text: string, tip: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      void message.success(tip);
+    } catch {
+      void message.warning("复制失败，请手动选中复制");
+    }
+  };
+
+  const columns: ColumnsType<ApiToken> = [
+    { title: "名称", dataIndex: "name", width: 160 },
+    {
+      title: "令牌",
+      dataIndex: "display_prefix",
+      width: 150,
+      render: (value: string) => <Typography.Text code>{value}…</Typography.Text>,
+    },
+    {
+      title: "权限范围",
+      dataIndex: "scopes",
+      render: (scopes: string[]) => (
+        <Space size={[4, 4]} wrap>
+          {scopes.map((scope) => (
+            <Tag key={scope}>{scope}</Tag>
+          ))}
+        </Space>
+      ),
+    },
+    {
+      title: "状态",
+      dataIndex: "status",
+      width: 90,
+      render: (status: ApiToken["status"]) => (
+        <StatusTag tone={STATUS_META[status].tone}>{STATUS_META[status].text}</StatusTag>
+      ),
+    },
+    {
+      title: "过期时间",
+      dataIndex: "expires_at",
+      width: 150,
+      render: (value: string | null) => (value ? formatTime(value) : "长期有效"),
+    },
+    { title: "最后使用", dataIndex: "last_used_at", width: 150, render: formatTime },
+    {
+      title: "操作",
+      key: "actions",
+      width: 100,
+      render: (_, record) =>
+        record.status === "active" ? (
+          <Popconfirm
+            title="撤销后立即失效，确定？"
+            okText="撤销"
+            cancelText="取消"
+            onConfirm={() => void onRevoke(record)}
+          >
+            <Button size="small" danger type="link">
+              撤销
+            </Button>
+          </Popconfirm>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+  ];
+
+  return (
+    <PageShell
+      actions={
+        <Button type="primary" onClick={() => setCreating(true)}>
+          生成令牌
+        </Button>
+      }
+    >
+      <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
+        <Card>
+          <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+            远程开发（Qoder + MCP 插件）用这里的令牌代替登录态：令牌代表你的身份与权限，
+            撤销后立即失效。令牌只在生成时显示一次，请当场复制保存。
+          </Typography.Paragraph>
+          {error && (
+            <Alert type="error" showIcon message={error} style={{ marginBottom: SPACE.md }} />
+          )}
+          <Table
+            rowKey="id"
+            size="small"
+            loading={loading}
+            columns={columns}
+            dataSource={tokens}
+            pagination={false}
+            locale={{ emptyText: "还没有令牌，点右上角「生成令牌」新建一个" }}
+          />
+        </Card>
+
+        <Card title="在 Qoder 里配置" size="small">
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+            新增一个 MCP 服务器（类型 stdio），填两个环境变量即可：
+          </Typography.Paragraph>
+          <Typography.Paragraph style={{ marginBottom: 0 }}>
+            <Typography.Text code>VIBE_API_URL</Typography.Text>
+            {" = 平台地址，如 http://127.0.0.1:8000；"}
+            <Typography.Text code>VIBE_TOKEN</Typography.Text>
+            {" = 上面生成的令牌。"}
+          </Typography.Paragraph>
+        </Card>
+      </Space>
+
+      <Modal
+        open={creating}
+        title="生成访问令牌"
+        okText="生成"
+        cancelText="取消"
+        confirmLoading={submitting}
+        onCancel={() => {
+          setCreating(false);
+          form.resetFields();
+        }}
+        onOk={() => form.submit()}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={(values) => void onCreate(values)}
+          initialValues={{
+            scopes: ["workspace:read", "workspace:write"],
+            expires_days: 90,
+          }}
+        >
+          <Form.Item
+            name="name"
+            label="用途名称"
+            rules={[{ required: true, message: "给令牌起个名字，比如 qoder-笔记本" }]}
+          >
+            <Input placeholder="如 qoder-笔记本" maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            name="scopes"
+            label="权限范围"
+            rules={[{ required: true, message: "至少选一项" }]}
+          >
+            <Select mode="multiple" options={SCOPE_OPTIONS} />
+          </Form.Item>
+          <Form.Item name="expires_days" label="有效期">
+            <Select
+              options={[
+                { value: 30, label: "30 天" },
+                { value: 90, label: "90 天" },
+                { value: 180, label: "180 天" },
+                { value: 365, label: "365 天" },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={created !== null}
+        title="令牌已生成（只显示这一次）"
+        okText="我已保存"
+        onOk={() => setCreated(null)}
+        onCancel={() => setCreated(null)}
+        width={620}
+      >
+        {created && (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <Alert type="warning" showIcon message="关闭后无法再次查看明文，只能重新生成。" />
+            <div>
+              <Typography.Text strong>令牌</Typography.Text>
+              <Typography.Paragraph copyable={{ text: created.token }} style={{ marginBottom: 0 }}>
+                <Typography.Text code>{created.token}</Typography.Text>
+              </Typography.Paragraph>
+            </div>
+            <div>
+              <Typography.Text strong>MCP 环境变量</Typography.Text>
+              <pre
+                style={{
+                  margin: "8px 0 0",
+                  padding: 12,
+                  borderRadius: 8,
+                  background: "var(--vb-secondary)",
+                  color: "var(--vb-foreground)",
+                  fontSize: 12,
+                  overflowX: "auto",
+                }}
+              >
+                {Object.entries(created.mcp_env)
+                  .map(([key, value]) => `${key}=${value}`)
+                  .join("\n")}
+              </pre>
+              <Button
+                size="small"
+                style={{ marginTop: 8 }}
+                onClick={() =>
+                  void copy(
+                    Object.entries(created.mcp_env)
+                      .map(([key, value]) => `${key}=${value}`)
+                      .join("\n"),
+                    "已复制环境变量",
+                  )
+                }
+              >
+                复制环境变量
+              </Button>
+            </div>
+          </Space>
+        )}
+      </Modal>
+    </PageShell>
+  );
+}

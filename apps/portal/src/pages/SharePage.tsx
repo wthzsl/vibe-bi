@@ -1,0 +1,187 @@
+/**
+ * 分享页（免登录只读）：给帆软报表目录等外部系统挂「外部链接」用，形如 /s/<token>。
+ * 渲染发布版自包含 HTML；取数经 /api/shares/<token>/query，按链接生成人的行级权限执行，
+ * 页面不注入导出按钮（拿到链接的人不给下载）。
+ */
+import { Alert, Button, Spin, Typography } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
+
+import { api, type SharedReport } from "../api";
+import { buildSrcdoc } from "../reportBridge";
+import { SPACE } from "../theme/layout";
+
+const BAR_HEIGHT = 36;
+
+export function SharePage() {
+  const { token = "" } = useParams();
+  const [report, setReport] = useState<SharedReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setReport(null);
+    setError(null);
+    api
+      .getShare(token)
+      .then((payload) => {
+        if (alive) setReport(payload);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
+  const srcdoc = useMemo(() => (report ? buildSrcdoc(report.html, []) : ""), [report]);
+
+  // 报表资产自带 h1 与业务徽标，顶栏再写一遍名字就成了「同一个标题出现两遍」；
+  // 名字挪到浏览器标签页，页面内只留平台标识与只读状态
+  useEffect(() => {
+    if (!report) return;
+    const previous = document.title;
+    document.title = report.name;
+    return () => {
+      document.title = previous;
+    };
+  }, [report]);
+
+  // 与登录页同一套桥接，只是取数改用分享口令（不需要登录态）
+  useEffect(() => {
+    async function onMessage(event: MessageEvent) {
+      const data = event.data as {
+        source?: string;
+        type?: string;
+        id?: string;
+        queryId?: string;
+        params?: Record<string, unknown>;
+      } | null;
+      const frame = frameRef.current;
+      if (!frame || !data || data.source !== "vibe-bridge" || !report) return;
+      if (event.source !== frame.contentWindow || data.type !== "query") return;
+      const reply = (payload: Record<string, unknown>) =>
+        frame.contentWindow?.postMessage({ type: "vibe:query-result", ...payload }, "*");
+      try {
+        const rows = await api.shareQuery(
+          token,
+          report.report_key,
+          data.queryId ?? "",
+          data.params ?? {},
+        );
+        reply({ id: data.id, ok: true, rows });
+      } catch (err: unknown) {
+        reply({ id: data.id, ok: false, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [token, report]);
+
+  if (error) return <Alert type="error" showIcon message={error} style={{ margin: SPACE.xl }} />;
+  if (!report) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
+
+  // 全屏只包 iframe（不含底部状态条）：浏览器 F11/Esc 仍然可用，与登录态体验一致
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else hostRef.current?.requestFullscreen().catch(() => undefined);
+  };
+
+  return (
+    <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
+      <div
+        ref={hostRef}
+        className="vibe-share-host"
+        style={{ position: "relative", flex: 1, minHeight: 0, background: "var(--vb-card)" }}
+      >
+        <style>
+          {
+            // 工具键：悬停报表才出现；全屏后隐藏（按 Esc 退出）
+            ".vibe-share-tools{opacity:0;transition:opacity .15s}" +
+              ".vibe-share-host:hover .vibe-share-tools{opacity:1}" +
+              ".vibe-share-host:fullscreen .vibe-share-tools{opacity:0 !important;pointer-events:none}"
+          }
+        </style>
+        <iframe
+          ref={frameRef}
+          title={report.entry}
+          srcDoc={srcdoc}
+          sandbox="allow-scripts"
+          style={{
+            width: "100%",
+            height: "100%",
+            border: "none",
+            display: "block",
+            background: "var(--vb-card)",
+          }}
+        />
+        <div
+          className="vibe-share-tools"
+          style={{
+            position: "absolute",
+            top: "50%",
+            right: 2,
+            transform: "translateY(-50%)",
+            zIndex: 10,
+          }}
+        >
+          <Button
+            size="small"
+            onClick={toggleFull}
+            title="全屏（Esc 退出）"
+            aria-label="全屏"
+            style={{
+              padding: 0,
+              width: 26,
+              height: 26,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+              <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </Button>
+        </div>
+      </div>
+      {/* 状态条贴底：报表自身顶部已有标题，压在上面会和报表头打架 */}
+      <div
+        style={{
+          height: BAR_HEIGHT,
+          flex: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: SPACE.md,
+          padding: `0 ${SPACE.md}px`,
+          background: "var(--vb-card)",
+          borderTop: "1px solid var(--vb-border)",
+        }}
+      >
+        <Typography.Text strong style={{ fontSize: 13 }}>
+          vibe-bi 报表平台
+        </Typography.Text>
+        <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+          分享链接 · 只读
+          {report.expires_at ? ` · ${report.expires_at.slice(0, 10)} 到期` : ""}
+        </Typography.Text>
+      </div>
+    </div>
+  );
+}

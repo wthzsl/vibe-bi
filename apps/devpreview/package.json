@@ -1,0 +1,10 @@
+{
+  "name": "@vibe/devpreview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "本地看板预览器：读 server/data/workspace 下的 asset.json + index.html，demo/live 双模式，改文件自动重载",
+  "scripts": {
+    "dev": "node server.mjs"
+  }
+}

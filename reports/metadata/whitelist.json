@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "generated_at": "2026-01-01T00:00:00",
+  "table_count": 2,
+  "tables": {
+    "ads.example_sales": ["dt", "dept_id", "region", "amt"],
+    "dws.example_orders": ["dt", "order_id", "status", "amount"]
+  }
+}

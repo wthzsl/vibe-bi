@@ -1,0 +1,36 @@
+"""ORM 模型统一导出：Alembic autogenerate 与 create_all 依赖此处导入全部模型。"""
+
+from app.models.audit import AuditLog
+from app.models.base import Base
+from app.models.dashboard import Dashboard, DashboardVersion, DashboardVisibility, Share
+from app.models.folder import Folder
+from app.models.query_log import QueryLog
+from app.models.token import UserToken
+from app.models.user import (
+    GroupAttribute,
+    Role,
+    User,
+    UserAttribute,
+    UserGroup,
+    UserGroupMember,
+    UserRole,
+)
+
+__all__ = [
+    "Base",
+    "User",
+    "Role",
+    "UserRole",
+    "UserAttribute",
+    "UserGroup",
+    "UserGroupMember",
+    "GroupAttribute",
+    "Folder",
+    "AuditLog",
+    "QueryLog",
+    "UserToken",
+    "Dashboard",
+    "DashboardVersion",
+    "DashboardVisibility",
+    "Share",
+]

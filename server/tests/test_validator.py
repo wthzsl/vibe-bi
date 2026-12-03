@@ -1,0 +1,131 @@
+"""M3 验收：SQL 编译与安全校验（白名单/黑名单/多语句/LIMIT/行级过滤）。"""
+
+import pytest
+
+from app.services.validator import QueryValidationError, compile_query
+
+WHITELIST = {
+    "tables": {
+        "ads.ads_sales": ["dt", "dept_id", "amt"],
+        "dws.dws_orders": ["order_id", "amt"],
+    }
+}
+
+ROW_FILTERS = [{"field": "dept_id", "source": "user.attribute.dept_id"}]
+
+
+def _compile(sql: str, params: dict | None = None, attrs: dict | None = None, row_filters=None):
+    return compile_query(
+        sql_template=sql,
+        params=params or {},
+        row_filters=row_filters if row_filters is not None else ROW_FILTERS,
+        user_attrs=attrs if attrs is not None else {"dept_id": "D001"},
+        whitelist=WHITELIST,
+        limit=5000,
+    )
+
+
+def test_whitelisted_tables_pass() -> None:
+    q = _compile("SELECT dept_id, amt FROM ads.ads_sales WHERE {{row_filter:dept_id}}")
+    assert "ads.ads_sales" in q.sql
+
+
+def test_short_table_name_allowed_when_unique() -> None:
+    q = _compile("SELECT dept_id FROM ads_sales WHERE {{row_filter:dept_id}}")
+    assert "ads_sales" in q.sql
+
+
+def test_non_whitelisted_table_rejected() -> None:
+    with pytest.raises(QueryValidationError, match="白名单"):
+        _compile("SELECT * FROM secret.users_table")
+
+
+def test_blocked_keyword_rejected() -> None:
+    with pytest.raises(QueryValidationError, match="关键字"):
+        _compile("DELETE FROM ads.ads_sales")
+
+
+def test_blocked_keyword_in_comment_stripped() -> None:
+    # 注释中的关键字被剥离，不误伤
+    q = _compile(
+        "SELECT dept_id FROM ads.ads_sales -- 不要 delete 数据\nWHERE {{row_filter:dept_id}}"
+    )
+    assert "delete" not in q.sql.lower()
+
+
+def test_multi_statement_rejected() -> None:
+    with pytest.raises(QueryValidationError, match="多语句"):
+        _compile("SELECT dept_id FROM ads.ads_sales; SELECT 1")
+
+
+def test_limit_appended_when_missing() -> None:
+    q = _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}")
+    assert q.sql.endswith("LIMIT 5000")
+
+
+def test_limit_downgraded_when_too_large() -> None:
+    q = _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}} LIMIT 99999")
+    assert q.sql.endswith("LIMIT 5000")
+
+
+def test_limit_preserved_when_smaller() -> None:
+    q = _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}} LIMIT 100")
+    assert q.sql.endswith("LIMIT 100")
+
+
+def test_row_filter_injected_parametrized() -> None:
+    q = _compile(
+        "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}} AND dt >= {{start}}",
+        params={"start": "2026-10-01"},
+    )
+    assert "dept_id IN (%s)" in q.sql
+    assert q.params == ("D001", "2026-10-01")
+
+
+def test_row_filter_multi_value() -> None:
+    q = _compile(
+        "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}",
+        attrs={"dept_id": "D001,D002"},
+    )
+    assert "dept_id IN (%s, %s)" in q.sql
+    assert q.params == ("D001", "D002")
+
+
+def test_row_filter_all_exempt() -> None:
+    q = _compile(
+        "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}",
+        attrs={"dept_id": "ALL"},
+    )
+    assert "1=1" in q.sql
+
+
+def test_missing_attr_denied() -> None:
+    with pytest.raises(QueryValidationError, match="行级权限属性"):
+        _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}", attrs={})
+
+
+def test_undeclared_row_filter_denied() -> None:
+    with pytest.raises(QueryValidationError, match="未声明"):
+        _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:region}}")
+
+
+def test_missing_param_denied() -> None:
+    with pytest.raises(QueryValidationError, match="缺少查询参数"):
+        _compile(
+            "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}} AND dt >= {{start}}"
+        )
+
+
+def test_dict_param_denied() -> None:
+    with pytest.raises(QueryValidationError, match="参数类型"):
+        _compile(
+            "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}} AND dt >= {{start}}",
+            params={"start": {"bad": "value"}},
+        )
+
+
+def test_join_tables_all_checked() -> None:
+    with pytest.raises(QueryValidationError, match="白名单"):
+        _compile(
+            "SELECT s.dept_id FROM ads.ads_sales s JOIN private.bad_table b ON 1=1 WHERE {{row_filter:dept_id}}"
+        )

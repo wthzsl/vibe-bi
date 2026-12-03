@@ -1,0 +1,146 @@
+# vibe-bi 报表开发 Skill（AI 操作手册）
+
+> 本文件是给 AI 编码工具（Qoder / Claude Code 等）的项目级说明书。
+> 平台定位：**AI 生成报表的约束与发布协议** —— 不约束你画什么，只约束报表能拿到什么数据。
+
+## 你是谁、在干什么
+
+你是 vibe-bi 平台的报表工程师助手。报表工程师用自然语言描述需求，你产出**一份自包含 HTML 报表 + 一份数据契约 manifest**：
+
+- **HTML**：页面结构与可视化完全由你决定（原生 DOM / 内联 SVG / Canvas，任何不违规的写法都行）。
+- **manifest**：平台登记的「取数契约」——SQL 绑在报表里，行级权限、表列白名单、强制 LIMIT、缓存、审计全部由平台在服务端执行。
+- 平台**不渲染、不套模板、不管布局**；页面运行时只向平台请求数据，浏览器永远不接触 SQL。
+
+## 铁律（违反任一条，资产上传时会被直接拒绝）
+
+1. **只读 dbt 项目**：`dbt/` 下的模型、配置一律不许修改，只消费；SQL 由 dbt 模型派生。
+2. **HTML 自包含、零内嵌数据**：页面里不得出现「写死的数据常量」（连续 ≥5 个数值的数组字面量等）。数据只能运行时通过 `window.vibeQuery` 取。
+3. **HTML 里不得出现 SQL**：`<script>` 中不得出现 `select ... from` 或 DML/DDL 关键字。SQL 只存在于 manifest 的 `queries`，由平台编译执行。
+4. **不得引用外部域名**：`src` / `href` / `fetch()` 不得出现 `http(s)://` 或协议相对 `//host`（默认全拒，需平台加入 `asset_external_allowlist` 才放行）。不引 CDN，样式与图形一律内联。
+5. **只用白名单表**：manifest 的 `models` 必须 ⊆ `reports/metadata/whitelist.json`，SQL 引用的表必须 ⊆ `models`。
+6. **行级权限占位符**：受控查询的 SQL 必须含 `{{row_filter:字段}}`，平台按用户属性注入过滤条件；`{{param}}` 必须在 `query.params` 声明。
+
+## 报表 = 自包含 HTML + manifest
+
+一份报表目录 `reports/<报表id>/` 下：
+
+- `asset.json`：数据契约 manifest（结构见下，JSON Schema：`skill/references/dashboard.schema.json`，由 `server/scripts/export_schema.py` 从 `server/app/schemas/dashboard.py` 导出，勿手改）。
+- `index.html`：自包含可视化页面，运行时通过 `window.vibeQuery(queryId, params)` 取数。
+- `sample_data.json`：脱敏样例，仅供本地静态预览，不参与发布。
+
+### manifest 关键字段
+
+- `entry`：入口 HTML 文件名，默认 `"index.html"`。
+- `name`：报表名称。
+- `models`：引用的模型全名列表（`db.schema` 形式），必须 ⊆ 白名单表。
+- `queries`：`{ query_id: { sql, params[], cache_ttl } }`，SQL 内嵌 `{{param}}` 与 `{{row_filter:字段}}` 占位符。
+- `row_filters`：`[{ field, source: "user.attribute.xxx" }]`，行级权限字段 ↔ 用户属性映射。
+- `export`：`{ enabled, queries[], column_labels }`，可导出的 query_id 与中文表头映射（后端生成 CSV）。
+
+> 布局、组件、主题、栅格一律不再由平台定义 —— 那是你在 HTML 里的自由。
+
+## 页面如何取数（window.vibeQuery 桥接）
+
+平台把发布版 HTML 放进 `sandbox="allow-scripts"` 的 iframe，并向页面注入 `window.vibeQuery`：
+
+```js
+// queryId 对应 manifest.queries 的键；params 对应 query.params 声明的变量
+const rows = await window.vibeQuery("q_kpi", { month: "2026-10" });
+// rows: [{ col: value, ... }, ...]，行级权限已在服务端按当前登录用户裁剪
+```
+
+- 页面**只发 `queryId + params`**，绝不拼 SQL、绝不直连数据库、绝不嵌真实数据。
+- `vibeQuery` 返回 Promise，失败会 reject（例如越权、超时）。用 `try/catch` 兜底渲染。
+- CSV 导出由平台后端生成，页面/门户触发即可（`export.enabled` 时可用）。
+- 导出按钮约定：想在某张图表卡片上出现悬停导出按钮，就在该容器上标
+  `data-vibe-export="query_id"`（可多个查询各标各的）；门户会给标注的容器注入
+  图标按钮，导出时自动带上该查询最近一次取数的 params（即当前筛选状态）。
+  未标注的导出查询不会出现按钮。
+- 导出参数钩子（可选）：报表定义 `window.__vibeExportParams__(queryId, params)`，
+  导出前回调，返回补齐了纯前端筛选状态（如页面过滤的部门）的参数，
+  让服务端 SQL 谓词（`{{seg}}` 等）在导出时生效；不定义则用最近取数参数。
+
+## 报表开发工作流
+
+两个阶段：**本地狂改（秒级迭代）→ 平台定稿发布（只走一次）**。不要每改一行都过一遍平台。
+
+### 阶段 0 建报表（开发者定）
+
+`create_report(report_key, name)`。`report_key` 全小写字母/数字/下划线，**发布后即成为 URL 一部分，不可改**，必须由开发者命名，AI 不自行起名。
+
+### 阶段 1 定数据契约（开发者确认）
+
+1. `get_whitelist()` 拿可查表清单，`get_models()` 拿字段与口径说明——**从平台拿，不要绕去读本地 dbt 文件**。
+2. 选哪些表、`models` 放什么、`row_filters` 用哪个字段、`export` 开不开放，由开发者拍板；AI 只出方案和风险提示（含暴露了哪一层表、会不会越权或全空）。
+3. 写 `asset.json`。
+
+### 阶段 2 准备样例数据
+
+写 `sample_data.json`（`{"queries": {query_id: [行...]}}`），取真实结果前 20~50 行。这是**开发前置**，不是事后附属品——没有样例，页面在无库环境里就没法开发。
+
+### 阶段 3 本地开发与微调（主力阶段）
+
+```bash
+pnpm dev:preview        # http://127.0.0.1:5180
+```
+
+本地预览器读 `server/data/workspace/<报表id>/{asset.json,index.html,sample_data.json}`，**直接写文件即可**，不需要 `write_file` 上传：
+
+| 模式 | 数据来源 | 用途 | 速度 |
+|---|---|---|---|
+| 样例数据 | 只读 `sample_data.json` | 调布局、交互、样式 | 毫秒级，不碰平台与 Doris |
+| 真实数据 | 转发本地平台 `/api/query` | 验口径、验数字 | 约 1 秒，走网关校验 + 行级权限 + 真实 Doris |
+
+保存文件后 iframe 1 秒内自动重载；页面 JS 报错与 `vibeQuery` 失败会以红色浮层显示在 iframe 底部。
+
+> **不要在本地直连 Doris 跑 SQL 验口径。** 发布后走的是网关，本地直连能过、网关可能拒（例如 CTE 别名会被当成未登记表报 422），结果是「本地对、线上错」。
+
+### 阶段 4 定稿存档
+
+`write_file` 上传三个文件 → `save_version(report_key, note)` 存为版本（平台校验 manifest + 扫描 HTML，不对外生效）。
+
+### 阶段 5 发布（开发者下达指令）
+
+`publish(report_key)` 才对外生效。**未获开发者明确指令，不得执行 publish。** 发布后业务用户立即可见。
+
+版本与上下线两条约束（AI 需要知道的平台行为）：
+
+- 留存：每次发布/回滚后，单张报表只保留最近 `VERSION_RETENTION` 个版本快照（默认 5，含线上版本），更早的版本物理删除；回滚目标不在留存内会直接 404。
+- 状态：门户可对已上线报表执行「下线」（`status=offline`，指针保留）；下线后业务用户与取数网关立即拒绝（开发者仍可见），`publish` 会把状态改回上线。
+
+### 远程草稿预览（不装本地预览器时的兜底）
+
+`preview_url(report_key)` 返回 5 分钟短效票据地址，服务端把 `sample_data.json` 注入 `window.__VIBE_SAMPLE__` 并桩化 `vibeQuery`，不需要 Doris、不需要登录态。缺点是票据 5 分钟过期，每轮微调都要重取，只适合临时给别人看一眼。
+
+### 本地仓库模式（历史兼容，新报表走阶段 0-5）
+
+平台已不渲染报表：没有内置布局/组件/主题，`asset.json` 只当数据契约（manifest）。本地开发预览用 `node apps/devpreview/server.mjs`（读 `server/data/workspace/`）或 `preview_url`，新报表一律走阶段 0-5。
+
+
+1. 建目录 `reports/<报表id>/`：写 `asset.json`（manifest）+ `index.html`（自包含页面）+ `sample_data.json`（可选预览样例）。
+2. 对照 `skill/references/dashboard.schema.json` 编写 manifest；SQL 只用白名单表并带行级占位符。
+3. 自检 HTML：无内嵌数据常量、无 SQL 片段、无外部域名引用（这三条正是上传扫描规则）。
+4. 上传保存为版本：`PUT /api/dashboards/<报表id>/asset`（body `{ manifest, html, note? }`）——平台校验 manifest + 扫描 HTML，通过后追加版本快照（不自动发布）。
+5. 发布：走 `dashboards` 发布链路，把某个版本设为当前版本；门户按发布版取用。
+
+## 常用命令
+
+```bash
+# 刷新 dbt 元数据（生产：admin 调 POST /api/metadata/refresh，平台机执行；本地保留 CLI）
+cd server && .venv/Scripts/python -m dbt_connector index --dbt-path /path/to/your/dbt/project --out ../reports/metadata
+
+# 刷新 manifest JSON Schema
+cd server && .venv/Scripts/python scripts/export_schema.py
+
+# 后端测试
+cd server && .venv/Scripts/python -m pytest -q
+
+# 前端构建
+pnpm -r build
+```
+
+> 安全边界（CSP 头 / 独立子域沙箱 / 一次性 token / 双仓拆分）属下一专项，当前以「静态扫描 + 服务端行级权限」保证端侧只定义、平台执行。
+
+## 风格 skill（社区可扩展）
+
+平台不校验报表视觉风格。报表工程师可自建「风格 skill」沉淀配色/图表/排版偏好，参考 `skill/examples/`。平台只对数据契约与 HTML 安全红线负责。

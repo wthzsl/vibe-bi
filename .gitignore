@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# 本地数据库与密钥（绝不入库）
+*.db
+*.db.bak-*
+*.sqlite3
+.env
+
+# 云端工作区运行时文件（平台托管，不随仓库提交）
+server/data/
+
+# Node
+node_modules/
+dist/
+.vite/
+
+# 其他
+.DS_Store
+*.log
+logs/
+
+# 本地截图与临时产物
+preview-*.png
+screenshot-*.png
+e2e-*.png
+.tmp-*.png
+login-*.png
+report-*.png
+repro-*.png
+subagent-*.png
+
+# 业务数据与本地产物（私有，不入库）
+private/

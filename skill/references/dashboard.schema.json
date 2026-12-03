@@ -1,0 +1,142 @@
+{
+  "$defs": {
+    "ExportDef": {
+      "additionalProperties": false,
+      "description": "导出：只按 query_id 导出，列名走中文表头映射（第一版仅 CSV）。",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "queries": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Queries",
+          "type": "array"
+        },
+        "column_labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Column Labels",
+          "type": "object"
+        }
+      },
+      "title": "ExportDef",
+      "type": "object"
+    },
+    "QueryDef": {
+      "additionalProperties": false,
+      "description": "一条受控查询：SQL 模板 + 声明的参数 + 缓存时长。",
+      "properties": {
+        "sql": {
+          "maxLength": 20000,
+          "minLength": 5,
+          "title": "Sql",
+          "type": "string"
+        },
+        "params": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Params",
+          "type": "array"
+        },
+        "cache_ttl": {
+          "default": 60,
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Cache Ttl",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sql"
+      ],
+      "title": "QueryDef",
+      "type": "object"
+    },
+    "RowFilterDef": {
+      "additionalProperties": false,
+      "description": "行级过滤：SQL 里写 {{row_filter:field}}，网关按用户属性参数化注入。",
+      "properties": {
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "source"
+      ],
+      "title": "RowFilterDef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一张报表的资产 manifest（存进 dashboard_versions.config_json）。\n\n只描述「能拿到什么数据」，不描述「怎么画」；页面布局由端侧 HTML 自由实现。",
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "entry": {
+      "default": "index.html",
+      "maxLength": 128,
+      "title": "Entry",
+      "type": "string"
+    },
+    "models": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Models",
+      "type": "array"
+    },
+    "queries": {
+      "additionalProperties": {
+        "$ref": "#/$defs/QueryDef"
+      },
+      "minProperties": 1,
+      "title": "Queries",
+      "type": "object"
+    },
+    "row_filters": {
+      "items": {
+        "$ref": "#/$defs/RowFilterDef"
+      },
+      "title": "Row Filters",
+      "type": "array"
+    },
+    "export": {
+      "$ref": "#/$defs/ExportDef"
+    }
+  },
+  "required": [
+    "name",
+    "queries"
+  ],
+  "title": "DashboardConfig",
+  "type": "object"
+}

@@ -1,0 +1,288 @@
+/**
+ * 平台 API 封装：统一带 token、统一错误类型。
+ * 浏览器只发 report_id/query_id/params，SQL 永远在服务端。
+ */
+const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:8000";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Profile {
+  id: number;
+  name: string;
+  external_id: string;
+  department: string | null;
+  roles: string[];
+  attributes: Record<string, string>;
+}
+
+// active = 已上线（current_version 为空时为未上线的隐式草稿态）；offline = 已下线（业务用户隐身，保留线上版本）；archived = 已删除（软删除）
+export type DashboardStatus = "active" | "offline" | "archived";
+
+export interface DashboardSummary {
+  report_key: string;
+  name: string;
+  status: string;
+  owner_id: number | null;
+  visibility_scope: string;
+  current_version: number | null;
+  updated_at: string | null;
+}
+
+// 版本快照：后端只保留最近几个（平台留存策略），is_current 标记的是当前线上版本
+export interface VersionItem {
+  id: number;
+  version: number;
+  note: string | null;
+  created_by: number | null;
+  created_at: string | null;
+  is_current: boolean;
+}
+
+export interface DashboardDetail {
+  report_key: string;
+  name: string;
+  status: string;
+  visibility_scope: string;
+  config: Record<string, unknown> | null;
+}
+
+export interface AssetPayload {
+  report_key: string;
+  entry: string;
+  html: string;
+  manifest: Record<string, unknown>;
+}
+
+// 分享链接：免登录只读页面（给帆软报表目录等外部系统挂外部链接用）
+export interface ShareCreated {
+  token: string;
+  mode: string;
+  expires_at: string | null;
+}
+
+export interface SharedReport {
+  report_key: string;
+  name: string;
+  entry: string;
+  html: string;
+  manifest: Record<string, unknown>;
+  expires_at: string | null;
+}
+
+export interface AdminUser {
+  id: number;
+  name: string;
+  external_id: string;
+  department: string | null;
+  status: string;
+  roles: string[];
+}
+
+export interface RoleItem {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface AuditItem {
+  id: number;
+  user_id: number | null;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  created_at: string | null;
+}
+
+export interface ApiToken {
+  id: number;
+  name: string;
+  display_prefix: string;
+  scopes: string[];
+  status: "active" | "revoked" | "expired";
+  expires_at: string | null;
+  last_used_at: string | null;
+  created_at: string | null;
+}
+
+export interface ApiTokenCreated extends ApiToken {
+  token: string;
+  mcp_env: Record<string, string>;
+}
+
+const TOKEN_KEY = "vibe_portal_token";
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init.headers as Record<string, string> | undefined),
+  };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${BASE}${path}`, { ...init, headers });
+  if (!response.ok) {
+    let detail = `请求失败（HTTP ${response.status}）`;
+    try {
+      const body = await response.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+    } catch {
+      /* 非 JSON 错误体，保留默认文案 */
+    }
+    throw new ApiError(response.status, detail);
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export const api = {
+  async login(username: string): Promise<string> {
+    const body = await request<{ access_token: string }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username }),
+    });
+    setToken(body.access_token);
+    return body.access_token;
+  },
+
+  me: () => request<Profile>("/api/auth/me"),
+
+  async logout(): Promise<void> {
+    setToken(null);
+  },
+
+  // 目录默认不返回已归档（软删除）报表；需要时用 ?include_archived=true
+  listDashboards: () => request<DashboardSummary[]>("/api/dashboards"),
+
+  getDashboard: (key: string) => request<DashboardDetail>(`/api/dashboards/${key}`),
+
+  getAsset: (key: string) => request<AssetPayload>(`/api/dashboards/${key}/asset`),
+
+  async query(
+    reportId: string,
+    queryId: string,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown>[]> {
+    const body = await request<{ rows: Record<string, unknown>[] }>("/api/query", {
+      method: "POST",
+      body: JSON.stringify({ report_id: reportId, query_id: queryId, params }),
+    });
+    return body.rows ?? [];
+  },
+
+  async exportCsv(
+    reportId: string,
+    queryId: string,
+    params: Record<string, unknown>,
+  ): Promise<Blob> {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${BASE}/api/query/export/csv`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ report_id: reportId, query_id: queryId, params }),
+    });
+    if (!response.ok) {
+      let detail = `导出失败（HTTP ${response.status}）`;
+      try {
+        const body = await response.json();
+        if (typeof body?.detail === "string") detail = body.detail;
+      } catch {
+        /* 非 JSON 错误体，保留默认文案 */
+      }
+      throw new ApiError(response.status, detail);
+    }
+    return await response.blob();
+  },
+
+  adminUsers: () => request<AdminUser[]>("/api/admin/users"),
+  adminRoles: () => request<RoleItem[]>("/api/admin/roles"),
+  adminUpdateRoles: (userId: number, roles: string[]) =>
+    request<AdminUser>(`/api/admin/users/${userId}/roles`, {
+      method: "PATCH",
+      body: JSON.stringify({ roles }),
+    }),
+  adminUpdateAttributes: (userId: number, attributes: Record<string, string>) =>
+    request<{ user_id: number; attributes: Record<string, string> }>(
+      `/api/admin/users/${userId}/attributes`,
+      { method: "PUT", body: JSON.stringify({ attributes }) },
+    ),
+  adminAudit: (limit = 50) => request<AuditItem[]>(`/api/admin/audit?limit=${limit}`),
+
+  listTokens: () => request<ApiToken[]>("/api/tokens"),
+
+  createToken: (payload: { name: string; scopes: string[]; expires_days: number | null }) =>
+    request<ApiTokenCreated>("/api/tokens", { method: "POST", body: JSON.stringify(payload) }),
+
+  revokeToken: (id: number) =>
+    request<{ id: number; status: string }>(`/api/tokens/${id}`, { method: "DELETE" }),
+
+  // 分享链接：只有已上线（已发布页面）的报表能生成；取数按生成人权限执行，不支持导出
+  createShare: (key: string, expiresInHours: number) =>
+    request<ShareCreated>(`/api/dashboards/${key}/share`, {
+      method: "POST",
+      body: JSON.stringify({ expires_in_hours: expiresInHours }),
+    }),
+
+  getShare: (token: string) => request<SharedReport>(`/api/shares/${token}`),
+
+  async shareQuery(
+    token: string,
+    reportId: string,
+    queryId: string,
+    params: Record<string, unknown>,
+  ): Promise<Record<string, unknown>[]> {
+    const body = await request<{ rows: Record<string, unknown>[] }>(`/api/shares/${token}/query`, {
+      method: "POST",
+      body: JSON.stringify({ report_id: reportId, query_id: queryId, params }),
+    });
+    return body.rows ?? [];
+  },
+
+  updateVisibility: (key: string, scope: string, targets: string[]) =>
+    request<DashboardDetail>(`/api/dashboards/${key}/visibility`, {
+      method: "PUT",
+      body: JSON.stringify({ scope, targets }),
+    }),
+
+  updateStatus: (key: string, status: DashboardStatus, note?: string) =>
+    request<DashboardDetail>(`/api/dashboards/${key}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, note }),
+    }),
+
+  // 版本列表（仅作者本人与 admin 有权调）：按版本号从新到旧
+  listVersions: (key: string) => request<VersionItem[]>(`/api/dashboards/${key}/versions`),
+
+  // 上线：把最新版本（或指定版本）设为线上版本
+  publish: (key: string, versionId?: number) =>
+    request<DashboardDetail>(`/api/dashboards/${key}/publish`, {
+      method: "POST",
+      body: JSON.stringify({ version_id: versionId ?? null }),
+    }),
+
+  // 回滚：把目标版本的配置复制成新版本号并立即上线（历史链只追加）
+  rollback: (key: string, versionId: number, note?: string) =>
+    request<DashboardDetail>(`/api/dashboards/${key}/rollback`, {
+      method: "POST",
+      body: JSON.stringify({ version_id: versionId, note }),
+    }),
+};
+
+export { BASE as API_BASE };
