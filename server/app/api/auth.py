@@ -1,38 +1,45 @@
-"""认证：开发期 Mock 登录 + 当前用户信息。生产接入企微 OAuth 时替换 login 实现、复用 JWT。"""
+"""认证：账号密码登录（开发/自建账号体系）+ 当前用户信息。
 
-from fastapi import APIRouter, Depends
+生产接入企微 OAuth 时替换 login 实现、复用 JWT。
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes
 from app.core.db import get_db
+from app.core.passwords import verify_password
 from app.core.security import create_access_token
-from app.models import AuditLog, Role, User, UserAttribute, UserRole
+from app.models import AuditLog, User, UserAttribute
 from app.schemas.user import LoginRequest, LoginResponse, UserProfile
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+def _bad_credentials() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="用户名或密码错误",
+    )
+
+
 @router.post("/login", response_model=LoginResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
-    """Mock 登录：首次登录自动建档并赋予 viewer 角色。
-
-    生产环境替换为企微 OAuth 回调，本函数与 JWT 签发逻辑保持不变。
-    """
+    """账号密码登录：账号由管理员预先创建，不存在自注册。"""
     external_id = f"mock:{payload.username}"
     user = await db.scalar(select(User).where(User.external_id == external_id))
 
-    if user is None:
-        user = User(external_id=external_id, name=payload.username)
-        db.add(user)
-        await db.flush()
-        viewer = await db.scalar(select(Role).where(Role.code == "viewer"))
-        if viewer is not None:
-            db.add(UserRole(user_id=user.id, role_id=viewer.id))
-        db.add(AuditLog(user_id=user.id, action="login.register", target=external_id))
-    else:
-        db.add(AuditLog(user_id=user.id, action="login", target=external_id))
+    if user is None or not verify_password(payload.password, user.password_hash):
+        db.add(
+            AuditLog(user_id=user.id if user else None, action="login.failed", target=external_id)
+        )
+        await db.commit()
+        raise _bad_credentials()
+    if user.status != "active":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号已停用")
 
+    db.add(AuditLog(user_id=user.id, action="login", target=external_id))
     await db.commit()
     return LoginResponse(access_token=create_access_token(user.id))
 

@@ -18,6 +18,8 @@ class User(Base):
     external_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(64))
     department: Mapped[str | None] = mapped_column(String(128), default=None)
+    # PBKDF2 编码串；空值表示该账号尚未设置密码（无法登录）
+    password_hash: Mapped[str | None] = mapped_column(String(255), default=None)
     status: Mapped[str] = mapped_column(String(16), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 

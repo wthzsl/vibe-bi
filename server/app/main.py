@@ -19,7 +19,12 @@ async def lifespan(app: FastAPI):
         async with SessionLocal() as db:
             await ensure_seed_roles(db)
             if settings.debug:
-                await ensure_dev_admin(db, settings.dev_admin_username)
+                await ensure_dev_admin(db, settings.dev_admin_username, settings.dev_admin_password)
+                if not settings.dev_admin_password:
+                    print(
+                        "[WARN] DEBUG 模式下 DEV_ADMIN_PASSWORD 为空，"
+                        f"开发管理员 {settings.dev_admin_username} 尚未设置密码，无法登录"
+                    )
     except Exception as exc:  # noqa: BLE001 - 启动阶段记录后继续
         print(f"[WARN] 角色种子写入失败（请确认已执行 alembic upgrade head）: {exc}")
     yield

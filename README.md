@@ -2,7 +2,7 @@
 
 AI 原生的内部报表平台：报表工程师用 AI 生成「自包含 HTML + 数据契约」，平台负责校验、托管、发布，并按行级权限给业务用户供数。
 
-> 当前状态：内测。登录为 Mock 实现（输入用户名即登录），正式推广前需接入企业 OAuth。
+> 当前状态：内测。登录为账号密码（管理员预先建号）；正式推广前建议接入企业 OAuth。
 
 ## 解决什么问题
 
@@ -47,7 +47,7 @@ cd server
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-cp .env.example .env             # 按 doc/configuration.md 填写
+cp .env.example .env             # 按 doc/configuration.md 填写，含 DEV_ADMIN_PASSWORD
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```

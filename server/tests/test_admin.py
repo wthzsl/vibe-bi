@@ -105,6 +105,78 @@ async def test_viewer_cannot_read_audit(client: AsyncClient, make_user) -> None:
     assert resp.status_code == 403
 
 
+async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> None:
+    admin = await make_user("admin7", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.post(
+        "/api/admin/users",
+        json={
+            "username": "sample.user",
+            "password": "init-pass-123",
+            "name": "示例用户",
+            "department": "示例部门",
+            "roles": ["developer"],
+        },
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["external_id"] == "mock:sample.user"
+    assert body["roles"] == ["developer"]
+
+    login = await client.post(
+        "/api/auth/login",
+        json={"username": "sample.user", "password": "init-pass-123"},
+    )
+    assert login.status_code == 200
+
+
+async def test_admin_create_duplicate_user_conflict(client: AsyncClient, make_user) -> None:
+    await make_user("dup", "viewer")
+    admin = await make_user("admin8", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+    resp = await client.post(
+        "/api/admin/users",
+        json={"username": "dup", "password": "init-pass-123", "roles": ["viewer"]},
+        headers=headers,
+    )
+    assert resp.status_code == 409
+
+
+async def test_admin_reset_password(client: AsyncClient, make_user) -> None:
+    target = await make_user("resetme", "viewer", password="old-pass-123")
+    admin = await make_user("admin9", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.patch(
+        f"/api/admin/users/{target.id}/password",
+        json={"password": "new-pass-123"},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+
+    old = await client.post(
+        "/api/auth/login", json={"username": "resetme", "password": "old-pass-123"}
+    )
+    assert old.status_code == 401
+    new = await client.post(
+        "/api/auth/login", json={"username": "resetme", "password": "new-pass-123"}
+    )
+    assert new.status_code == 200
+
+
+async def test_viewer_cannot_create_user(client: AsyncClient, make_user) -> None:
+    viewer = await make_user("viewer_create", "viewer")
+    headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
+    resp = await client.post(
+        "/api/admin/users",
+        json={"username": "sneaky", "password": "init-pass-123", "roles": ["admin"]},
+        headers=headers,
+    )
+    assert resp.status_code == 403
+
+
 async def test_ensure_dev_admin_grants_admin_and_all_rows_attr(db_session) -> None:
     """开发管理员种子：admin 角色 + org_code=ALL（否则示例报表查不出数）。"""
     await ensure_dev_admin(db_session, "dev-admin")
@@ -116,3 +188,18 @@ async def test_ensure_dev_admin_grants_admin_and_all_rows_attr(db_session) -> No
         )
     )
     assert attr is not None and attr.attr_value == "ALL"
+
+
+async def test_ensure_dev_admin_sets_password_only_when_missing(db_session) -> None:
+    """首次种子写入密码；重启不覆盖管理员后改的密码。"""
+    from app.core.passwords import hash_password, verify_password
+
+    await ensure_dev_admin(db_session, "dev-admin", "admin-pass-123")
+    user = await db_session.scalar(select(User).where(User.external_id == "mock:dev-admin"))
+    assert verify_password("admin-pass-123", user.password_hash)
+
+    user.password_hash = hash_password("changed-pass-456")
+    await db_session.commit()
+    await ensure_dev_admin(db_session, "dev-admin", "admin-pass-123")
+    await db_session.refresh(user)
+    assert verify_password("changed-pass-456", user.password_hash)

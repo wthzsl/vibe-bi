@@ -13,7 +13,17 @@ function UsersTab() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [resetting, setResetting] = useState<AdminUser | null>(null);
   const [form] = Form.useForm<{ attributes: string }>();
+  const [createForm] = Form.useForm<{
+    username: string;
+    password: string;
+    name?: string;
+    department?: string;
+    roles: string[];
+  }>();
+  const [resetForm] = Form.useForm<{ password: string }>();
 
   const reload = useCallback(async () => {
     const [nextUsers, nextRoles] = await Promise.all([api.adminUsers(), api.adminRoles()]);
@@ -47,8 +57,42 @@ function UsersTab() {
     }
   };
 
+  const createUser = async () => {
+    try {
+      const values = await createForm.validateFields();
+      await api.adminCreateUser({ ...values, username: values.username.trim() });
+      message.success(`已创建账号 ${values.username}`);
+      setCreating(false);
+      createForm.resetFields();
+      await reload();
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message);
+    }
+  };
+
+  const resetPassword = async () => {
+    if (!resetting) return;
+    try {
+      const values = await resetForm.validateFields();
+      await api.adminResetPassword(resetting.id, values.password);
+      message.success(`已重置 ${resetting.name} 的密码`);
+      setResetting(null);
+      resetForm.resetFields();
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message);
+    }
+  };
+
   return (
     <>
+      <Space style={{ marginBottom: 12 }}>
+        <Button type="primary" onClick={() => setCreating(true)}>
+          新建用户
+        </Button>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          账号由管理员创建，用户首次登录后可在后续版本自行改密。
+        </Typography.Text>
+      </Space>
       <Table<AdminUser>
         rowKey="id"
         size="small"
@@ -56,7 +100,11 @@ function UsersTab() {
         pagination={false}
         columns={[
           { title: "用户", dataIndex: "name" },
-          { title: "账号", dataIndex: "external_id" },
+          {
+            title: "账号",
+            dataIndex: "external_id",
+            render: (value: string) => value.replace(/^mock:/, ""),
+          },
           { title: "部门", dataIndex: "department", render: (v: string | null) => v ?? "-" },
           {
             title: "角色",
@@ -74,16 +122,94 @@ function UsersTab() {
             ),
           },
           {
-            title: "属性",
-            key: "attributes",
+            title: "操作",
+            key: "actions",
             render: (_: unknown, row) => (
-              <Button size="small" onClick={() => setEditing(row)}>
-                编辑
-              </Button>
+              <Space size={4}>
+                <Button size="small" onClick={() => setEditing(row)}>
+                  属性
+                </Button>
+                <Button size="small" onClick={() => setResetting(row)}>
+                  重置密码
+                </Button>
+              </Space>
             ),
           },
         ]}
       />
+      <Modal
+        open={creating}
+        title="新建用户"
+        onCancel={() => setCreating(false)}
+        onOk={() => void createUser()}
+        okText="创建"
+        destroyOnClose
+      >
+        <Form
+          form={createForm}
+          layout="vertical"
+          initialValues={{ roles: ["viewer"] }}
+          preserve={false}
+        >
+          <Form.Item
+            label="账号"
+            name="username"
+            rules={[
+              { required: true, message: "请输入账号" },
+              {
+                pattern: /^[A-Za-z0-9._-]{2,64}$/,
+                message: "2-64 位，仅限字母、数字、点、下划线、短横线",
+              },
+            ]}
+          >
+            <Input aria-label="账号" placeholder="如 sample.user" autoComplete="off" />
+          </Form.Item>
+          <Form.Item
+            label="初始密码"
+            name="password"
+            rules={[
+              { required: true, message: "请输入初始密码" },
+              { min: 8, message: "至少 8 位" },
+            ]}
+          >
+            <Input.Password aria-label="初始密码" autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item label="姓名" name="name">
+            <Input aria-label="姓名" placeholder="默认与账号相同" />
+          </Form.Item>
+          <Form.Item label="部门" name="department">
+            <Input aria-label="部门" placeholder="如 示例部门" />
+          </Form.Item>
+          <Form.Item label="角色" name="roles" rules={[{ required: true, message: "请选择角色" }]}>
+            <Select
+              mode="multiple"
+              aria-label="角色"
+              options={roles.map((role) => ({ value: role.code, label: role.name }))}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+      <Modal
+        open={!!resetting}
+        title={`重置密码 · ${resetting?.name ?? ""}`}
+        onCancel={() => setResetting(null)}
+        onOk={() => void resetPassword()}
+        okText="重置"
+        destroyOnClose
+      >
+        <Form form={resetForm} layout="vertical" preserve={false}>
+          <Form.Item
+            label="新密码"
+            name="password"
+            rules={[
+              { required: true, message: "请输入新密码" },
+              { min: 8, message: "至少 8 位" },
+            ]}
+          >
+            <Input.Password aria-label="新密码" autoComplete="new-password" />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Modal
         open={!!editing}
         title={`用户属性 · ${editing?.name ?? ""}`}

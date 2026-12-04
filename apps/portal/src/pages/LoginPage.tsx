@@ -1,5 +1,5 @@
 /**
- * 登录页：开发期 Mock 登录（用户名即身份），生产替换为企微 OAuth 回调。
+ * 登录页：账号密码登录（账号由管理员创建），生产替换为企微 OAuth 回调。
  */
 import { Alert, Button, Card, Form, Input, Spin, Typography } from "antd";
 import { useState } from "react";
@@ -25,11 +25,11 @@ export function LoginPage() {
   if (token && !profile) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
   if (token && profile) return <Navigate to={homePath(profile.roles)} replace />;
 
-  const onFinish = async (values: { username: string }) => {
+  const onFinish = async (values: { username: string; password: string }) => {
     setSubmitting(true);
     setError(null);
     try {
-      const me = await login(values.username.trim());
+      const me = await login(values.username.trim(), values.password);
       void navigate(homePath(me.roles), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -76,6 +76,17 @@ export function LoginPage() {
             rules={[{ required: true, message: "请输入用户名" }]}
           >
             <Input aria-label="用户名" placeholder="如 dev-admin" autoComplete="username" />
+          </Form.Item>
+          <Form.Item
+            label="密码"
+            name="password"
+            rules={[{ required: true, message: "请输入密码" }]}
+          >
+            <Input.Password
+              aria-label="密码"
+              placeholder="请输入密码"
+              autoComplete="current-password"
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={submitting}>
             登录

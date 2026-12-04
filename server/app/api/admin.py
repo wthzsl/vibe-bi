@@ -7,8 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
 from app.core.db import get_db
+from app.core.passwords import hash_password
 from app.models import AuditLog, Role, User, UserAttribute, UserRole
 from app.schemas.user import (
+    CreateUserRequest,
+    ResetPasswordRequest,
     RoleItem,
     UpdateAttributesRequest,
     UpdateRolesRequest,
@@ -58,6 +61,69 @@ async def list_users(
     users = (await db.scalars(select(User).order_by(User.id))).all()
     mapping = await _role_map(db)
     return [_to_item(u, mapping.get(u.id, [])) for u in users]
+
+
+@router.post("/users", response_model=UserListItem, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    payload: CreateUserRequest,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> UserListItem:
+    """管理员建号：账号外部 ID 统一用 mock:<username> 前缀（与本地登录一致）。"""
+    external_id = f"mock:{payload.username}"
+    existing = await db.scalar(select(User).where(User.external_id == external_id))
+    if existing is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="账号已存在")
+
+    roles = (await db.scalars(select(Role).where(Role.code.in_(payload.roles)))).all()
+    missing = set(payload.roles) - {r.code for r in roles}
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"角色不存在: {sorted(missing)}",
+        )
+
+    user = User(
+        external_id=external_id,
+        name=payload.name or payload.username,
+        department=payload.department,
+        password_hash=hash_password(payload.password),
+    )
+    db.add(user)
+    await db.flush()
+    for role in roles:
+        db.add(UserRole(user_id=user.id, role_id=role.id))
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="user.create",
+            target=external_id,
+            detail=",".join(sorted(r.code for r in roles)),
+        )
+    )
+    await db.commit()
+    return _to_item(user, [r.code for r in roles])
+
+
+@router.patch("/users/{user_id}/password", response_model=UserListItem)
+async def reset_password(
+    user_id: int,
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> UserListItem:
+    user = await _get_user_or_404(db, user_id)
+    user.password_hash = hash_password(payload.password)
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="user.reset_password",
+            target=str(user_id),
+        )
+    )
+    await db.commit()
+    mapping = await _role_map(db)
+    return _to_item(user, mapping.get(user.id, []))
 
 
 @router.get("/roles", response_model=list[RoleItem])

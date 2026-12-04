@@ -154,10 +154,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  async login(username: string): Promise<string> {
+  async login(username: string, password: string): Promise<string> {
     const body = await request<{ access_token: string }>("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username }),
+      body: JSON.stringify({ username, password }),
     });
     setToken(body.access_token);
     return body.access_token;
@@ -216,6 +216,18 @@ export const api = {
 
   adminUsers: () => request<AdminUser[]>("/api/admin/users"),
   adminRoles: () => request<RoleItem[]>("/api/admin/roles"),
+  adminCreateUser: (payload: {
+    username: string;
+    password: string;
+    name?: string;
+    department?: string;
+    roles: string[];
+  }) => request<AdminUser>("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
+  adminResetPassword: (userId: number, password: string) =>
+    request<AdminUser>(`/api/admin/users/${userId}/password`, {
+      method: "PATCH",
+      body: JSON.stringify({ password }),
+    }),
   adminUpdateRoles: (userId: number, roles: string[]) =>
     request<AdminUser>(`/api/admin/users/${userId}/roles`, {
       method: "PATCH",

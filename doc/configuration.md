@@ -25,8 +25,9 @@ chmod 600 .env        # 内含密钥，限制读写权限
 | `APP_NAME` | `vibe-bi` | 服务名，出现在健康检查与 OpenAPI 中 |
 | `DEBUG` | `true` | 开发模式。为 `true` 时自动把 `DEV_ADMIN_USERNAME` 提升为管理员 |
 | `DEV_ADMIN_USERNAME` | `dev-admin` | 开发便利账号，仅 `DEBUG=true` 生效 |
+| `DEV_ADMIN_PASSWORD` | 空 | 开发管理员初始密码。仅在该账号尚无密码时写入，重启不会覆盖已改密码；为空则该账号无法登录 |
 
-> 生产环境必须 `DEBUG=false`。届时不存在自动管理员，需先通过正式登录链路建档再分配角色。
+> 账号由管理员在「平台管理 → 新建用户」创建，不存在自注册。生产环境必须 `DEBUG=false`；届时先通过正式登录链路建档再分配角色。
 
 ## 元数据库
 
@@ -94,4 +95,4 @@ alembic upgrade head
 - `JWT_SECRET` 用 `openssl rand -hex 32` 生成，定期轮换（轮换会让所有已登录用户失效）。
 - `.env` 权限 600，绝不入库；仓库只保留 `.env.example`。
 - Doris 网关只用只读账号；dbt 等写操作使用独立账号。
-- 正式推广前：接入企业 OAuth 替换 Mock 登录、`DEBUG=false`、`CORS_ORIGINS` 收敛到正式域名。
+- 正式推广前：接入企业 OAuth 或保留账号密码体系并关闭 `DEBUG`、`CORS_ORIGINS` 收敛到正式域名。

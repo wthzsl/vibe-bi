@@ -5,6 +5,19 @@ from pydantic import BaseModel, Field
 
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(pattern=r"^[A-Za-z0-9._-]{2,64}$")
+    password: str = Field(min_length=8, max_length=128)
+    name: str | None = Field(default=None, max_length=64)
+    department: str | None = Field(default=None, max_length=128)
+    roles: list[str] = ["viewer"]
+
+
+class ResetPasswordRequest(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
 
 
 class LoginResponse(BaseModel):

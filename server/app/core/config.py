@@ -14,8 +14,9 @@ class Settings(BaseSettings):
 
     app_name: str = "vibe-bi"
     debug: bool = True
-    # debug 模式下自动授予 admin 的开发账号（Mock 登录名）
+    # debug 模式下自动授予 admin 的开发账号（登录名）及其初始密码；密码为空则不设密码
     dev_admin_username: str = "dev-admin"
+    dev_admin_password: str = ""
 
     # 平台元数据库：开发期 SQLite，生产切 MySQL（如 mysql+aiomysql://user:pass@host/db）
     database_url: str = "sqlite+aiosqlite:///./vibe_bi.db"

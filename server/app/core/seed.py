@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.passwords import hash_password
 from app.models import Role, User, UserAttribute, UserRole
 
 DEFAULT_ROLES = [
@@ -20,14 +21,20 @@ async def ensure_seed_roles(db: AsyncSession) -> None:
     await db.commit()
 
 
-async def ensure_dev_admin(db: AsyncSession, username: str) -> None:
-    """开发便利账号：Mock 登录同名用户可直接拿到 admin（生产不调用）。"""
+async def ensure_dev_admin(db: AsyncSession, username: str, password: str = "") -> None:
+    """开发便利账号：本地登录同名用户可直接拿到 admin（生产不调用）。
+
+    密码仅在该账号尚未设置密码时写入，避免重启覆盖管理员自己改过的密码。
+    """
     external_id = f"mock:{username}"
     user = await db.scalar(select(User).where(User.external_id == external_id))
     if user is None:
         user = User(external_id=external_id, name=username)
         db.add(user)
         await db.flush()
+
+    if password and not user.password_hash:
+        user.password_hash = hash_password(password)
 
     admin = await db.scalar(select(Role).where(Role.code == "admin"))
     if admin is None:

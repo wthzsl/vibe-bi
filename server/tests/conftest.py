@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.core.db import get_db
+from app.core.passwords import hash_password
 from app.main import app
 from app.models import Base, Role, User, UserRole
 
@@ -51,10 +52,14 @@ async def client(db_session: AsyncSession):
 
 @pytest.fixture()
 def make_user(db_session: AsyncSession):
-    """工厂：创建指定角色的用户（模拟已建档用户）。"""
+    """工厂：创建指定角色的用户（模拟已建档用户），默认密码 pass1234。"""
 
-    async def _make(username: str, role_code: str = "viewer") -> User:
-        user = User(external_id=f"mock:{username}", name=username)
+    async def _make(username: str, role_code: str = "viewer", password: str = "pass1234") -> User:
+        user = User(
+            external_id=f"mock:{username}",
+            name=username,
+            password_hash=hash_password(password),
+        )
         db_session.add(user)
         await db_session.flush()
         role = await db_session.scalar(select(Role).where(Role.code == role_code))

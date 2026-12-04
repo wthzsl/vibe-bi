@@ -81,12 +81,14 @@ REPORTS_ROOT=../reports
 WHITELIST_PATH=../reports/metadata/whitelist.json
 MODELS_PATH=../reports/metadata/models.json
 DEBUG=true
+DEV_ADMIN_PASSWORD=<管理员初始密码，至少 8 位>
 ```
 
 说明：
 - `DORIS_HOSTS` 逗号分隔，代码取第一个节点连接。
 - `DBT_PROJECT_PATH` 不参与启动，内测阶段可留空；需要刷新 dbt 元数据时再指向真实项目。
-- `DEBUG=true` 是内测必需：Mock 登录账号 `dev-admin` 自动获得 admin 角色。正式推广前必须接企微 OAuth 并改回 `false`。
+- `DEBUG=true` 是内测必需：`DEV_ADMIN_USERNAME`（默认 `dev-admin`）自动获得 admin 角色。`DEV_ADMIN_PASSWORD` 只在首次启动、该账号尚无密码时写入；登录平台后可在「平台管理」给同事建号并重置密码。
+- 正式推广前必须接企微 OAuth 或保留密码体系并关闭 `DEBUG`。
 
 ## 5. 初始化数据库
 
@@ -114,9 +116,9 @@ curl -s http://127.0.0.1:8080/api/health
 
 浏览器打开 `http://<服务器IP>:8080`：
 
-1. 用 `dev-admin` 登录（自动 admin）
+1. 用 `DEV_ADMIN_USERNAME` 与 `DEV_ADMIN_PASSWORD` 登录（自动 admin）
 2. 打开一张示例报表，确认能查出数据
-3. 管理页给试点同事分配 `developer` 角色
+3. 「平台管理 → 新建用户」给试点同事建号并分配 `developer` / `viewer` 角色
 
 ## 8. 日常运维
 

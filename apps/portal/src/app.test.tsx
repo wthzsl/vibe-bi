@@ -119,6 +119,8 @@ vi.mock("./api", () => {
     adminAudit: vi.fn(async () => []),
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
+    adminCreateUser: vi.fn(async () => undefined),
+    adminResetPassword: vi.fn(async () => undefined),
     updateVisibility: vi.fn(async () => undefined),
     updateStatus: vi.fn(async () => undefined),
     listVersions: vi.fn(async () => [
@@ -211,14 +213,16 @@ describe("portal 路由守卫与主流程", () => {
     expect(api.listDashboards).not.toHaveBeenCalled();
   });
 
-  it("Mock 登录成功后进入报表目录", async () => {
+  it("账号密码登录成功后进入报表目录", async () => {
     renderAt("/login");
     const user = userEvent.setup();
     await user.type(await screen.findByPlaceholderText("如 dev-admin"), "viewer1");
+    await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /登\s*录/ }));
 
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBe("tok-viewer1");
+    expect(api.login).toHaveBeenCalledWith("viewer1", "pass1234");
   });
 
   it("报表页以 sandbox iframe 托管发布版 HTML 资产", async () => {
@@ -243,9 +247,7 @@ describe("portal 路由守卫与主流程", () => {
 
     // 看板右缘工具键：回报表目录列表
     fireEvent.click(await screen.findByRole("button", { name: "返回报表目录" }, { timeout: 8000 }));
-    expect(
-      await screen.findByText("销售月度概览", {}, { timeout: 8000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("销售月度概览", {}, { timeout: 8000 })).toBeInTheDocument();
 
     // 再进报表，点顶部「报表目录」同样回列表，不再跳回上次看的报表
     fireEvent.click(await screen.findByText("销售月度概览", {}, { timeout: 8000 }));
@@ -394,7 +396,9 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText("init")).toBeInTheDocument();
     expect(screen.getByText("改标题")).toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole("button", { name: "回滚到此版本" }, { timeout: 10000 }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "回滚到此版本" }, { timeout: 10000 }),
+    );
     fireEvent.click(
       await screen.findByRole("button", { name: /确\s*认\s*回\s*滚/ }, { timeout: 10000 }),
     );
@@ -447,12 +451,7 @@ describe("portal 路由守卫与主流程", () => {
             data: { source: "vibe-bridge", type: "query", id: "q1", queryId: "q_kpi", params: {} },
           }),
         );
-        expect(api.shareQuery).toHaveBeenCalledWith(
-          "share-token-1",
-          "sales_overview",
-          "q_kpi",
-          {},
-        );
+        expect(api.shareQuery).toHaveBeenCalledWith("share-token-1", "sales_overview", "q_kpi", {});
       },
       { timeout: 8000 },
     );
