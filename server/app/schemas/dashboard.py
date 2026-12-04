@@ -3,7 +3,7 @@
 设计约束（v3 资产化）：
 - 报表 = 自包含 HTML 资产 + 本 manifest；布局 / 主题 / 组件全部下沉到 HTML，manifest 不描述
 - queries 仍是唯一 SQL 出处（绑在报表定义里），浏览器只发 query_id + params，永不提交 SQL
-- models 声明引用的 dbt 模型；每条 SQL 抽出的表必须 ⊆ models，models 是否 ⊆ 白名单由 service 校验
+- models 声明本报表引用的表；每条 SQL 抽出的表必须 ⊆ models（表能否真正查到由 Doris 只读账号决定）
 - row_filters 声明行级过滤字段与用户属性来源，由网关注入
 - export 只按 query_id 导出（第一版仅 CSV），列名走 column_labels
 """

@@ -47,13 +47,8 @@ class Settings(BaseSettings):
     # 版本留存：每次发布/回滚后，单条报表最多保留的历史版本数（含线上版本；<=0 = 不裁剪）
     version_retention: int = 5
 
-    # dbt 项目与报表资源路径（相对 server/ 工作目录）
-    dbt_project_path: str = "./dbt_project"
+    # 报表资源路径（相对 server/ 工作目录）；表/列元数据实时查 Doris，不再落本地快照
     reports_root: str = "../reports"
-    whitelist_path: str = "../reports/metadata/whitelist.json"
-    models_path: str = "../reports/metadata/models.json"
-    # 服务端刷新白名单时允许的模型标签（dbt 访问权收在平台）
-    dbt_index_tags: str = "ads,dws"
     # 云端工作区文件目录：看板文件由平台托管，开发者本地零依赖
     workspace_root: str = "./data/workspace"
     # 查询网关在库中找不到已发布配置时，是否回退到 reports/<id>/dashboard.json（仅开发/预览开）

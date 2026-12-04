@@ -1,7 +1,7 @@
 /**
  * 报表托管入口：取发布版自包含 HTML 资产，放进 sandbox iframe；
  * 页面运行时通过 window.vibeQuery 桥接向父窗口请求数据，父窗口用已登录会话
- * 调 /api/query（行级权限/白名单/LIMIT 全在平台侧），回传结果。浏览器永不提交 SQL。
+ * 调 /api/query（行级权限/黑名单/LIMIT 全在平台侧），回传结果。浏览器永不提交 SQL。
  */
 import { Alert, App, Button, Spin } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";

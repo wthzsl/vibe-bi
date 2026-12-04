@@ -7,9 +7,6 @@ from httpx import AsyncClient
 
 from app.core.security import create_access_token
 from app.main import app
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 INDEX_HTML = '<html><head><title>demo</title></head><body><div id="x"></div></body></html>'
 
@@ -22,7 +19,6 @@ def wired(client: AsyncClient, tmp_path, monkeypatch):
 
     settings = get_settings()
     monkeypatch.setattr(settings, "workspace_root", str(tmp_path / "workspace"))
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
     yield client
     app.dependency_overrides.clear()
 

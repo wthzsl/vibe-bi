@@ -13,9 +13,6 @@ from app.main import app
 from app.models import QueryLog, UserAttribute
 from app.services.dashboard_store import FileDashboardStore
 from app.services.gateway import FakeGateway, get_gateway
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 DASHBOARD = {
     "id": "sales",
@@ -29,7 +26,7 @@ DASHBOARD = {
             "params": ["start"],
             "cache_ttl": 60,
         },
-        "q_bad": {"sql": "SELECT * FROM secret.secret_table", "params": [], "cache_ttl": 0},
+        "q_bad": {"sql": "DELETE FROM ads.ads_sales", "params": [], "cache_ttl": 0},
         "q_no_cache": {
             "sql": "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}",
             "params": [],
@@ -59,7 +56,6 @@ def fake_gateway() -> FakeGateway:
 def wired_client(client: AsyncClient, reports_root: Path, fake_gateway: FakeGateway):
     app.dependency_overrides[get_dashboard_store] = lambda: FileDashboardStore(reports_root)
     app.dependency_overrides[get_gateway] = lambda: fake_gateway
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
     return client
 
 
@@ -133,7 +129,7 @@ async def test_query_not_found_404(wired_client: AsyncClient, make_user, db_sess
     assert resp.status_code == 404
 
 
-async def test_non_whitelisted_table_400(wired_client: AsyncClient, make_user, db_session) -> None:
+async def test_blocked_keyword_400(wired_client: AsyncClient, make_user, db_session) -> None:
     user = await make_user("u400", "viewer")
     await _set_attr(db_session, user, "dept_id", "D001")
     headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
@@ -143,6 +139,7 @@ async def test_non_whitelisted_table_400(wired_client: AsyncClient, make_user, d
         headers=headers,
     )
     assert resp.status_code == 400
+    assert "关键字" in resp.json()["detail"]
 
 
 async def test_missing_attr_denied_400(wired_client: AsyncClient, make_user) -> None:

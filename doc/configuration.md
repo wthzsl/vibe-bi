@@ -70,18 +70,16 @@ alembic upgrade head
 | `EXPORT_BATCH_SIZE` | `2000` | 导出分批读取的批大小 |
 | `EXPORT_TIMEOUT_SECONDS` | `300` | 导出超时 |
 
-## 资源与元数据
+## 资源目录
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `REPORTS_ROOT` | `../reports` | 报表资产目录（相对 server/） |
-| `WHITELIST_PATH` | `../reports/metadata/whitelist.json` | 可取数的模型白名单 |
-| `MODELS_PATH` | `../reports/metadata/models.json` | 表结构元数据 |
-| `DBT_PROJECT_PATH` | `./dbt_project` | dbt 项目路径，仅在刷新元数据时使用，不参与启动 |
-| `DBT_INDEX_TAGS` | `ads,dws` | 刷新白名单时允许的 dbt 模型标签 |
 | `WORKSPACE_ROOT` | `./data/workspace` | 云端工作区文件目录 |
 | `DASHBOARD_FILE_FALLBACK` | `true` | 库中找不到已发布配置时，是否回退读 reports/<id>/dashboard.json（仅开发/预览建议开启） |
 | `VERSION_RETENTION` | `5` | 单张报表保留的版本数（含线上版本），`<=0` 不裁剪 |
+
+表结构与表级权限不再落本地快照：开发通道（`/api/dev/tables`、`describe_table`、`run_query`）实时读 Doris，权限由只读账号决定。
 
 ## 浏览器与资产安全
 

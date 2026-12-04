@@ -26,16 +26,18 @@ import { PageShell } from "../components/PageShell";
 import { StatusTag, type Tone } from "../components/StatusTag";
 import { SPACE } from "../theme/layout";
 
-type PermissionKey = "develop" | "publish";
+type PermissionKey = "develop" | "query" | "publish";
 
 const PERMISSION_OPTIONS = [
   { value: "develop", label: "开发权限（读写报表文件与素材）" },
+  { value: "query", label: "查数据（看表结构、试跑 SQL）" },
   { value: "publish", label: "发布权限（上线、回滚报表）" },
 ];
 
-// 界面上两档，落地仍是后端三个 scope
+// 界面上三档，落地仍是后端四个 scope
 const SCOPES_BY_PERMISSION: Record<PermissionKey, string[]> = {
   develop: ["workspace:read", "workspace:write"],
+  query: ["dev:query"],
   publish: ["report:publish"],
 };
 
@@ -44,12 +46,14 @@ function permissionsOf(scopes: string[]): PermissionKey[] {
   if (scopes.includes("workspace:read") || scopes.includes("workspace:write")) {
     result.push("develop");
   }
+  if (scopes.includes("dev:query")) result.push("query");
   if (scopes.includes("report:publish")) result.push("publish");
   return result;
 }
 
 const PERMISSION_LABELS: Record<PermissionKey, string> = {
   develop: "开发",
+  query: "查数据",
   publish: "发布",
 };
 
@@ -211,8 +215,8 @@ export function TokensPage() {
             撤销后立即失效。令牌只在生成时显示一次，请当场复制保存。
           </Typography.Paragraph>
           <Typography.Paragraph type="secondary" style={{ marginBottom: SPACE.md }}>
-            权限决定 MCP 里能做什么：勾「开发」可读写报表文件与素材；勾「发布」可上线、回滚报表。
-            需要发布时两项都要勾。
+            权限决定 MCP 里能做什么：勾「开发」可读写报表文件与素材；勾「查数据」可在 Doris
+            里看表结构、试跑 SQL；勾「发布」可上线、回滚报表。只做开发时勾前两项即可。
           </Typography.Paragraph>
           {error && (
             <Alert type="error" showIcon message={error} style={{ marginBottom: SPACE.md }} />
@@ -258,7 +262,7 @@ export function TokensPage() {
           layout="vertical"
           onFinish={(values) => void onCreate(values)}
           initialValues={{
-            permissions: ["develop"],
+            permissions: ["develop", "query"],
             expires_days: 90,
           }}
         >

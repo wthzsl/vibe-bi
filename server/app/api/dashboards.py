@@ -38,7 +38,6 @@ from app.schemas.dashboard import (
 )
 from app.services import dashboard_service as svc
 from app.services.tokens import SCOPE_REPORT_PUBLISH
-from app.services.whitelist import get_whitelist
 
 router = APIRouter(prefix="/api/dashboards", tags=["dashboards"])
 
@@ -75,9 +74,9 @@ def _version_item(version: DashboardVersion | None, current_id: int | None) -> V
     )
 
 
-def _validate(config: DashboardConfig, whitelist: dict) -> None:
+def _validate(config: DashboardConfig) -> None:
     try:
-        svc.validate_config(config, whitelist)
+        svc.validate_config(config)
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
@@ -87,7 +86,6 @@ async def create_dashboard(
     payload: DashboardCreate,
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
-    whitelist: dict = Depends(get_whitelist),
 ) -> DashboardDetail:
     """新建报表：可选写入 v1 快照，状态 active + 指针为空（未发布，对外隐身）。"""
     exists = await db.scalar(select(Dashboard).where(Dashboard.report_key == payload.report_key))
@@ -95,7 +93,7 @@ async def create_dashboard(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="report_key 已存在")
 
     if payload.config is not None:
-        _validate(payload.config, whitelist)
+        _validate(payload.config)
 
     dashboard = Dashboard(
         report_key=payload.report_key,
@@ -207,11 +205,10 @@ async def save_dashboard(
     payload: DashboardUpdate,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-    whitelist: dict = Depends(get_whitelist),
 ) -> DashboardDetail:
     """保存：追加新版本快照，不自动发布（指针仍指向线上版本）。"""
     dashboard, _ = await _get_owned(db, report_key, user)
-    _validate(payload.config, whitelist)
+    _validate(payload.config)
 
     version = await svc.create_version(db, dashboard, payload.config, user, payload.note)
     dashboard.name = payload.config.name

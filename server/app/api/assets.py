@@ -20,7 +20,6 @@ from app.schemas.dashboard import DashboardConfig
 from app.services import dashboard_service as svc
 from app.services.scanner import scan_asset_html
 from app.services.tokens import SCOPE_WORKSPACE_READ, SCOPE_WORKSPACE_WRITE
-from app.services.whitelist import get_whitelist
 
 router = APIRouter(prefix="/api/dashboards", tags=["assets"])
 
@@ -51,13 +50,12 @@ async def upload_asset(
     payload: AssetUpload,
     user: User = Depends(require_scope(SCOPE_WORKSPACE_WRITE)),
     db: AsyncSession = Depends(get_db),
-    whitelist: dict = Depends(get_whitelist),
 ) -> dict:
     """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则追加新版本快照（不自动发布）。"""
     dashboard = await _get_owned_editable(db, report_key, user)
 
     try:
-        svc.validate_config(payload.manifest, whitelist)
+        svc.validate_config(payload.manifest)
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 

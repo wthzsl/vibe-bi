@@ -1,4 +1,4 @@
-"""云端工作区与元数据 API 测试：读写权限、文件名白名单、草稿预览、元数据刷新。"""
+"""云端工作区 API 测试：读写权限、文件名白名单、草稿预览。"""
 
 import json
 
@@ -7,9 +7,6 @@ from httpx import AsyncClient
 
 from app.core.security import create_access_token
 from app.main import app
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 INDEX_HTML = (
     "<html><head><title>demo</title></head>"
@@ -24,12 +21,11 @@ SAMPLE = {"queries": {"q_sales": [{"dept_id": "D001", "amt": 100}]}}
 
 @pytest.fixture()
 def wired(client: AsyncClient, tmp_path, monkeypatch):
-    """工作区文件落到临时目录，白名单用测试桩。"""
+    """工作区文件落到临时目录。"""
     from app.core.config import get_settings
 
     settings = get_settings()
     monkeypatch.setattr(settings, "workspace_root", str(tmp_path / "workspace"))
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
     yield client
     app.dependency_overrides.clear()
 
@@ -158,43 +154,3 @@ async def test_preview_query_token(wired: AsyncClient, make_user) -> None:
 
     bad = await wired.get("/api/workspace/ws_qt/preview?token=not-a-token")
     assert bad.status_code == 401
-
-
-async def test_metadata_whitelist_and_models(wired: AsyncClient, make_user) -> None:
-    dev = await make_user("meta_dev", "developer")
-    token = create_access_token(dev.id)
-
-    wl = await wired.get("/api/metadata/whitelist", headers=_h(token))
-    assert wl.status_code == 200
-    assert wl.json()["tables"]["ads.ads_sales"] == ["dt", "dept_id", "amt"]
-
-    models = await wired.get("/api/metadata/models", headers=_h(token))
-    # models.json 真实文件存在（仓库自带），200 或 503（文件缺失）均可接受
-    assert models.status_code in (200, 503)
-
-
-async def test_metadata_viewer_forbidden(wired: AsyncClient, make_user) -> None:
-    viewer = await make_user("meta_viewer", "viewer")
-    resp = await wired.get("/api/metadata/whitelist", headers=_h(create_access_token(viewer.id)))
-    assert resp.status_code == 403
-
-
-async def test_metadata_refresh_admin_only(wired: AsyncClient, make_user, monkeypatch) -> None:
-    calls: list[tuple] = []
-
-    def fake_run_index(dbt_path, tags, out_dir):
-        calls.append((dbt_path, tags, out_dir))
-        return {"models": 1, "tables": 1, "version": 1, "has_changes": False}
-
-    monkeypatch.setattr("dbt_connector.cli.run_index", fake_run_index)
-
-    dev = await make_user("refresh_dev", "developer")
-    forbidden = await wired.post("/api/metadata/refresh", headers=_h(create_access_token(dev.id)))
-    assert forbidden.status_code == 403
-    assert calls == []
-
-    admin = await make_user("refresh_admin", "admin")
-    ok = await wired.post("/api/metadata/refresh", headers=_h(create_access_token(admin.id)))
-    assert ok.status_code == 200
-    assert ok.json()["models"] == 1
-    assert len(calls) == 1

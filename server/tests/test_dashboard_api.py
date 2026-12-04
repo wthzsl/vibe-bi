@@ -11,9 +11,6 @@ from app.main import app
 from app.models import AuditLog, Dashboard, DashboardVersion, Share, UserAttribute
 from app.services.dashboard_store import FileDashboardStore
 from app.services.gateway import FakeGateway, get_gateway
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 CONFIG = {
     "name": "销售报表",
@@ -57,8 +54,7 @@ def fake_gateway() -> FakeGateway:
 
 @pytest.fixture()
 def wired(client: AsyncClient, tmp_path, fake_gateway: FakeGateway):
-    """白名单用测试桩；查询网关走 FakeGateway + 本地空目录兜底。"""
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
+    """网关走 FakeGateway + 本地空目录兜底。"""
     app.dependency_overrides[get_gateway] = lambda: fake_gateway
     app.dependency_overrides[get_dashboard_store] = lambda: FileDashboardStore(tmp_path)
     return client
@@ -96,13 +92,15 @@ async def test_create_and_get_dashboard(wired: AsyncClient, make_user) -> None:
     assert got.json()["config"]["queries"]["q_sales"]["params"] == ["start"]
 
 
-async def test_create_rejects_non_whitelisted_table(wired: AsyncClient, make_user) -> None:
+async def test_create_accepts_table_outside_old_whitelist(
+    wired: AsyncClient, make_user
+) -> None:
+    """表级权限交给 Doris 只读账号：保存期不再拦截非白名单表。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author2", "developer")
     created = await _create(wired, owner, create_access_token(owner.id), config=BAD_CONFIG)
-    assert created["status"] == 400
-    assert "白名单" in created["body"]["detail"]
+    assert created["status"] == 201
 
 
 async def test_viewer_cannot_create(wired: AsyncClient, make_user) -> None:

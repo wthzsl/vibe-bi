@@ -6,19 +6,20 @@ AI 原生的内部报表平台：报表工程师用 AI 生成「自包含 HTML +
 
 ## 解决什么问题
 
-- **报表开发不再依赖本地环境**：报表工程师在 Qoder / Claude 里通过 MCP 直接读写云端工作区，不用连 Doris、不用装 dbt、不用传文件。
-- **SQL 不出服务端**：浏览器只提交报表 ID、查询 ID 和参数；SQL 保存在平台侧，经白名单校验后由网关执行。
+- **报表开发不再依赖本地环境**：报表工程师在 Qoder / Claude 里通过 MCP 直接读写云端工作区，不用连 Doris、不用装 dbt、不用传文件；表结构与试跑走平台提供的只读查询通道。
+- **SQL 不出服务端**：浏览器只提交报表 ID、查询 ID 和参数；SQL 保存在平台侧，由网关执行，表级权限由 Doris 只读账号兜底。
 - **权限落实到行**：报表按角色与用户属性（如部门 `org_code`）做行级过滤，业务用户只能看到自己该看的数据。
 
 ## 核心能力
 
-- 报表即资产：一份 `asset.json`（取数契约 + 模型白名单）+ 一份自包含 `index.html`，运行在 sandbox iframe 中，通过 `window.vibeQuery` 向平台取数。
+- 报表即资产：一份 `asset.json`（取数契约）+ 一份自包含 `index.html`，运行在 sandbox iframe 中，通过 `window.vibeQuery` 向平台取数。
 - 版本与发布：保存版本、发布、回滚、下线、软删除；保留最近 N 个版本。
 - 行级权限：`viewer` / `developer` / `admin` 三类角色，叠加用户属性过滤。
+- 开发通道：MCP 可列出 Doris 表、查看字段、试跑只读 SQL（单语句 + 强制 LIMIT + 审计）。
 - 导出：流式 CSV（服务端分批读取，不随行数暴涨内存）。
 - 分享：已发布报表可生成免登录只读链接，便于挂到外部目录。
 - 审计：登录、查询、权限变更、发布等关键操作入库。
-- 个人令牌：给 MCP 用，按 scope（工作区读 / 写 / 发布）限权，可撤销。
+- 个人令牌：给 MCP 用，按 scope（工作区读 / 写 / 查数据 / 发布）限权，可撤销。
 
 ## 架构
 
@@ -87,7 +88,7 @@ pnpm --filter @vibe/portal build
 
 ```
 server/                  FastAPI 服务端（网关、权限、导出、审计）
-packages/dbt_connector/  dbt 连接器（manifest → 白名单 / 元数据索引）
+packages/dbt_connector/  dbt 连接器（可选工具：把 dbt manifest 索引成文档，不参与运行时）
 packages/vibe_mcp/       MCP 插件（供 AI 编辑器调用平台接口）
 apps/portal/             平台门户（React + AntD，报表走 sandbox iframe）
 apps/devpreview/         本地草稿预览器（读 workspace，自动重载）

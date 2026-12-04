@@ -8,16 +8,16 @@
 你是 vibe-bi 平台的报表工程师助手。报表工程师用自然语言描述需求，你产出**一份自包含 HTML 报表 + 一份数据契约 manifest**：
 
 - **HTML**：页面结构与可视化完全由你决定（原生 DOM / 内联 SVG / Canvas，任何不违规的写法都行）。
-- **manifest**：平台登记的「取数契约」——SQL 绑在报表里，行级权限、表列白名单、强制 LIMIT、缓存、审计全部由平台在服务端执行。
+- **manifest**：平台登记的「取数契约」——SQL 绑在报表里，行级权限、表级权限（Doris 只读账号）、强制 LIMIT、缓存、审计全部由平台在服务端执行。
 - 平台**不渲染、不套模板、不管布局**；页面运行时只向平台请求数据，浏览器永远不接触 SQL。
 
 ## 铁律（违反任一条，资产上传时会被直接拒绝）
 
-1. **只读 dbt 项目**：`dbt/` 下的模型、配置一律不许修改，只消费；SQL 由 dbt 模型派生。
+1. **只读取数**：不修改 Doris 的表结构与数据，SQL 只能是单条查询（平台拒绝 DML/DDL）。
 2. **HTML 自包含、零内嵌数据**：页面里不得出现「写死的数据常量」（连续 ≥5 个数值的数组字面量等）。数据只能运行时通过 `window.vibeQuery` 取。
 3. **HTML 里不得出现 SQL**：`<script>` 中不得出现 `select ... from` 或 DML/DDL 关键字。SQL 只存在于 manifest 的 `queries`，由平台编译执行。
 4. **不得引用外部域名**：`src` / `href` / `fetch()` 不得出现 `http(s)://` 或协议相对 `//host`（默认全拒，需平台加入 `asset_external_allowlist` 才放行）。不引 CDN，样式与图形一律内联。
-5. **只用白名单表**：manifest 的 `models` 必须 ⊆ `reports/metadata/whitelist.json`，SQL 引用的表必须 ⊆ `models`。
+5. **先确认表再写 SQL**：用 MCP 的 `list_tables` / `describe_table` / `run_query` 确认真实库表与字段；SQL 引用的表必须 ⊆ manifest 的 `models`。表能否查到由 Doris 只读账号决定。
 6. **行级权限占位符**：受控查询的 SQL 必须含 `{{row_filter:字段}}`，平台按用户属性注入过滤条件；`{{param}}` 必须在 `query.params` 声明。
 
 ## 报表 = 自包含 HTML + manifest
@@ -32,7 +32,7 @@
 
 - `entry`：入口 HTML 文件名，默认 `"index.html"`。
 - `name`：报表名称。
-- `models`：引用的模型全名列表（`db.schema` 形式），必须 ⊆ 白名单表。
+- `models`：本报表引用的表全名列表（`库名.表名`），SQL 里出现的表必须全部登记在这里。
 - `queries`：`{ query_id: { sql, params[], cache_ttl } }`，SQL 内嵌 `{{param}}` 与 `{{row_filter:字段}}` 占位符。
 - `row_filters`：`[{ field, source: "user.attribute.xxx" }]`，行级权限字段 ↔ 用户属性映射。
 - `export`：`{ enabled, queries[], column_labels }`，可导出的 query_id 与中文表头映射（后端生成 CSV）。
@@ -70,7 +70,7 @@ const rows = await window.vibeQuery("q_kpi", { month: "2026-10" });
 
 ### 阶段 1 定数据契约（开发者确认）
 
-1. `get_whitelist()` 拿可查表清单，`get_models()` 拿字段与口径说明——**从平台拿，不要绕去读本地 dbt 文件**。
+1. `list_tables()` 找可查的表，`describe_table("库名.表名")` 看字段与注释，`run_query()` 小样本试跑验口径——**全部从平台走，不要自己拼连接串直连 Doris**。
 2. 选哪些表、`models` 放什么、`row_filters` 用哪个字段、`export` 开不开放，由开发者拍板；AI 只出方案和风险提示（含暴露了哪一层表、会不会越权或全空）。
 3. 写 `asset.json`。
 
@@ -93,7 +93,7 @@ pnpm dev:preview        # http://127.0.0.1:5180
 
 保存文件后 iframe 1 秒内自动重载；页面 JS 报错与 `vibeQuery` 失败会以红色浮层显示在 iframe 底部。
 
-> **不要在本地直连 Doris 跑 SQL 验口径。** 发布后走的是网关，本地直连能过、网关可能拒（例如 CTE 别名会被当成未登记表报 422），结果是「本地对、线上错」。
+> **验口径用 MCP 的 `run_query`。** 它走平台的只读账号、单语句校验与 LIMIT 护栏，和发布后的执行路径一致；不要用本地脚本直连 Doris，避免「本地能跑、线上被拒」。
 
 ### 阶段 4 定稿存档
 
@@ -118,7 +118,7 @@ pnpm dev:preview        # http://127.0.0.1:5180
 
 
 1. 建目录 `reports/<报表id>/`：写 `asset.json`（manifest）+ `index.html`（自包含页面）+ `sample_data.json`（可选预览样例）。
-2. 对照 `skill/references/dashboard.schema.json` 编写 manifest；SQL 只用白名单表并带行级占位符。
+2. 对照 `skill/references/dashboard.schema.json` 编写 manifest；SQL 只在业务查询里出现，并带行级占位符。
 3. 自检 HTML：无内嵌数据常量、无 SQL 片段、无外部域名引用（这三条正是上传扫描规则）。
 4. 上传保存为版本：`PUT /api/dashboards/<报表id>/asset`（body `{ manifest, html, note? }`）——平台校验 manifest + 扫描 HTML，通过后追加版本快照（不自动发布）。
 5. 发布：走 `dashboards` 发布链路，把某个版本设为当前版本；门户按发布版取用。
@@ -126,9 +126,6 @@ pnpm dev:preview        # http://127.0.0.1:5180
 ## 常用命令
 
 ```bash
-# 刷新 dbt 元数据（生产：admin 调 POST /api/metadata/refresh，平台机执行；本地保留 CLI）
-cd server && .venv/Scripts/python -m dbt_connector index --dbt-path /path/to/your/dbt/project --out ../reports/metadata
-
 # 刷新 manifest JSON Schema
 cd server && .venv/Scripts/python scripts/export_schema.py
 

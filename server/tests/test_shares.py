@@ -10,9 +10,6 @@ from app.api.query import get_dashboard_store
 from app.main import app
 from app.models import Share, UserAttribute
 from app.services.gateway import FakeGateway, get_gateway
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 CONFIG = {
     "name": "销售报表",
@@ -46,8 +43,7 @@ def fake_gateway() -> FakeGateway:
 
 @pytest.fixture()
 def wired(client: AsyncClient, fake_gateway: FakeGateway):
-    """白名单与 Doris 用桩；取数读库内已发布版本（去掉文件兜底桩）。"""
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
+    """Doris 用桩；取数读库内已发布版本（去掉文件兜底桩）。"""
     app.dependency_overrides[get_gateway] = lambda: fake_gateway
     app.dependency_overrides.pop(get_dashboard_store, None)
     return client

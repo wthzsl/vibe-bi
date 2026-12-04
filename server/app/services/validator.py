@@ -1,8 +1,9 @@
-"""SQL 校验与编译：白名单、黑名单、多语句阻断、强制 LIMIT、行级过滤注入。
+"""SQL 校验与编译：黑名单、多语句阻断、强制 LIMIT、行级过滤注入。
 
 安全原则：
 - 浏览器永不接触 SQL；SQL 来自平台托管的报表配置
-- 表名必须在 dbt 白名单内；DML/DDL 关键字一律拒绝
+- 表级权限交给 Doris 只读账号本身（库内存不存在、授没授权由账号决定）
+- DML/DDL 关键字一律拒绝
 - 行级过滤使用参数化绑定（%s），禁止字符串拼接
 - 用户缺少行级属性时直接拒绝查询（宁可报错不可越权）
 """
@@ -37,27 +38,6 @@ def strip_comments(sql: str) -> str:
     """去掉 -- 与 /* */ 注释，避免注释绕过关键字检测。"""
     sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
     return re.sub(r"--[^\n]*", " ", sql)
-
-
-def _extract_tables(sql: str) -> list[str]:
-    tables: list[str] = []
-    for match in TABLE_REF.finditer(sql):
-        name = match.group(1).strip().strip('`"')
-        if name and name not in tables:
-            tables.append(name)
-    return tables
-
-
-def _check_tables(sql: str, whitelist: dict) -> None:
-    allowed: dict[str, list[str]] = whitelist.get("tables", {})
-    # 允许 schema.name 全名，也允许唯一命中的短表名
-    short_names = {full.split(".", 1)[1]: full for full in allowed}
-    for table in _extract_tables(sql):
-        if table in allowed:
-            continue
-        if "." not in table and table in short_names:
-            continue
-        raise QueryValidationError(f"表不在白名单内: {table}")
 
 
 def _check_blocked_keywords(sql: str) -> None:
@@ -142,12 +122,11 @@ def compile_query(
     params: dict,
     row_filters: list[dict] | None,
     user_attrs: dict[str, str],
-    whitelist: dict,
     limit: int = 5000,
 ) -> CompiledQuery:
     """把报表配置中的 SQL 模板编译为可执行 SQL + 参数。
 
-    流程：去注释 → 行级过滤注入 → 参数绑定 → 表白名单 → 关键字黑名单 → 单语句 → 强制 LIMIT。
+    流程：去注释 → 行级过滤注入 → 参数绑定 → 关键字黑名单 → 单语句 → 强制 LIMIT。
     """
     sql = strip_comments(sql_template).strip()
     if not sql:
@@ -156,7 +135,6 @@ def compile_query(
     sql, row_params = _inject_row_filters(sql, row_filters or [], user_attrs)
     sql, bound_params = _bind_params(sql, params)
 
-    _check_tables(sql, whitelist)
     _check_blocked_keywords(sql)
     _check_single_statement(sql)
     sql = _enforce_limit(sql, limit)
@@ -164,15 +142,27 @@ def compile_query(
     return CompiledQuery(sql=sql, params=tuple(row_params + bound_params))
 
 
+def prepare_live_sql(sql_template: str, limit: int = 5000) -> str:
+    """开发通道的直接 SQL：去注释 → 关键字黑名单 → 单语句 → 强制 LIMIT。
+
+    与报表模板不同，这里没有行级过滤与参数占位符，权限完全交给 Doris 只读账号。
+    """
+    sql = strip_comments(sql_template).strip()
+    if not sql:
+        raise QueryValidationError("SQL 为空")
+    _check_blocked_keywords(sql)
+    _check_single_statement(sql)
+    return _enforce_limit(sql, limit)
+
+
 def validate_sql_template(
     sql_template: str,
     declared_params: list[str],
     declared_row_fields: set[str],
-    whitelist: dict,
 ) -> None:
-    """保存期校验（不连库）：表在白名单、无 DML/DDL、单语句、占位符已声明。
+    """保存期校验（不连库）：无 DML/DDL、单语句、占位符已声明。
 
-    列级校验依赖 Doris 元数据，放到 M9 的 SQL 静态检查里做。
+    表与列的可用性交给 Doris 只读账号：保存期不连库，避免把元数据快照耦合进平台。
     """
     sql = strip_comments(sql_template).strip()
     if not sql:
@@ -191,6 +181,5 @@ def validate_sql_template(
             raise QueryValidationError(f"SQL 占位符未在 params 声明: {key}")
     sql = PARAM_PLACEHOLDER.sub("%s", sql)
 
-    _check_tables(sql, whitelist)
     _check_blocked_keywords(sql)
     _check_single_statement(sql)

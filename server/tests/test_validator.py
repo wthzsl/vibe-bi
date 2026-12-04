@@ -1,15 +1,12 @@
-"""M3 验收：SQL 编译与安全校验（白名单/黑名单/多语句/LIMIT/行级过滤）。"""
+"""M3 验收：SQL 编译与安全校验（黑名单/多语句/LIMIT/行级过滤/开发通道）。"""
 
 import pytest
 
-from app.services.validator import QueryValidationError, compile_query
-
-WHITELIST = {
-    "tables": {
-        "ads.ads_sales": ["dt", "dept_id", "amt"],
-        "dws.dws_orders": ["order_id", "amt"],
-    }
-}
+from app.services.validator import (
+    QueryValidationError,
+    compile_query,
+    prepare_live_sql,
+)
 
 ROW_FILTERS = [{"field": "dept_id", "source": "user.attribute.dept_id"}]
 
@@ -20,24 +17,22 @@ def _compile(sql: str, params: dict | None = None, attrs: dict | None = None, ro
         params=params or {},
         row_filters=row_filters if row_filters is not None else ROW_FILTERS,
         user_attrs=attrs if attrs is not None else {"dept_id": "D001"},
-        whitelist=WHITELIST,
         limit=5000,
     )
 
 
-def test_whitelisted_tables_pass() -> None:
-    q = _compile("SELECT dept_id, amt FROM ads.ads_sales WHERE {{row_filter:dept_id}}")
-    assert "ads.ads_sales" in q.sql
+def test_any_table_passes_compile() -> None:
+    """表级权限交给 Doris 只读账号：编译期不再拦截未登记的表。"""
+    q = _compile("SELECT k FROM any_schema.any_table WHERE {{row_filter:dept_id}}")
+    assert "any_schema.any_table" in q.sql
 
 
-def test_short_table_name_allowed_when_unique() -> None:
-    q = _compile("SELECT dept_id FROM ads_sales WHERE {{row_filter:dept_id}}")
-    assert "ads_sales" in q.sql
-
-
-def test_non_whitelisted_table_rejected() -> None:
-    with pytest.raises(QueryValidationError, match="白名单"):
-        _compile("SELECT * FROM secret.users_table")
+def test_join_tables_pass_compile() -> None:
+    q = _compile(
+        "SELECT s.dept_id FROM ads.ads_sales s "
+        "JOIN private.bad_table b ON 1=1 WHERE {{row_filter:dept_id}}"
+    )
+    assert "private.bad_table" in q.sql
 
 
 def test_blocked_keyword_rejected() -> None:
@@ -124,8 +119,22 @@ def test_dict_param_denied() -> None:
         )
 
 
-def test_join_tables_all_checked() -> None:
-    with pytest.raises(QueryValidationError, match="白名单"):
-        _compile(
-            "SELECT s.dept_id FROM ads.ads_sales s JOIN private.bad_table b ON 1=1 WHERE {{row_filter:dept_id}}"
-        )
+# --- 开发通道（裸 SQL）：无行级过滤，只剩关键字/单语句/LIMIT ---
+
+
+def test_live_sql_appends_limit() -> None:
+    assert prepare_live_sql("SELECT 1", 200).endswith("LIMIT 200")
+
+
+def test_live_sql_downgrades_limit() -> None:
+    assert prepare_live_sql("SELECT 1 LIMIT 99999", 200).endswith("LIMIT 200")
+
+
+def test_live_sql_blocks_dml() -> None:
+    with pytest.raises(QueryValidationError, match="关键字"):
+        prepare_live_sql("UPDATE ads.ads_sales SET amt = 0", 200)
+
+
+def test_live_sql_blocks_multi_statement() -> None:
+    with pytest.raises(QueryValidationError, match="多语句"):
+        prepare_live_sql("SELECT 1; SELECT 2", 200)

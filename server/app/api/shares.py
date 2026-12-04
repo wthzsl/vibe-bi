@@ -21,7 +21,6 @@ from app.models import Dashboard, Share, User
 from app.services import dashboard_service as svc
 from app.services.dashboard_store import DashboardStore
 from app.services.gateway import QueryExecutor, get_gateway
-from app.services.whitelist import get_whitelist
 
 router = APIRouter(prefix="/api/shares", tags=["shares"])
 
@@ -94,11 +93,10 @@ async def query_by_share(
     db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
     store: DashboardStore = Depends(get_dashboard_store),
-    whitelist: dict = Depends(get_whitelist),
 ) -> QueryResponse:
     """分享页取数：报表只能是被分享的那一份，权限按链接创建人计算。"""
     share, dashboard = await _load(db, token)
     if payload.report_id != dashboard.report_key:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="分享链接与报表不匹配")
     user = await _share_user(db, share)
-    return await run_query_core(payload, user, db, gateway, store, whitelist)
+    return await run_query_core(payload, user, db, gateway, store)

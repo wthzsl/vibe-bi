@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, assets, auth, dashboards, metadata, query, shares, tokens, workspace
+from app.api import admin, assets, auth, dashboards, dev, query, shares, tokens, workspace
 from app.core.config import cors_origin_list, get_settings
 from app.core.db import SessionLocal
 from app.core.seed import ensure_dev_admin, ensure_seed_roles, ensure_single_role
@@ -56,7 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(shares.router)
     app.include_router(assets.router)
     app.include_router(workspace.router)
-    app.include_router(metadata.router)
+    app.include_router(dev.router)
     app.include_router(query.router)
 
     @app.get("/api/health")

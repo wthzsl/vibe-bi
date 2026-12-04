@@ -1,7 +1,7 @@
 """查询网关 API：浏览器只发 report_id/query_id/params，SQL 永不离开服务端。
 
 执行链路：登录校验 → 报表/查询存在性 → 用户属性 → 行级过滤注入 →
-白名单/黑名单/LIMIT 校验 → 缓存 → Doris 执行 → 审计。
+黑名单/LIMIT 校验 → 缓存 → Doris 执行 → 审计。
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ from app.services.dashboard_store import (
 )
 from app.services.gateway import QueryExecutor, get_gateway
 from app.services.validator import QueryValidationError, compile_query
-from app.services.whitelist import get_whitelist
 
 router = APIRouter(prefix="/api/query", tags=["query"])
 
@@ -99,10 +98,9 @@ async def _prepare(
     user: User,
     db: AsyncSession,
     store: DashboardStore,
-    whitelist: dict,
     limit: int | None = None,
 ) -> tuple[dict, dict, object]:
-    """加载 manifest → 定位 query → 行级过滤注入 + 白名单/LIMIT 编译。
+    """加载 manifest → 定位 query → 行级过滤注入 + LIMIT 编译。
 
     查询与导出共用同一执行链路，权限只发生在这里（运行态）；
     limit 默认走交互查询护栅，导出时可放宽（export_limit）。
@@ -126,7 +124,6 @@ async def _prepare(
             params=payload.params,
             row_filters=config.get("row_filters"),
             user_attrs=user_attrs,
-            whitelist=whitelist,
             limit=limit if limit is not None else settings.query_limit,
         )
     except QueryValidationError as exc:
@@ -140,11 +137,10 @@ async def run_query_core(
     db: AsyncSession,
     gateway: QueryExecutor,
     store: DashboardStore,
-    whitelist: dict,
 ) -> QueryResponse:
     """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。"""
     settings = get_settings()
-    config, query_def, compiled = await _prepare(payload, user, db, store, whitelist)
+    config, query_def, compiled = await _prepare(payload, user, db, store)
 
     ttl = int(query_def.get("cache_ttl", settings.cache_ttl_seconds))
     cache_key = _query_cache.make_key(compiled.sql, compiled.params)
@@ -202,7 +198,6 @@ async def run_query(
     db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
     store: DashboardStore = Depends(get_dashboard_store),
-    whitelist: dict = Depends(get_whitelist),
 ) -> QueryResponse:
     settings = get_settings()
     if payload.draft:
@@ -213,7 +208,7 @@ async def run_query(
             )
         store = FileDashboardStore(Path(settings.workspace_root))
 
-    return await run_query_core(payload, user, db, gateway, store, whitelist)
+    return await run_query_core(payload, user, db, gateway, store)
 
 
 def _csv_text(
@@ -263,16 +258,15 @@ async def export_csv(
     db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
     store: DashboardStore = Depends(get_dashboard_store),
-    whitelist: dict = Depends(get_whitelist),
 ) -> StreamingResponse:
-    """导出 CSV：走与 /api/query 相同的行级权限 + 白名单链路，仅后端生成。
+    """导出 CSV：走与 /api/query 相同的行级权限链路，仅后端生成。
 
     大数据量：服务端用游标分批读（fetchmany）+ 分块回传，内存不随行数增长；
     上限由 export_limit 控制（默认 10 万行），超时单独放宽。
     """
     settings = get_settings()
     config, _query_def, compiled = await _prepare(
-        payload, user, db, store, whitelist, limit=settings.export_limit
+        payload, user, db, store, limit=settings.export_limit
     )
 
     export = config.get("export") or {}

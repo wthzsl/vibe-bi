@@ -3,7 +3,7 @@
 通过平台 HTTP API 远程读写看板文件，开发者本地零依赖（不连 Doris、不连 dbt）：
 
 - 工作区：list_reports / create_report / list_files / read_file / write_file
-- 元数据：get_whitelist / get_models（dbt 访问权收在平台）
+- 取数开发：list_tables / describe_table / run_query（实时查 Doris 元数据与试跑 SQL）
 - 发布链：save_version / publish（复用平台校验与审计）
 - 预览：preview_url（草稿 + 样例数据，浏览器直接打开）
 
@@ -32,9 +32,13 @@ def _headers() -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _request(method: str, path: str, body: dict | None = None) -> dict:
+def _request(
+    method: str, path: str, body: dict | None = None, params: dict | None = None
+) -> dict:
     url = urljoin(API_URL + "/", path.lstrip("/"))
-    resp = httpx.request(method, url, headers=_headers(), json=body, timeout=60)
+    resp = httpx.request(
+        method, url, headers=_headers(), json=body, params=params, timeout=120
+    )
     if resp.status_code >= 400:
         detail = resp.text
         # 非 JSON 错误体直接展示原文
@@ -48,7 +52,8 @@ def _request(method: str, path: str, body: dict | None = None) -> dict:
         if resp.status_code == 403:
             raise RuntimeError(
                 "令牌权限不足：请确认令牌已勾选所需范围"
-                "（workspace:read / workspace:write / report:publish）。原始信息：" + str(detail)
+                "（workspace:read / workspace:write / report:publish / dev:query）。"
+                "原始信息：" + str(detail)
             )
         raise RuntimeError(f"平台接口 {method} {path} 返回 {resp.status_code}: {detail}")
     return resp.json() if resp.content else {}
@@ -85,15 +90,28 @@ def write_file(report_key: str, name: str, content: str) -> dict:
 
 
 @mcp.tool()
-def get_whitelist() -> dict:
-    """返回模型白名单（可用的取数表清单），开发看板时确定取数范围用。"""
-    return _request("GET", "/api/metadata/whitelist")
+def list_tables(database: str | None = None, keyword: str | None = None) -> dict:
+    """列出 Doris 可访问的表（库名.表名 + 表注释）。
+
+    database 只看某个库（如 dwd）；keyword 按表名模糊搜索。找取数表时先用它。
+    """
+    params = {k: v for k, v in {"database": database, "keyword": keyword}.items() if v}
+    return _request("GET", "/api/dev/tables", params=params)
 
 
 @mcp.tool()
-def get_models() -> dict:
-    """返回表结构清单（模型 / 字段 / 口径说明），生成 SQL 与样例数据用。"""
-    return _request("GET", "/api/metadata/models")
+def describe_table(table: str) -> dict:
+    """查看表字段（名称/类型/是否可空/字段注释），table 写成 库名.表名。"""
+    return _request("GET", f"/api/dev/tables/{table}/columns")
+
+
+@mcp.tool()
+def run_query(sql: str, limit: int = 200) -> dict:
+    """试跑一条只读 SQL（单条、禁 DML/DDL、强制 LIMIT），返回列与行。
+
+    用于开发时确认表结构、口径与样例数据；真实权限由 Doris 只读账号决定。
+    """
+    return _request("POST", "/api/dev/query", {"sql": sql, "limit": limit})
 
 
 @mcp.tool()

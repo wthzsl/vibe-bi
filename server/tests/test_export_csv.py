@@ -12,9 +12,6 @@ from app.main import app
 from app.models import UserAttribute
 from app.services.dashboard_store import FileDashboardStore
 from app.services.gateway import FakeGateway, get_gateway
-from app.services.whitelist import get_whitelist
-
-WHITELIST = {"tables": {"ads.ads_sales": ["dt", "dept_id", "amt"]}}
 
 DASHBOARD = {
     "id": "sales",
@@ -68,7 +65,6 @@ def fake_gateway() -> FakeGateway:
 def wired(client: AsyncClient, _wire: Path, fake_gateway: FakeGateway):
     app.dependency_overrides[get_dashboard_store] = lambda: FileDashboardStore(_wire)
     app.dependency_overrides[get_gateway] = lambda: fake_gateway
-    app.dependency_overrides[get_whitelist] = lambda: WHITELIST
     return client
 
 

@@ -28,17 +28,8 @@ class DashboardConfigError(ValueError):
     """配置不合法，对外 400。"""
 
 
-def validate_config(config: DashboardConfig, whitelist: dict) -> None:
-    """保存期校验：models 必须在 dbt 白名单内，且每条 SQL 通过模板校验。"""
-    allowed: dict[str, list[str]] = whitelist.get("tables", {})
-    short_names = {full.split(".", 1)[1]: full for full in allowed}
-    for model in config.models:
-        if model in allowed:
-            continue
-        if "." not in model and model in short_names:
-            continue
-        raise DashboardConfigError(f"model 不在白名单内: {model}")
-
+def validate_config(config: DashboardConfig) -> None:
+    """保存期校验：每条 SQL 通过模板校验（表/列权限由 Doris 只读账号负责）。"""
     fields = {rf.field for rf in config.row_filters}
     for query_id, query in config.queries.items():
         try:
@@ -46,7 +37,6 @@ def validate_config(config: DashboardConfig, whitelist: dict) -> None:
                 sql_template=query.sql,
                 declared_params=query.params,
                 declared_row_fields=fields,
-                whitelist=whitelist,
             )
         except QueryValidationError as exc:
             raise DashboardConfigError(f"query {query_id}: {exc}") from exc
