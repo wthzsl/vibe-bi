@@ -131,6 +131,7 @@ sudo systemctl stop vibe-bi       # 停止
 更新版本（推荐）：在服务器上执行 `bash /opt/vibe-bi/deploy/update.sh`，一条命令完成拉代码 → 装依赖 → 构建前端 → 数据库迁移 → 重启 → 健康检查。
 
 - 日常更新只允许快进；历史被重写导致分叉时用 `--reset`（会丢弃服务器上受版本控制的本地改动，执行前先 `git status --short` 确认）。
+- 仅后端改动时自动跳过前端依赖安装与构建（判断依据：`apps/`、`packages/`、`pnpm-lock.yaml`、`package.json`、`pnpm-workspace.yaml`）；需要强制重建用 `--rebuild`。
 - `.env`、`vibe_bi.db`、`venv`、`apps/portal/dist` 都不在 git 里，更新不会覆盖它们。
 - 前端 `dist` 不随仓库分发，脚本每次都会重新构建；手工更新时最容易漏掉这一步。
 - 首次使用（服务器还没有这个脚本时）先拉一次：
