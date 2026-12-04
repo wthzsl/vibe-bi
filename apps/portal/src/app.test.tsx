@@ -118,6 +118,8 @@ vi.mock("./api", () => {
     adminRoles: vi.fn(async () => []),
     adminAudit: vi.fn(async () => []),
     adminUpdateRoles: vi.fn(async () => undefined),
+    adminUpdateUser: vi.fn(async () => undefined),
+    adminDeleteUser: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
     adminResetPassword: vi.fn(async () => undefined),
@@ -473,4 +475,63 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.queryByText("Offline")).toBeNull();
     expect(screen.getByText("Online")).toBeInTheDocument();
   }, 20000);
+
+  const adminProfile = {
+    id: 1,
+    name: "示例管理员",
+    external_id: "dev-admin",
+    department: null,
+    roles: ["admin"],
+    attributes: {},
+  };
+
+  it("管理页编辑账号资料并提交", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 9,
+        name: "旧名字",
+        external_id: "mock:u9",
+        department: "旧部门",
+        status: "active",
+        roles: ["viewer"],
+      },
+    ]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /编\s*辑/ }, { timeout: 15000 }));
+    const nameInput = await screen.findByRole("textbox", { name: "姓名" }, { timeout: 5000 });
+    fireEvent.change(nameInput, { target: { value: "新名字" } });
+    fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.adminUpdateUser).toHaveBeenCalledWith(9, {
+        name: "新名字",
+        department: "旧部门",
+      }),
+    );
+  }, 30000);
+
+  it("管理页删除账号要先过二次确认", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 9,
+        name: "待删账号",
+        external_id: "mock:u9",
+        department: null,
+        status: "active",
+        roles: ["viewer"],
+      },
+    ]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /^删\s*除$/ }, { timeout: 15000 }));
+    expect(api.adminDeleteUser).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "确认删除" }, { timeout: 5000 }));
+
+    await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
+  }, 30000);
 });

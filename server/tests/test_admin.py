@@ -184,15 +184,15 @@ async def test_admin_update_user_profile(client: AsyncClient, make_user) -> None
 
     resp = await client.patch(
         f"/api/admin/users/{target.id}",
-        json={"name": "法兰", "department": "示例部门"},
+        json={"name": "示例用户", "department": "示例部门"},
         headers=headers,
     )
     assert resp.status_code == 200
-    assert resp.json()["name"] == "法兰"
+    assert resp.json()["name"] == "示例用户"
     assert resp.json()["department"] == "示例部门"
 
     listed = await client.get("/api/admin/users", headers=headers)
-    assert {u["name"] for u in listed.json()} == {"法兰", "admin10"}
+    assert {u["name"] for u in listed.json()} == {"示例用户", "admin10"}
 
 
 async def test_admin_update_user_requires_field(client: AsyncClient, make_user) -> None:

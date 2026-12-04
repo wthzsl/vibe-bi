@@ -16,6 +16,11 @@ class CreateUserRequest(BaseModel):
     roles: list[str] = ["viewer"]
 
 
+class UpdateUserRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    department: str | None = Field(default=None, max_length=128)
+
+
 class ResetPasswordRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 

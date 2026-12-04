@@ -2,19 +2,30 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
 from app.core.db import get_db
 from app.core.passwords import hash_password
-from app.models import AuditLog, Role, User, UserAttribute, UserRole
+from app.models import (
+    AuditLog,
+    Dashboard,
+    DashboardVersion,
+    Role,
+    Share,
+    User,
+    UserAttribute,
+    UserRole,
+    UserToken,
+)
 from app.schemas.user import (
     CreateUserRequest,
     ResetPasswordRequest,
     RoleItem,
     UpdateAttributesRequest,
     UpdateRolesRequest,
+    UpdateUserRequest,
     UserListItem,
 )
 
@@ -103,6 +114,69 @@ async def create_user(
     )
     await db.commit()
     return _to_item(user, [r.code for r in roles])
+
+
+@router.patch("/users/{user_id}", response_model=UserListItem)
+async def update_user(
+    user_id: int,
+    payload: UpdateUserRequest,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> UserListItem:
+    """更改账号资料：姓名、部门（至少提交一项）。"""
+    changed = payload.model_dump(exclude_unset=True)
+    if not changed:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="没有要修改的字段")
+
+    user = await _get_user_or_404(db, user_id)
+    for field, value in changed.items():
+        setattr(user, field, value)
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="user.update",
+            target=str(user_id),
+            detail=",".join(sorted(changed)),
+        )
+    )
+    await db.commit()
+    mapping = await _role_map(db)
+    return _to_item(user, mapping.get(user.id, []))
+
+
+@router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_user(
+    user_id: int,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> None:
+    """删除账号：登录态与令牌即刻失效；报表与分享保留，归属人置空。"""
+    if user_id == operator.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不能删除自己的账号")
+
+    user = await _get_user_or_404(db, user_id)
+    await db.execute(update(Dashboard).where(Dashboard.owner_id == user_id).values(owner_id=None))
+    await db.execute(
+        update(DashboardVersion)
+        .where(DashboardVersion.created_by == user_id)
+        .values(created_by=None)
+    )
+    await db.execute(update(Share).where(Share.created_by == user_id).values(created_by=None))
+    # 关系表按库无关地清干净（SQLite 开发库未必开外键约束）
+    await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
+    await db.execute(delete(UserAttribute).where(UserAttribute.user_id == user_id))
+    await db.execute(delete(UserToken).where(UserToken.user_id == user_id))
+    external_id = user.external_id
+    await db.delete(user)
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="user.delete",
+            target=str(user_id),
+            detail=external_id,
+        )
+    )
+    await db.commit()
 
 
 @router.patch("/users/{user_id}/password", response_model=UserListItem)

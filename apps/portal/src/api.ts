@@ -233,6 +233,13 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ roles }),
     }),
+  adminUpdateUser: (userId: number, payload: { name?: string; department?: string }) =>
+    request<AdminUser>(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteUser: (userId: number) =>
+    request<void>(`/api/admin/users/${userId}`, { method: "DELETE" }),
   adminUpdateAttributes: (userId: number, attributes: Record<string, string>) =>
     request<{ user_id: number; attributes: Record<string, string> }>(
       `/api/admin/users/${userId}/attributes`,
