@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.core.security import create_access_token
 from app.core.seed import ensure_dev_admin
-from app.models import User, UserAttribute
+from app.models import User, UserAttribute, UserRole, UserToken
 
 
 async def test_viewer_cannot_access_admin_api(client: AsyncClient, make_user) -> None:
@@ -174,6 +174,155 @@ async def test_viewer_cannot_create_user(client: AsyncClient, make_user) -> None
         json={"username": "sneaky", "password": "init-pass-123", "roles": ["admin"]},
         headers=headers,
     )
+    assert resp.status_code == 403
+
+
+async def test_admin_update_user_profile(client: AsyncClient, make_user) -> None:
+    target = await make_user("frank", "viewer")
+    admin = await make_user("admin10", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.patch(
+        f"/api/admin/users/{target.id}",
+        json={"name": "法兰", "department": "示例部门"},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "法兰"
+    assert resp.json()["department"] == "示例部门"
+
+    listed = await client.get("/api/admin/users", headers=headers)
+    assert {u["name"] for u in listed.json()} == {"法兰", "admin10"}
+
+
+async def test_admin_update_user_requires_field(client: AsyncClient, make_user) -> None:
+    target = await make_user("grace", "viewer")
+    admin = await make_user("admin11", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.patch(f"/api/admin/users/{target.id}", json={}, headers=headers)
+    assert resp.status_code == 400
+
+
+async def test_admin_update_profile_missing_user_404(client: AsyncClient, make_user) -> None:
+    admin = await make_user("admin12", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+    resp = await client.patch("/api/admin/users/99999", json={"name": "x"}, headers=headers)
+    assert resp.status_code == 404
+
+
+async def test_admin_delete_user_revokes_login(client: AsyncClient, make_user) -> None:
+    target = await make_user("henry", "viewer")
+    admin = await make_user("admin13", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    before = await client.post(
+        "/api/auth/login", json={"username": "henry", "password": "pass1234"}
+    )
+    assert before.status_code == 200
+
+    resp = await client.delete(f"/api/admin/users/{target.id}", headers=headers)
+    assert resp.status_code == 204
+
+    after = await client.post("/api/auth/login", json={"username": "henry", "password": "pass1234"})
+    assert after.status_code == 401
+    stale = await client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {before.json()['access_token']}"}
+    )
+    assert stale.status_code == 401
+
+    audit = await client.get("/api/admin/audit?action=user.delete", headers=headers)
+    assert audit.json()[0]["target"] == str(target.id)
+
+
+async def test_admin_delete_user_clears_relations(
+    client: AsyncClient, db_session, make_user
+) -> None:
+    target = await make_user("irene", "developer")
+    admin = await make_user("admin14", "admin")
+    session = create_access_token(target.id)
+    await client.put(
+        f"/api/admin/users/{target.id}/attributes",
+        json={"attributes": {"dept_id": "D001"}},
+        headers={"Authorization": f"Bearer {create_access_token(admin.id)}"},
+    )
+    token = await client.post(
+        "/api/tokens",
+        json={"name": "mcp", "scopes": ["workspace:read"], "expires_days": None},
+        headers={"Authorization": f"Bearer {session}"},
+    )
+    assert token.status_code == 201
+    raw = token.json()["token"]
+
+    resp = await client.delete(
+        f"/api/admin/users/{target.id}",
+        headers={"Authorization": f"Bearer {create_access_token(admin.id)}"},
+    )
+    assert resp.status_code == 204
+
+    assert await db_session.scalar(select(UserRole).where(UserRole.user_id == target.id)) is None
+    assert (
+        await db_session.scalar(select(UserAttribute).where(UserAttribute.user_id == target.id))
+        is None
+    )
+    assert await db_session.scalar(select(UserToken).where(UserToken.user_id == target.id)) is None
+    me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {raw}"})
+    assert me.status_code == 401
+
+
+async def test_admin_delete_user_keeps_dashboards_unowned(client: AsyncClient, make_user) -> None:
+    owner = await make_user("jack", "developer")
+    admin = await make_user("admin15", "admin")
+    owner_headers = {"Authorization": f"Bearer {create_access_token(owner.id)}"}
+    created = await client.post(
+        "/api/dashboards",
+        json={"report_key": "keep_me", "name": "留下的看板"},
+        headers=owner_headers,
+    )
+    assert created.status_code == 201
+
+    resp = await client.delete(
+        f"/api/admin/users/{owner.id}",
+        headers={"Authorization": f"Bearer {create_access_token(admin.id)}"},
+    )
+    assert resp.status_code == 204
+
+    listed = await client.get(
+        "/api/dashboards",
+        headers={"Authorization": f"Bearer {create_access_token(admin.id)}"},
+    )
+    assert listed.status_code == 200
+    kept = [d for d in listed.json() if d["report_key"] == "keep_me"]
+    assert kept and kept[0]["owner_id"] is None
+
+
+async def test_admin_cannot_delete_self(client: AsyncClient, make_user) -> None:
+    admin = await make_user("admin16", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+    resp = await client.delete(f"/api/admin/users/{admin.id}", headers=headers)
+    assert resp.status_code == 400
+
+
+async def test_admin_delete_missing_user_404(client: AsyncClient, make_user) -> None:
+    admin = await make_user("admin17", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+    resp = await client.delete("/api/admin/users/99999", headers=headers)
+    assert resp.status_code == 404
+
+
+async def test_viewer_cannot_delete_user(client: AsyncClient, make_user) -> None:
+    target = await make_user("kate", "viewer")
+    viewer = await make_user("viewer_del", "viewer")
+    headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
+    resp = await client.delete(f"/api/admin/users/{target.id}", headers=headers)
+    assert resp.status_code == 403
+
+
+async def test_viewer_cannot_update_user(client: AsyncClient, make_user) -> None:
+    target = await make_user("leo", "viewer")
+    viewer = await make_user("viewer_upd", "viewer")
+    headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
+    resp = await client.patch(f"/api/admin/users/{target.id}", json={"name": "x"}, headers=headers)
     assert resp.status_code == 403
 
 

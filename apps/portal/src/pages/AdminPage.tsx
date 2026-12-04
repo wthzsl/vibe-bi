@@ -1,7 +1,20 @@
 /**
  * 管理页：用户角色与属性、报表可见范围、审计流水（仅 admin 可进）。
  */
-import { App, Button, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import {
+  App,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from "antd";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, type AdminUser, type AuditItem, type DashboardSummary, type RoleItem } from "../api";
@@ -15,7 +28,9 @@ function UsersTab() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [profiling, setProfiling] = useState<AdminUser | null>(null);
   const [form] = Form.useForm<{ attributes: string }>();
+  const [profileForm] = Form.useForm<{ name: string; department?: string }>();
   const [createForm] = Form.useForm<{
     username: string;
     password: string;
@@ -83,6 +98,32 @@ function UsersTab() {
     }
   };
 
+  const saveProfile = async () => {
+    if (!profiling) return;
+    try {
+      const values = await profileForm.validateFields();
+      await api.adminUpdateUser(profiling.id, {
+        name: values.name.trim(),
+        department: (values.department ?? "").trim(),
+      });
+      message.success(`已更新 ${values.name} 的资料`);
+      setProfiling(null);
+      await reload();
+    } catch (err) {
+      if (err instanceof Error) message.error(err.message);
+    }
+  };
+
+  const removeUser = async (user: AdminUser) => {
+    try {
+      await api.adminDeleteUser(user.id);
+      message.success(`已删除账号 ${user.name}`);
+      await reload();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   return (
     <>
       <Space style={{ marginBottom: 12 }}>
@@ -126,12 +167,26 @@ function UsersTab() {
             key: "actions",
             render: (_: unknown, row) => (
               <Space size={4}>
+                <Button size="small" onClick={() => setProfiling(row)}>
+                  编辑
+                </Button>
                 <Button size="small" onClick={() => setEditing(row)}>
                   属性
                 </Button>
                 <Button size="small" onClick={() => setResetting(row)}>
                   重置密码
                 </Button>
+                <Popconfirm
+                  title={`删除账号 ${row.name}？`}
+                  description="登录与令牌立即失效，其报表与分享链接保留。"
+                  okText="确认删除"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void removeUser(row)}
+                >
+                  <Button size="small" danger>
+                    删除
+                  </Button>
+                </Popconfirm>
               </Space>
             ),
           },
@@ -208,6 +263,41 @@ function UsersTab() {
           >
             <Input.Password aria-label="新密码" autoComplete="new-password" />
           </Form.Item>
+        </Form>
+      </Modal>
+      <Modal
+        open={!!profiling}
+        title={`编辑账号 · ${profiling?.name ?? ""}`}
+        onCancel={() => setProfiling(null)}
+        onOk={() => void saveProfile()}
+        okText="保存"
+        destroyOnClose
+      >
+        <Form
+          form={profileForm}
+          layout="vertical"
+          preserve={false}
+          initialValues={{
+            name: profiling?.name ?? "",
+            department: profiling?.department ?? "",
+          }}
+        >
+          <Form.Item
+            label="姓名"
+            name="name"
+            rules={[
+              { required: true, message: "请输入姓名" },
+              { max: 64, message: "最多 64 字" },
+            ]}
+          >
+            <Input aria-label="姓名" />
+          </Form.Item>
+          <Form.Item label="部门" name="department" rules={[{ max: 128, message: "最多 128 字" }]}>
+            <Input aria-label="部门" placeholder="留空表示不填" />
+          </Form.Item>
+          <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
+            账号名与角色不在此改；角色在表格内直接调整，密码用「重置密码」。
+          </Typography.Paragraph>
         </Form>
       </Modal>
       <Modal
