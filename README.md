@@ -36,12 +36,3 @@ node apps/devpreview/server.mjs       # 本地草稿预览（读 server/data/wor
 cd server && .venv/Scripts/python -m pytest -q
 pnpm -r build
 ```
-
-## 配置说明
-
-- `server/.env`：本地配置（含 Doris 只读账号密码，已被 gitignore，不入库）
-- `server/.env.example`：配置模板
-- `reports/metadata/`：仓库自带通用示例（白名单 / 模型清单），可直接用于本地跑通
-- `private/`：本地业务数据目录（真实报表、dbt 元数据快照），已被 gitignore；
-  需要使用真实数据时，在 `server/.env` 里把 `REPORTS_ROOT` / `WHITELIST_PATH` / `MODELS_PATH`
-  指向 `../private/reports/...`
