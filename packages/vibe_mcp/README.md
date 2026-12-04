@@ -23,7 +23,7 @@
 新增 MCP 服务器，类型 `stdio`，配置两个环境变量：
 
 - `VIBE_API_URL`：平台地址，如 `http://127.0.0.1:8000`（生产填正式域名）
-- `VIBE_TOKEN`：平台登录 token（portal 登录后签发；开发期可用 mock 登录 `POST /api/auth/login` 获取）
+- `VIBE_TOKEN`：门户「访问令牌」页生成的个人令牌（`vbt_` 开头，权限随账号角色）
 
 启动命令（示例，按本机路径调整）：
 

@@ -7,7 +7,6 @@ import {
   App,
   Button,
   Card,
-  Checkbox,
   Form,
   Input,
   Modal,
@@ -15,7 +14,6 @@ import {
   Select,
   Space,
   Table,
-  Tag,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -25,37 +23,6 @@ import { api, ApiError, type ApiToken, type ApiTokenCreated } from "../api";
 import { PageShell } from "../components/PageShell";
 import { StatusTag, type Tone } from "../components/StatusTag";
 import { SPACE } from "../theme/layout";
-
-type PermissionKey = "develop" | "query" | "publish";
-
-const PERMISSION_OPTIONS = [
-  { value: "develop", label: "开发权限（读写报表文件与素材）" },
-  { value: "query", label: "查数据（看表结构、试跑 SQL）" },
-  { value: "publish", label: "发布权限（上线、回滚报表）" },
-];
-
-// 界面上三档，落地仍是后端四个 scope
-const SCOPES_BY_PERMISSION: Record<PermissionKey, string[]> = {
-  develop: ["workspace:read", "workspace:write"],
-  query: ["dev:query"],
-  publish: ["report:publish"],
-};
-
-function permissionsOf(scopes: string[]): PermissionKey[] {
-  const result: PermissionKey[] = [];
-  if (scopes.includes("workspace:read") || scopes.includes("workspace:write")) {
-    result.push("develop");
-  }
-  if (scopes.includes("dev:query")) result.push("query");
-  if (scopes.includes("report:publish")) result.push("publish");
-  return result;
-}
-
-const PERMISSION_LABELS: Record<PermissionKey, string> = {
-  develop: "开发",
-  query: "查数据",
-  publish: "发布",
-};
 
 const STATUS_META: Record<ApiToken["status"], { tone: Tone; text: string }> = {
   active: { tone: "success", text: "可用" },
@@ -78,7 +45,6 @@ export function TokensPage() {
   const [created, setCreated] = useState<ApiTokenCreated | null>(null);
   const [form] = Form.useForm<{
     name: string;
-    permissions: PermissionKey[];
     expires_days: number | null;
   }>();
 
@@ -98,16 +64,11 @@ export function TokensPage() {
     void load();
   }, [load]);
 
-  const onCreate = async (values: {
-    name: string;
-    permissions: PermissionKey[];
-    expires_days: number | null;
-  }) => {
+  const onCreate = async (values: { name: string; expires_days: number | null }) => {
     setSubmitting(true);
     try {
       const result = await api.createToken({
         name: values.name.trim(),
-        scopes: values.permissions.flatMap((key) => SCOPES_BY_PERMISSION[key]),
         expires_days: values.expires_days,
       });
       setCreating(false);
@@ -147,21 +108,6 @@ export function TokensPage() {
       dataIndex: "display_prefix",
       width: 150,
       render: (value: string) => <Typography.Text code>{value}…</Typography.Text>,
-    },
-    {
-      title: "权限",
-      dataIndex: "scopes",
-      render: (scopes: string[]) => {
-        const keys = permissionsOf(scopes);
-        if (keys.length === 0) return <Typography.Text type="secondary">—</Typography.Text>;
-        return (
-          <Space size={[4, 4]} wrap>
-            {keys.map((key) => (
-              <Tag key={key}>{PERMISSION_LABELS[key]}</Tag>
-            ))}
-          </Space>
-        );
-      },
     },
     {
       title: "状态",
@@ -211,12 +157,9 @@ export function TokensPage() {
       <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
         <Card>
           <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-            远程开发（Qoder + MCP 插件）用这里的令牌代替登录态：令牌代表你的身份与权限，
-            撤销后立即失效。令牌只在生成时显示一次，请当场复制保存。
-          </Typography.Paragraph>
-          <Typography.Paragraph type="secondary" style={{ marginBottom: SPACE.md }}>
-            权限决定 MCP 里能做什么：勾「开发」可读写报表文件与素材；勾「查数据」可在 Doris
-            里看表结构、试跑 SQL；勾「发布」可上线、回滚报表。只做开发时勾前两项即可。
+            远程开发（Qoder + MCP 插件）用这里的令牌代替登录态：令牌代表你本人，权限与你账号
+            的角色完全一致（查看 / 开发 / 管理），撤销后立即失效。令牌只在生成时显示一次，
+            请当场复制保存。
           </Typography.Paragraph>
           {error && (
             <Alert type="error" showIcon message={error} style={{ marginBottom: SPACE.md }} />
@@ -261,10 +204,7 @@ export function TokensPage() {
           form={form}
           layout="vertical"
           onFinish={(values) => void onCreate(values)}
-          initialValues={{
-            permissions: ["develop", "query"],
-            expires_days: 90,
-          }}
+          initialValues={{ expires_days: 90 }}
         >
           <Form.Item
             name="name"
@@ -272,13 +212,6 @@ export function TokensPage() {
             rules={[{ required: true, message: "给令牌起个名字，比如 qoder-笔记本" }]}
           >
             <Input placeholder="如 qoder-笔记本" maxLength={64} />
-          </Form.Item>
-          <Form.Item
-            name="permissions"
-            label="权限"
-            rules={[{ required: true, message: "至少选一项" }]}
-          >
-            <Checkbox.Group options={PERMISSION_OPTIONS} />
           </Form.Item>
           <Form.Item name="expires_days" label="有效期">
             <Select

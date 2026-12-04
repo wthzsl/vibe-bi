@@ -37,7 +37,7 @@ extend-immutable-calls = [
     "fastapi.Form",
     "fastapi.Header",
     "fastapi.Cookie",
-    "app.api.deps.require_scope",
+    "app.api.deps.require_roles",
 ]
 
 [format]

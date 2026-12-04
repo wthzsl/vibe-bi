@@ -1,4 +1,4 @@
-"""个人访问令牌与草稿预览票据：scope 限权、撤销即失效、票据不可当登录态。"""
+"""个人访问令牌与草稿预览票据：令牌权限随账号角色、撤销即失效、票据不可当登录态。"""
 
 import json
 
@@ -40,12 +40,12 @@ async def _developer(client: AsyncClient, make_user, username: str, key: str) ->
     return owner.id, session
 
 
-async def test_token_lifecycle_and_scope(wired: AsyncClient, make_user) -> None:
+async def test_token_lifecycle_inherits_role(wired: AsyncClient, make_user) -> None:
     _, session = await _developer(wired, make_user, "tok_author", "tok_demo")
 
     created = await wired.post(
         "/api/tokens",
-        json={"name": "qoder", "scopes": ["workspace:read", "workspace:write"], "expires_days": 30},
+        json={"name": "qoder", "expires_days": 30},
         headers=_h(session),
     )
     assert created.status_code == 201, created.text
@@ -60,16 +60,12 @@ async def test_token_lifecycle_and_scope(wired: AsyncClient, make_user) -> None:
     assert listed.status_code == 200
     item = listed.json()[0]
     assert "token" not in item
+    assert "scopes" not in item
     assert item["display_prefix"] == plain[:12]
 
-    # 令牌可读工作区
+    # 令牌继承开发者角色：可读工作区
     ws = await wired.get("/api/workspace", headers=_h(plain))
     assert ws.status_code == 200
-
-    # 但没给 report:publish，发布被拒
-    publish = await wired.post("/api/dashboards/tok_demo/publish", json={}, headers=_h(plain))
-    assert publish.status_code == 403
-    assert "report:publish" in publish.json()["detail"]
 
     # 令牌不能管理令牌（防提权）
     forbidden = await wired.get("/api/tokens", headers=_h(plain))
@@ -82,14 +78,16 @@ async def test_token_lifecycle_and_scope(wired: AsyncClient, make_user) -> None:
     assert after.status_code == 401
 
 
-async def test_token_unknown_scope_rejected(wired: AsyncClient, make_user) -> None:
-    _, session = await _developer(wired, make_user, "tok_bad", "tok_bad_demo")
-    resp = await wired.post(
-        "/api/tokens",
-        json={"name": "bad", "scopes": ["admin:everything"]},
-        headers=_h(session),
-    )
-    assert resp.status_code == 400
+async def test_viewer_token_cannot_develop(wired: AsyncClient, make_user) -> None:
+    viewer = await make_user("tok_viewer", "viewer")
+    session = create_access_token(viewer.id)
+    created = await wired.post("/api/tokens", json={"name": "viewer-token"}, headers=_h(session))
+    assert created.status_code == 201, created.text
+    plain = created.json()["token"]
+
+    # 查看者的令牌同样只有查看权限，工作区与开发通道都进不去
+    assert (await wired.get("/api/workspace", headers=_h(plain))).status_code == 403
+    assert (await wired.get("/api/dev/tables", headers=_h(plain))).status_code == 403
 
 
 async def test_preview_ticket_flow(wired: AsyncClient, make_user) -> None:

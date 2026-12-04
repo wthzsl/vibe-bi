@@ -13,12 +13,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_roles, require_scope
+from app.api.deps import require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AuditLog, User
 from app.services.gateway import QueryExecutor, get_gateway
-from app.services.tokens import SCOPE_DEV_QUERY
 from app.services.validator import QueryValidationError, prepare_live_sql
 
 router = APIRouter(prefix="/api/dev", tags=["dev"])
@@ -49,7 +48,6 @@ async def list_tables(
     database: str | None = Query(default=None, description="只看某个库，如 dwd"),
     keyword: str | None = Query(default=None, max_length=64, description="按表名模糊搜索"),
     _: User = Depends(dev_only),
-    __: User = Depends(require_scope(SCOPE_DEV_QUERY)),
     gateway: QueryExecutor = Depends(get_gateway),
 ) -> dict:
     """列出 Doris 中可访问的表（默认排除系统库），按 库 + 表名 排序。"""
@@ -95,7 +93,6 @@ async def list_tables(
 async def describe_table(
     table: str,
     _: User = Depends(dev_only),
-    __: User = Depends(require_scope(SCOPE_DEV_QUERY)),
     gateway: QueryExecutor = Depends(get_gateway),
 ) -> dict:
     """查看表字段（名称/类型/是否可空/注释）；table 需写成 库名.表名。"""
@@ -143,7 +140,6 @@ async def describe_table(
 async def run_dev_query(
     payload: DevQuery,
     user: User = Depends(dev_only),
-    _: User = Depends(require_scope(SCOPE_DEV_QUERY)),
     db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
 ) -> DevQueryResult:

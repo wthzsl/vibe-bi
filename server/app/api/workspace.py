@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import (
     get_current_user_optional,
     get_user_role_codes,
-    require_scope,
+    require_roles,
 )
 from app.core.config import get_settings
 from app.core.db import get_db
@@ -33,9 +33,11 @@ from app.core.security import (
 from app.models import AuditLog, Dashboard, User
 from app.schemas.token import PreviewTicket
 from app.services import dashboard_service as svc
-from app.services.tokens import SCOPE_WORKSPACE_READ, SCOPE_WORKSPACE_WRITE
 
 router = APIRouter(prefix="/api/workspace", tags=["workspace"])
+
+# 工作区只对开发者开放：能写文件的人本来就必须能编辑该报表（_get_owned 再校验归属）
+dev_only = require_roles("developer", "admin")
 
 ALLOWED_FILES = ("asset.json", "index.html", "sample_data.json")
 MAX_FILE_BYTES = 2 * 1024 * 1024  # HTML 另有 400KB 上限，其余文件最多 2MB
@@ -78,7 +80,7 @@ def _file_size_limit(name: str) -> int:
 
 @router.get("")
 async def list_workspace(
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(dev_only),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     """列出当前用户可开发的看板（作者或 admin）。"""
@@ -109,7 +111,7 @@ async def list_workspace(
 @router.get("/{report_key}/files")
 async def list_files(
     report_key: str,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(dev_only),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     """列出某个看板的云端文件（名称 / 大小 / 修改时间）。"""
@@ -136,7 +138,7 @@ async def list_files(
 async def read_file(
     report_key: str,
     name: str,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(dev_only),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """读取某个云端文件内容。"""
@@ -153,7 +155,7 @@ async def write_file(
     report_key: str,
     name: str,
     payload: FileWrite,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_WRITE)),
+    user: User = Depends(dev_only),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """写入云端文件（覆盖式），记审计日志。"""
@@ -200,7 +202,7 @@ def _build_preview_html(html: str, sample: dict) -> str:
 async def issue_preview_ticket(
     report_key: str,
     request: Request,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(dev_only),
     db: AsyncSession = Depends(get_db),
 ) -> PreviewTicket:
     """签发草稿预览票据：5 分钟短效、绑定报表，避免把登录态写进 URL。"""

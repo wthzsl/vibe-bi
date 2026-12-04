@@ -9,7 +9,7 @@
 
 环境变量（Qoder MCP 配置）：
 - VIBE_API_URL：平台地址，如 http://127.0.0.1:8000
-- VIBE_TOKEN：平台门户里生成的个人访问令牌（vbt_ 开头，带 scope）
+- VIBE_TOKEN：平台门户里生成的个人访问令牌（vbt_ 开头，权限随账号角色）
 """
 
 from __future__ import annotations
@@ -32,13 +32,9 @@ def _headers() -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _request(
-    method: str, path: str, body: dict | None = None, params: dict | None = None
-) -> dict:
+def _request(method: str, path: str, body: dict | None = None, params: dict | None = None) -> dict:
     url = urljoin(API_URL + "/", path.lstrip("/"))
-    resp = httpx.request(
-        method, url, headers=_headers(), json=body, params=params, timeout=120
-    )
+    resp = httpx.request(method, url, headers=_headers(), json=body, params=params, timeout=120)
     if resp.status_code >= 400:
         detail = resp.text
         # 非 JSON 错误体直接展示原文
@@ -51,9 +47,8 @@ def _request(
             )
         if resp.status_code == 403:
             raise RuntimeError(
-                "令牌权限不足：请确认令牌已勾选所需范围"
-                "（workspace:read / workspace:write / report:publish / dev:query）。"
-                "原始信息：" + str(detail)
+                "账号权限不足：令牌继承你账号的角色（查看者 / 开发者 / 管理员），"
+                "请确认账号具备开发与发布权限。原始信息：" + str(detail)
             )
         raise RuntimeError(f"平台接口 {method} {path} 返回 {resp.status_code}: {detail}")
     return resp.json() if resp.content else {}

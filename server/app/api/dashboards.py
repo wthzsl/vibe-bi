@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_user_role_codes, require_roles, require_scope
+from app.api.deps import get_current_user, get_user_role_codes, require_roles
 from app.core.db import get_db
 from app.models import AuditLog, Dashboard, DashboardVersion, Share, User
 from app.schemas.dashboard import (
@@ -37,7 +37,6 @@ from app.schemas.dashboard import (
     VisibilityRequest,
 )
 from app.services import dashboard_service as svc
-from app.services.tokens import SCOPE_REPORT_PUBLISH
 
 router = APIRouter(prefix="/api/dashboards", tags=["dashboards"])
 
@@ -272,7 +271,7 @@ async def _resolve_version(
 async def publish_dashboard(
     report_key: str,
     payload: PublishRequest,
-    user: User = Depends(require_scope(SCOPE_REPORT_PUBLISH)),
+    user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
     """发布（自审直发）：默认发布最新版本，只移动 current_version 指针。"""
@@ -296,7 +295,7 @@ async def publish_dashboard(
 async def rollback_dashboard(
     report_key: str,
     payload: RollbackRequest,
-    user: User = Depends(require_scope(SCOPE_REPORT_PUBLISH)),
+    user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
     """回滚：把目标版本复制成新版本再发布，历史链保持只追加。"""

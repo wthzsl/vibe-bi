@@ -92,9 +92,7 @@ async def test_create_and_get_dashboard(wired: AsyncClient, make_user) -> None:
     assert got.json()["config"]["queries"]["q_sales"]["params"] == ["start"]
 
 
-async def test_create_accepts_table_outside_old_whitelist(
-    wired: AsyncClient, make_user
-) -> None:
+async def test_create_accepts_table_outside_old_whitelist(wired: AsyncClient, make_user) -> None:
     """表级权限交给 Doris 只读账号：保存期不再拦截非白名单表。"""
     from app.core.security import create_access_token
 

@@ -86,17 +86,16 @@ async def test_run_query_blocks_dml(wired: AsyncClient, make_user) -> None:
     assert resp.status_code == 400
 
 
-async def test_token_without_dev_scope_forbidden(
-    wired: AsyncClient, make_user, db_session
-) -> None:
+async def test_token_inherits_role_for_dev(wired: AsyncClient, make_user, db_session) -> None:
+    """令牌不带独立 scope：开发者令牌能查元数据，查看者令牌不行。"""
     dev = await make_user("dev_token_user", "developer")
-    _, plain = await issue_token(
-        db_session,
-        user_id=dev.id,
-        name="no-dev-scope",
-        scopes=["workspace:read"],
-        expires_days=30,
+    _, dev_plain = await issue_token(db_session, user_id=dev.id, name="dev-token", expires_days=30)
+    ok = await wired.get("/api/dev/tables", headers=_h(dev_plain))
+    assert ok.status_code == 200
+
+    viewer = await make_user("viewer_token_user", "viewer")
+    _, viewer_plain = await issue_token(
+        db_session, user_id=viewer.id, name="viewer-token", expires_days=30
     )
-    resp = await wired.get("/api/dev/tables", headers=_h(plain))
-    assert resp.status_code == 403
-    assert "dev:query" in resp.json()["detail"]
+    forbidden = await wired.get("/api/dev/tables", headers=_h(viewer_plain))
+    assert forbidden.status_code == 403

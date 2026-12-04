@@ -1,7 +1,7 @@
 """M1 身份与令牌：个人访问令牌的签发、校验、撤销。
 
-只负责“这支令牌是谁的、还能不能用、能做什么”，不判业务权限（由各模块自己判）。
-明文形如 vbt_<43 字符>，库里只存 sha256，泄库也拿不到可用凭证。
+只负责「这支令牌是谁的、还能不能用」；能做什么由用户角色与资源归属决定，
+令牌本身不再携带独立 scope。明文形如 vbt_<43 字符>，库里只存 sha256。
 """
 
 from __future__ import annotations
@@ -16,16 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import UserToken
 
 TOKEN_PREFIX = "vbt_"
-SCOPE_WORKSPACE_READ = "workspace:read"
-SCOPE_WORKSPACE_WRITE = "workspace:write"
-SCOPE_REPORT_PUBLISH = "report:publish"
-SCOPE_DEV_QUERY = "dev:query"
-ALL_SCOPES: tuple[str, ...] = (
-    SCOPE_WORKSPACE_READ,
-    SCOPE_WORKSPACE_WRITE,
-    SCOPE_REPORT_PUBLISH,
-    SCOPE_DEV_QUERY,
-)
 
 MAX_TOKEN_DAYS = 365
 
@@ -43,26 +33,17 @@ def hash_token(plain: str) -> str:
     return hashlib.sha256(plain.encode("utf-8")).hexdigest()
 
 
-def parse_scopes(raw: str) -> set[str]:
-    return {item for item in raw.split(",") if item}
-
-
-def dump_scopes(scopes: list[str]) -> str:
-    unknown = [s for s in scopes if s not in ALL_SCOPES]
-    if unknown:
-        raise ValueError(f"未知的 scope: {', '.join(unknown)}")
-    return ",".join(dict.fromkeys(scopes))
-
-
 async def issue_token(
     db: AsyncSession,
     *,
     user_id: int,
     name: str,
-    scopes: list[str],
     expires_days: int | None,
 ) -> tuple[UserToken, str]:
-    """创建令牌，返回 (记录, 明文)。明文只在这里出现一次。"""
+    """创建令牌，返回 (记录, 明文)。明文只在这里出现一次。
+
+    scopes 列是历史遗留（早期按 scope 限权），现在统一留空、权限随账号角色。
+    """
     plain = TOKEN_PREFIX + secrets.token_urlsafe(32)
     days = None if expires_days is None else max(1, min(expires_days, MAX_TOKEN_DAYS))
     record = UserToken(
@@ -70,7 +51,7 @@ async def issue_token(
         name=name,
         display_prefix=plain[:12],
         token_hash=hash_token(plain),
-        scopes=dump_scopes(scopes),
+        scopes="",
         expires_at=None if days is None else _now() + timedelta(days=days),
     )
     db.add(record)

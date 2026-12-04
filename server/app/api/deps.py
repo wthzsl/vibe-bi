@@ -1,8 +1,10 @@
-"""鉴权依赖：当前用户、令牌 scope、角色校验。
+"""鉴权依赖：当前用户、角色校验。
 
 两种凭证共用 Authorization: Bearer
-- 登录态 JWT：门户用，全权（scopes=None）
-- 个人令牌 vbt_...：MCP 远程开发用，按 scope 限权
+- 登录态 JWT：门户用
+- 个人令牌 vbt_...：MCP 远程开发用
+
+令牌不携带独立权限：能做什么完全由持有人的角色与资源归属决定。
 """
 
 from __future__ import annotations
@@ -25,8 +27,7 @@ bearer = HTTPBearer(auto_error=False)
 @dataclass
 class Credential:
     user: User
-    # None = 登录态（全权）；否则是个人令牌被授予的 scope 集合
-    scopes: set[str] | None = None
+    # 非空表示这是个人令牌（令牌管理接口据此拒绝「令牌再签发令牌」）
     token_id: int | None = None
 
 
@@ -38,11 +39,7 @@ async def _load_credential(db: AsyncSession, raw: str) -> Credential | None:
         user = await db.get(User, record.user_id)
         if user is None or user.status != "active":
             return None
-        return Credential(
-            user=user,
-            scopes=token_svc.parse_scopes(record.scopes),
-            token_id=record.id,
-        )
+        return Credential(user=user, token_id=record.id)
 
     user_id = decode_token(raw)
     if user_id is None:
@@ -84,20 +81,6 @@ async def get_current_user_optional(
         return None
     credential = await _load_credential(db, credentials.credentials)
     return None if credential is None else credential.user
-
-
-def require_scope(scope: str):
-    """scope 依赖工厂：登录态放行，个人令牌必须具备该 scope。"""
-
-    async def checker(credential: Credential = Depends(get_credential)) -> User:
-        if credential.scopes is not None and scope not in credential.scopes:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"该令牌缺少权限: {scope}",
-            )
-        return credential.user
-
-    return checker
 
 
 async def get_user_role_codes(db: AsyncSession, user_id: int) -> set[str]:

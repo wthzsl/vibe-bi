@@ -13,15 +13,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_user_role_codes, require_scope
+from app.api.deps import get_current_user, get_user_role_codes, require_roles
 from app.core.db import get_db
 from app.models import AuditLog, Dashboard, User
 from app.schemas.dashboard import DashboardConfig
 from app.services import dashboard_service as svc
 from app.services.scanner import scan_asset_html
-from app.services.tokens import SCOPE_WORKSPACE_READ, SCOPE_WORKSPACE_WRITE
 
 router = APIRouter(prefix="/api/dashboards", tags=["assets"])
+
+author_only = require_roles("developer", "admin")
 
 
 class AssetUpload(BaseModel):
@@ -48,7 +49,7 @@ async def _get_owned_editable(db: AsyncSession, report_key: str, user: User) -> 
 async def upload_asset(
     report_key: str,
     payload: AssetUpload,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_WRITE)),
+    user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则追加新版本快照（不自动发布）。"""
@@ -85,7 +86,7 @@ async def upload_asset(
 @router.get("/{report_key}/asset", response_model=dict)
 async def get_asset(
     report_key: str,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """取发布版资产：返回入口文件名、HTML 与 manifest；未发布返回 404。"""
@@ -112,7 +113,7 @@ async def get_asset(
 @router.get("/{report_key}/asset/raw")
 async def get_asset_raw(
     report_key: str,
-    user: User = Depends(require_scope(SCOPE_WORKSPACE_READ)),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     """按 id 直接回源发布版 HTML（demo 托管入口，不含 CSP 头）。"""

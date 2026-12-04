@@ -43,7 +43,6 @@ def _to_item(record: UserToken) -> TokenItem:
         id=record.id,
         name=record.name,
         display_prefix=record.display_prefix,
-        scopes=sorted(svc.parse_scopes(record.scopes)),
         status=_status(record),
         expires_at=_iso(record.expires_at),
         last_used_at=_iso(record.last_used_at),
@@ -53,7 +52,7 @@ def _to_item(record: UserToken) -> TokenItem:
 
 async def require_session_user(credential: Credential = Depends(get_credential)) -> User:
     """令牌管理需要门户登录态（个人令牌不能管理令牌）。"""
-    if credential.scopes is not None:
+    if credential.token_id is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="请登录门户后管理访问令牌",
@@ -83,7 +82,6 @@ async def create_token(
             db,
             user_id=user.id,
             name=payload.name.strip(),
-            scopes=payload.scopes,
             expires_days=payload.expires_days,
         )
     except ValueError as exc:
@@ -94,7 +92,7 @@ async def create_token(
             user_id=user.id,
             action="token.create",
             target=str(record.id),
-            detail=f"name={record.name};scopes={record.scopes}",
+            detail=f"name={record.name}",
         )
     )
     await db.commit()

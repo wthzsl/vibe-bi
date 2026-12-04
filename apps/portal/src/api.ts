@@ -107,7 +107,6 @@ export interface ApiToken {
   id: number;
   name: string;
   display_prefix: string;
-  scopes: string[];
   status: "active" | "revoked" | "expired";
   expires_at: string | null;
   last_used_at: string | null;
@@ -249,7 +248,7 @@ export const api = {
 
   listTokens: () => request<ApiToken[]>("/api/tokens"),
 
-  createToken: (payload: { name: string; scopes: string[]; expires_days: number | null }) =>
+  createToken: (payload: { name: string; expires_days: number | null }) =>
     request<ApiTokenCreated>("/api/tokens", { method: "POST", body: JSON.stringify(payload) }),
 
   revokeToken: (id: number) =>

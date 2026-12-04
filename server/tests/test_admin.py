@@ -248,7 +248,7 @@ async def test_admin_delete_user_clears_relations(
     )
     token = await client.post(
         "/api/tokens",
-        json={"name": "mcp", "scopes": ["workspace:read"], "expires_days": None},
+        json={"name": "mcp", "expires_days": None},
         headers={"Authorization": f"Bearer {session}"},
     )
     assert token.status_code == 201
@@ -370,9 +370,7 @@ async def test_admin_update_role_replaces_existing(
     assert resp.status_code == 200
     assert resp.json()["roles"] == ["developer"]
 
-    rows = (
-        await db_session.scalars(select(UserRole).where(UserRole.user_id == target.id))
-    ).all()
+    rows = (await db_session.scalars(select(UserRole).where(UserRole.user_id == target.id))).all()
     assert len(rows) == 1
 
 
@@ -393,8 +391,10 @@ async def test_admin_role_payload_is_single_value(client: AsyncClient, make_user
 async def test_ensure_single_role_keeps_highest(db_session, make_user) -> None:
     """存量多角色收敛：保留最高（管理 > 开发 > 查看）。"""
     user = await make_user("legacy_multi", "viewer")
-    roles = {code: await db_session.scalar(select(Role).where(Role.code == code))
-             for code in ("developer", "admin")}
+    roles = {
+        code: await db_session.scalar(select(Role).where(Role.code == code))
+        for code in ("developer", "admin")
+    }
     db_session.add_all(
         [
             UserRole(user_id=user.id, role_id=roles["developer"].id),
