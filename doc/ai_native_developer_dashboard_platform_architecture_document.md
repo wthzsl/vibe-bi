@@ -1,12 +1,12 @@
 # 🚀 AI 原生开发者看板平台 (Developer-First AI BI Platform) 产品与架构设计文档 v2
 
-> v2 相对 v1 的变更：明确用户模型（报表工程师生产、业务用户消费）、报表改为声明式配置、新增查询契约与行级权限、导出重心改为 Excel/CSV 异步导出、新增分享演示模式、新增并发与容量设计、确定技术栈（FastAPI + React）。
+> v2 相对 v1 的变更：明确用户模型（报表工程师生产、业务用户消费）、报表改为自包含 HTML + 数据契约（平台不渲染）、新增查询契约与行级权限、导出重心改为 Excel/CSV 异步导出、新增分享演示模式、新增并发与容量设计、确定技术栈（FastAPI + React）。
 
 ## 一、项目定位与核心目标
 
 ### 1. 定位
 
-面向**报表工程师**的 AI 原生看板生产与发布平台。报表工程师利用 AI 编码工具（Claude Code 等）+ 项目 skill 约束 + dbt 语义层，用自然语言生成**声明式报表配置**；平台统一渲染、托管、发布；**业务用户**通过平台门户（或帆软挂的内网链接）消费报表。AI 只产出配置，不产出 HTML/CSS/JS。
+面向**报表工程师**的 AI 原生看板生产与发布平台。报表工程师利用 AI 编码工具（Claude Code 等）+ 项目 skill 约束 + dbt 语义层，用自然语言生成**自包含 HTML 报表 + 数据契约**；平台统一校验、托管、发布；**业务用户**通过平台门户（或帆软挂的内网链接）消费报表。页面由 AI 自由实现，平台不渲染、不套模板，只约束取数与权限。
 
 ### 2. 三类用户
 
@@ -14,11 +14,11 @@
 |---|---|---|
 | 报表工程师 `developer` | 数据团队 | AI 生成报表配置、调优、预览、发布、产生分享链接 |
 | 业务用户 `viewer` | 业务部门 | 登录门户看报表、筛选、导出 Excel/CSV |
-| 平台管理员 `admin` | 平台负责人 | 管用户/角色/数据源/审计/主题 |
+| 平台管理员 `admin` | 平台负责人 | 管用户/角色/可见范围/审计 |
 
 ### 3. 核心目标
 
-- **AI 生成、平台渲染**：报表为声明式 JSON 配置，风格由平台统一约束
+- **AI 生成、平台托管**：报表为自包含 HTML + 数据契约，页面与可视化由 AI 自由实现，平台只约束取数与权限
 - **数据安全**：浏览器永不接触 SQL；网关只读连接 + 行级权限注入
 - **数据不出平台**：分享链接只渲染样例数据，真实数据必须登录
 - **快速交付**：一名报表工程师一天可产出多张生产报表
@@ -32,10 +32,10 @@
 
 ```
 报表工程师（Claude Code + 项目 skill + dbt 语义上下文）
-        │ 提交声明式报表配置 JSON + 脱敏样例数据
+        │ 提交自包含 HTML + asset.json 数据契约 + 脱敏样例数据
 ┌───────▼──────────────────────────────────────┐
 │ 平台应用层（React SPA，内网门户）              │
-│ 报表目录 / 渲染引擎 / 管理后台 / 下载中心      │
+│ 报表目录 / iframe 资产托管 / 管理后台 / 下载中心 │
 └───────┬──────────────────────────────────────┘
         │ 受控 API（仅 report_id + query_id + 参数）
 ┌───────▼──────────────────────────────────────┐
@@ -53,8 +53,8 @@
 
 | 层 | 选型 | 理由 |
 |---|---|---|
-| 后端 | FastAPI + pydantic + aiomysql + XlsxWriter | 异步网关、声明式配置校验、流式导出 |
-| 前端 | React + TypeScript + Ant Design + ECharts | AI 生成质量最高、企业级视觉风格 |
+| 后端 | FastAPI + pydantic + aiomysql + XlsxWriter | 异步网关、资产校验（manifest schema + HTML 扫描）、流式导出 |
+| 前端 | React + TypeScript + Ant Design + Vite | 门户与托管壳；报表页面由 AI 产出的 HTML 在 iframe 内自渲染 |
 | 平台元数据库 | MySQL 8 | 用户/报表/版本/审计等元数据 |
 | 数仓 | Doris（dbt marts 层） | 现有数据栈 |
 | 部署 | 内网 Docker | 无状态多副本 |
@@ -63,21 +63,17 @@
 
 ## 三、报表生产链路（AI 生成 → 发布）
 
-### 1. 报表资产模型：声明式配置
+### 1. 报表资产模型：自包含 HTML + 数据契约
 
-报表 = 一个声明式 JSON 配置 + 可选样例数据，随版本管理。AI 的产出物只有配置 JSON，不产出 HTML/CSS/JS。
+报表 = 一份自包含 `index.html` + 一份 `asset.json` 数据契约 + 可选脱敏样例数据，随版本管理。AI 同时产出页面与契约；契约只描述「能拿到什么数据」，不描述「怎么画」。
 
-配置结构示意：
+资产结构示意（`asset.json`）：
 
 ```json
 {
-  "id": "sales_overview",
   "name": "销售总览",
-  "theme": "corporate-blue",
-  "filters": [
-    { "key": "start_date", "type": "date", "label": "开始日期", "default": "cur_month_start" },
-    { "key": "dept_id", "type": "user_attr", "source": "user.attribute.dept_id" }
-  ],
+  "entry": "index.html",
+  "models": ["marts.sales_daily"],
   "queries": {
     "q_sales_trend": {
       "sql": "SELECT dt, dept_id, SUM(amount) AS amt FROM marts.sales_daily WHERE dt BETWEEN {{start_date}} AND {{end_date}} AND {{row_filter:dept_id}} GROUP BY dt, dept_id ORDER BY dt",
@@ -85,17 +81,12 @@
       "cache_ttl": 60
     }
   },
-  "components": [
-    { "type": "kpi-row", "items": [{ "label": "本月销售额", "query": "q_sales_total", "field": "amt", "format": "currency" }] },
-    { "type": "line-chart", "query": "q_sales_trend", "x": "dt", "y": "amt", "series": "dept_id" },
-    { "type": "table", "query": "q_sales_trend", "columns": ["dt", "dept_id", "amt"] }
-  ],
   "row_filters": [
     { "field": "dept_id", "source": "user.attribute.dept_id" }
   ],
   "export": {
     "enabled": true,
-    "components": ["q_sales_trend"],
+    "queries": ["q_sales_trend"],
     "column_labels": { "dt": "日期", "dept_id": "部门", "amt": "金额" }
   }
 }
@@ -103,27 +94,29 @@
 
 ### 2. 查询契约（SQL 托管，浏览器不碰 SQL）
 
-- **SQL 随报表配置托管在平台**，配置文件只对 developer 可见（管理界面/CLI），浏览器不可见
-- 浏览器只发送 `{report_id, query_id, params}`，网关查配置取 SQL 执行
+- **SQL 随数据契约托管在平台**，契约文件只对 developer 可见（工作区/CLI），浏览器不可见
+- 浏览器只发送 `{report_id, query_id, params}`，网关查契约取 SQL 执行
 - 查询执行固定五步：**参数校验 → 行级过滤注入 → 表白名单校验 → 强制 LIMIT → 执行**
 - **表白名单**：解析 SQL 的 FROM/JOIN，表名必须全部命中 dbt marts 层允许清单（skill 中维护），否则拒绝
 - LIMIT 默认 5000 行（单图表），导出走独立链路（见第六节）
 
 ### 3. dbt 语义层约束（skill 是软约束，校验是硬约束）
 
-- 项目 skill（`SKILL.md`）定义：可用 dbt 模型清单、字段口径、SQL 编写规范、配置 JSON schema、样例数据生成规范
+- 项目 skill（`SKILL.md`）定义：可用 dbt 模型清单、字段口径、SQL 编写规范、数据契约 schema、HTML 编写规范、样例数据生成规范
 - `CLAUDE.md` 引用 skill；可选通过 MCP 接入 dbt `manifest.json` 元数据
-- **提示词约束不可靠，平台侧必须做机器校验**：配置 schema 校验（pydantic）+ 表白名单校验 + 试跑校验，三层校验通过才允许保存/发布
+- **提示词约束不可靠，平台侧必须做机器校验**：manifest schema 校验（pydantic）+ HTML 静态扫描（内嵌数据/外链/SQL 关键字）+ 表白名单校验 + 试跑校验，全部通过才允许保存/发布
 
-### 4. 统一风格约束
+### 4. 页面自由度与资产校验
 
-- 平台内置 2-3 套主题：品牌色、字体、间距、图表调色板，全部由渲染引擎实现
-- 报表配置只能**选主题 + 有限自定义**（如强调色、图表类型），禁止任意 CSS/HTML
-- 所有组件由渲染引擎统一实现，杜绝"千报千面"
+- 布局、图表、配色全部由 AI 在 HTML 中实现（原生 DOM / 内联 SVG / Canvas 均可），平台不提供组件库、不套模板
+- 允许"千报千面"，但必须**自包含**：样式与图形内联，禁止引用外部域名与 CDN
+- 页面不得内嵌写死的数据常量，运行时只能通过 `window.vibeQuery(queryId, params)` 取数
+- HTML 中不得出现 SQL 及 DML/DDL 关键字；SQL 只存在于 `asset.json` 的 `queries`
+- 页面运行在 `sandbox="allow-scripts"` 的 iframe 中，取数经 postMessage 桥接回父窗口，用登录会话调网关
 
 ### 5. 样例数据（mock）
 
-- AI 生成报表时**同步产出脱敏样例数据**（按 dbt 模型 schema 造数），随报表配置一起版本管理
+- AI 生成报表时**同步产出脱敏样例数据**（按 dbt 模型 schema 造数），随报表资产一起版本管理
 - 本地预览、分享演示模式都只用样例数据渲染
 
 ---
@@ -145,7 +138,7 @@
 | 报表查看（可见范围内） | ✓ | ✓ | ✓ |
 | 导出 Excel/CSV | ✓ | ✓ | ✓ |
 | 创建分享链接 | ✓ | — | ✓ |
-| 用户/角色/数据源/主题管理 | — | — | ✓ |
+| 用户/角色/可见范围管理 | — | — | ✓ |
 | 审计日志查看 | 本人操作 | — | ✓ |
 
 ### 3. 报表可见范围
@@ -157,7 +150,7 @@
 ### 4. 行级数据权限（核心设计）
 
 - 平台给用户打**属性**（如 `dept_id`、`region`），支持用户组批量赋予
-- 报表配置中声明过滤映射：`{"field": "dept_id", "source": "user.attribute.dept_id"}`
+- 数据契约中声明过滤映射：`{"field": "dept_id", "source": "user.attribute.dept_id"}`
 - SQL 模板中写占位符 `{{row_filter:dept_id}}`，网关执行时替换为**参数化绑定**的 `dept_id IN (...)`
 - **豁免机制**：属性值配置为 `ALL`（或 admin 角色）时免过滤；报表可声明豁免角色
 - 防注入：过滤值一律参数化绑定，禁止字符串拼接
@@ -166,7 +159,7 @@
 ### 5. 分享演示模式（数据不出平台）
 
 - developer 可生成**分享链接**（带 token，可设有效期/随时撤销）
-- 分享页只加载报表配置 + **样例数据**渲染，显著位置打"演示数据"水印；任何真实查询请求无登录态即 401
+- 分享页只托管发布版 HTML 资产，并向 `window.vibeQuery` 注入**样例数据**，显著位置打"演示数据"水印；任何真实查询请求无登录态即 401
 - 导出按钮在演示模式**禁用**
 - 目的：业务方先看效果再登录，数据零泄漏
 
@@ -178,8 +171,8 @@
 | `roles` / `user_roles` | 角色与关联 |
 | `user_attributes` / `user_groups` | 用户属性（key-value）、用户组批量赋属性 |
 | `folders` | 目录树 + 可见范围 |
-| `dashboards` | 报表（配置 JSON、当前生产版本、可见范围、状态） |
-| `dashboard_versions` | 版本快照（配置 JSON、样例数据、发布人、时间） |
+| `dashboards` | 报表（HTML 资产 + manifest、当前生产版本、可见范围、状态） |
+| `dashboard_versions` | 版本快照（HTML、manifest、样例数据、发布人、时间） |
 | `shares` | 分享 token（报表、有效期、创建人、状态） |
 | `export_tasks` | 导出任务（参数、状态、文件路径、过期时间） |
 | `audit_logs` | 操作审计（登录、发布、回滚、权限变更） |
@@ -202,7 +195,7 @@
   → 会话校验（无登录 401）
   → 报表可见范围校验
   → 参数 schema 校验
-  → 查配置取 SQL + 行级过滤声明
+  → 查 manifest 取 SQL + 行级过滤声明
   → 注入用户属性 WHERE 条件（参数化绑定）
   → 表白名单 + 黑名单校验
   → 强制 LIMIT
@@ -236,7 +229,7 @@
 ### 1. 导出流程
 
 ```
-前端：导出按钮 → POST /api/exports {report_id, components, params, format}
+前端：导出按钮 → POST /api/exports {report_id, query_ids, params, format}
   → 创建 export_task（queued）→ 返回 task_id
   → 独立 worker 进程取任务
   → 复用网关查询链路（会话、行级权限、白名单全部生效）
@@ -264,7 +257,7 @@
 
 ### 1. 托管对象
 
-v2 的托管对象是**报表配置 JSON + 样例数据**（不再是单页 HTML），渲染由平台 SPA 动态完成。
+托管对象是**自包含 HTML 资产 + 数据契约（asset.json）+ 样例数据**。平台 SPA 只负责把发布版 HTML 放进 sandbox iframe、注入 `window.vibeQuery` 桥接取数并套用登录会话，不渲染、不套模板。
 
 ### 2. 版本与发布
 
@@ -306,8 +299,8 @@ v2 的托管对象是**报表配置 JSON + 样例数据**（不再是单页 HTML
 
 ### 阶段二：报表配置 + 渲染 + 发布（约 1 周）
 
-- 报表配置 schema（pydantic 校验）与保存接口
-- React 渲染引擎：KPI、折线/柱状/饼图、表格、筛选栏 5 类组件 + 2 套主题
+- 资产 manifest schema（pydantic 校验）与上传/保存接口，HTML 静态扫描（内嵌数据/外链/SQL 关键字）
+- React 门户：sandbox iframe 托管、`window.vibeQuery` 桥接、分享页样例数据注入
 - 报表目录树、staging/production 版本、发布与回滚界面
 - 用 AI（skill 约束）生成第一批真实报表验证
 
