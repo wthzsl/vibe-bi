@@ -139,6 +139,21 @@ sudo systemctl stop vibe-bi       # 停止
 
 手工更新（脚本不可用时）：`git pull` → `pnpm install --frozen-lockfile` → `pnpm --filter @vibe/portal build` → `cd server && ../venv/bin/alembic upgrade head` → `sudo systemctl restart vibe-bi` → `curl -s http://127.0.0.1:8080/api/health`。
 
+### 免密拉取（一次性配置）
+
+GitLab 支持只读令牌：右上角头像 → Preferences → Access Tokens，新建令牌，勾 `read_repository` 即可（可吊销、不影响登录，比用账号密码安全）。然后在服务器上：
+
+```bash
+cd /opt/vibe-bi
+git config credential.helper store    # 只对当前仓库生效
+git fetch gitlab                      # 用户名填 GitLab 账号，密码填令牌
+chmod 600 ~/.git-credentials
+```
+
+之后 `git fetch` / 更新脚本不再询问。凭据以明文存在 `~/.git-credentials`（600 权限），介意的话改用 `cache` 模式（只存内存，重启失效）：`git config credential.helper 'cache --timeout=86400'`。
+
+验证：`GIT_TERMINAL_PROMPT=0 git fetch gitlab` 无任何提示直接返回即成功。
+
 ## 排错
 
 | 现象 | 处理 |

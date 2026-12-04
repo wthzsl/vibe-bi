@@ -34,6 +34,8 @@ fail() { echo "!! $*" >&2; exit 1; }
 if [ -z "${VIBE_BI_POST_GIT:-}" ]; then
   cd "$APP_DIR"
   command -v git >/dev/null || fail "找不到 git"
+  # 未配置凭据时直接报错，不要挂在交互式密码提示上
+  export GIT_TERMINAL_PROMPT=0
 
   PREV_SHA=$(git rev-parse HEAD)
   echo "==> 当前版本：$(git log --oneline -1)"
@@ -43,7 +45,8 @@ if [ -z "${VIBE_BI_POST_GIT:-}" ]; then
     fail "服务器上受版本控制的文件有本地改动，已中止（确认可丢弃后改用 --reset）"
   fi
 
-  git fetch "$REMOTE" "$BRANCH"
+  git fetch "$REMOTE" "$BRANCH" \
+    || fail "拉取失败。若是认证问题，先在服务器配置免密拉取（见 doc/deploy-test-server.md）"
   if [ "$RESET" = 1 ]; then
     echo "==> 强制对齐 $REMOTE/$BRANCH（--reset）"
     git reset --hard "$REMOTE/$BRANCH"
