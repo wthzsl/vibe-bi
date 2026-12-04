@@ -221,17 +221,17 @@ export const api = {
     password: string;
     name?: string;
     department?: string;
-    roles: string[];
+    role: string;
   }) => request<AdminUser>("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
   adminResetPassword: (userId: number, password: string) =>
     request<AdminUser>(`/api/admin/users/${userId}/password`, {
       method: "PATCH",
       body: JSON.stringify({ password }),
     }),
-  adminUpdateRoles: (userId: number, roles: string[]) =>
+  adminUpdateRole: (userId: number, role: string) =>
     request<AdminUser>(`/api/admin/users/${userId}/roles`, {
       method: "PATCH",
-      body: JSON.stringify({ roles }),
+      body: JSON.stringify({ role }),
     }),
   adminUpdateUser: (userId: number, payload: { name?: string; department?: string }) =>
     request<AdminUser>(`/api/admin/users/${userId}`, {

@@ -1,6 +1,6 @@
 """用户相关的请求/响应模型。"""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LoginRequest(BaseModel):
@@ -9,11 +9,14 @@ class LoginRequest(BaseModel):
 
 
 class CreateUserRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     username: str = Field(pattern=r"^[A-Za-z0-9._-]{2,64}$")
     password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=64)
     department: str | None = Field(default=None, max_length=128)
-    roles: list[str] = ["viewer"]
+    # 一人一个角色：管理 > 开发 > 查看
+    role: str = "viewer"
 
 
 class UpdateUserRequest(BaseModel):
@@ -48,8 +51,10 @@ class UserListItem(BaseModel):
     roles: list[str] = []
 
 
-class UpdateRolesRequest(BaseModel):
-    roles: list[str]
+class UpdateRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: str
 
 
 class UpdateAttributesRequest(BaseModel):

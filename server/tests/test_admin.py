@@ -4,8 +4,8 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.security import create_access_token
-from app.core.seed import ensure_dev_admin
-from app.models import User, UserAttribute, UserRole, UserToken
+from app.core.seed import ensure_dev_admin, ensure_single_role
+from app.models import Role, User, UserAttribute, UserRole, UserToken
 
 
 async def test_viewer_cannot_access_admin_api(client: AsyncClient, make_user) -> None:
@@ -33,7 +33,7 @@ async def test_admin_update_roles(client: AsyncClient, make_user) -> None:
 
     resp = await client.patch(
         f"/api/admin/users/{target.id}/roles",
-        json={"roles": ["developer"]},
+        json={"role": "developer"},
         headers=headers,
     )
     assert resp.status_code == 200
@@ -47,7 +47,7 @@ async def test_admin_update_unknown_role_rejected(client: AsyncClient, make_user
 
     resp = await client.patch(
         f"/api/admin/users/{target.id}/roles",
-        json={"roles": ["superman"]},
+        json={"role": "superman"},
         headers=headers,
     )
     assert resp.status_code == 400
@@ -75,7 +75,7 @@ async def test_admin_update_missing_user_404(client: AsyncClient, make_user) -> 
     admin = await make_user("admin5", "admin")
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
     resp = await client.patch(
-        "/api/admin/users/99999/roles", json={"roles": ["viewer"]}, headers=headers
+        "/api/admin/users/99999/roles", json={"role": "viewer"}, headers=headers
     )
     assert resp.status_code == 404
 
@@ -85,7 +85,7 @@ async def test_admin_audit_list(client: AsyncClient, make_user) -> None:
     admin = await make_user("admin6", "admin")
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
     await client.patch(
-        f"/api/admin/users/{target.id}/roles", json={"roles": ["viewer"]}, headers=headers
+        f"/api/admin/users/{target.id}/roles", json={"role": "viewer"}, headers=headers
     )
 
     resp = await client.get("/api/admin/audit", headers=headers)
@@ -116,7 +116,7 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
             "password": "init-pass-123",
             "name": "示例用户",
             "department": "示例部门",
-            "roles": ["developer"],
+            "role": "developer",
         },
         headers=headers,
     )
@@ -138,7 +138,7 @@ async def test_admin_create_duplicate_user_conflict(client: AsyncClient, make_us
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
     resp = await client.post(
         "/api/admin/users",
-        json={"username": "dup", "password": "init-pass-123", "roles": ["viewer"]},
+        json={"username": "dup", "password": "init-pass-123", "role": "viewer"},
         headers=headers,
     )
     assert resp.status_code == 409
@@ -171,7 +171,7 @@ async def test_viewer_cannot_create_user(client: AsyncClient, make_user) -> None
     headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
     resp = await client.post(
         "/api/admin/users",
-        json={"username": "sneaky", "password": "init-pass-123", "roles": ["admin"]},
+        json={"username": "sneaky", "password": "init-pass-123", "role": "admin"},
         headers=headers,
     )
     assert resp.status_code == 403
@@ -352,3 +352,64 @@ async def test_ensure_dev_admin_sets_password_only_when_missing(db_session) -> N
     await ensure_dev_admin(db_session, "dev-admin", "admin-pass-123")
     await db_session.refresh(user)
     assert verify_password("changed-pass-456", user.password_hash)
+
+
+async def test_admin_update_role_replaces_existing(
+    client: AsyncClient, make_user, db_session
+) -> None:
+    """改角色是替换：改完只剩新角色一条。"""
+    target = await make_user("role_swap", "viewer")
+    admin = await make_user("admin_role1", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.patch(
+        f"/api/admin/users/{target.id}/roles",
+        json={"role": "developer"},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+    assert resp.json()["roles"] == ["developer"]
+
+    rows = (
+        await db_session.scalars(select(UserRole).where(UserRole.user_id == target.id))
+    ).all()
+    assert len(rows) == 1
+
+
+async def test_admin_role_payload_is_single_value(client: AsyncClient, make_user) -> None:
+    """旧的多角色格式被拒，避免静默按默认角色处理。"""
+    target = await make_user("role_legacy", "viewer")
+    admin = await make_user("admin_role2", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.patch(
+        f"/api/admin/users/{target.id}/roles",
+        json={"roles": ["viewer"]},
+        headers=headers,
+    )
+    assert resp.status_code == 422
+
+
+async def test_ensure_single_role_keeps_highest(db_session, make_user) -> None:
+    """存量多角色收敛：保留最高（管理 > 开发 > 查看）。"""
+    user = await make_user("legacy_multi", "viewer")
+    roles = {code: await db_session.scalar(select(Role).where(Role.code == code))
+             for code in ("developer", "admin")}
+    db_session.add_all(
+        [
+            UserRole(user_id=user.id, role_id=roles["developer"].id),
+            UserRole(user_id=user.id, role_id=roles["admin"].id),
+        ]
+    )
+    await db_session.commit()
+
+    await ensure_single_role(db_session)
+
+    codes = (
+        await db_session.scalars(
+            select(Role.code)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == user.id)
+        )
+    ).all()
+    assert list(codes) == ["admin"]

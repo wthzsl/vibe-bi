@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_roles
 from app.core.db import get_db
 from app.core.passwords import hash_password
+from app.core.roles import ROLE_PRIORITY
 from app.models import (
     AuditLog,
     Dashboard,
@@ -24,7 +25,7 @@ from app.schemas.user import (
     ResetPasswordRequest,
     RoleItem,
     UpdateAttributesRequest,
-    UpdateRolesRequest,
+    UpdateRoleRequest,
     UpdateUserRequest,
     UserListItem,
 )
@@ -86,12 +87,11 @@ async def create_user(
     if existing is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="账号已存在")
 
-    roles = (await db.scalars(select(Role).where(Role.code.in_(payload.roles)))).all()
-    missing = set(payload.roles) - {r.code for r in roles}
-    if missing:
+    role = await db.scalar(select(Role).where(Role.code == payload.role))
+    if role is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"角色不存在: {sorted(missing)}",
+            detail=f"角色不存在: {payload.role}",
         )
 
     user = User(
@@ -102,18 +102,17 @@ async def create_user(
     )
     db.add(user)
     await db.flush()
-    for role in roles:
-        db.add(UserRole(user_id=user.id, role_id=role.id))
+    db.add(UserRole(user_id=user.id, role_id=role.id))
     db.add(
         AuditLog(
             user_id=operator.id,
             action="user.create",
             target=external_id,
-            detail=",".join(sorted(r.code for r in roles)),
+            detail=role.code,
         )
     )
     await db.commit()
-    return _to_item(user, [r.code for r in roles])
+    return _to_item(user, [role.code])
 
 
 @router.patch("/users/{user_id}", response_model=UserListItem)
@@ -205,8 +204,10 @@ async def list_roles(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_only),
 ) -> list[RoleItem]:
-    roles = (await db.scalars(select(Role).order_by(Role.id))).all()
-    return [RoleItem(id=r.id, code=r.code, name=r.name) for r in roles]
+    """按层级返回角色：管理 > 开发 > 查看。"""
+    roles = (await db.scalars(select(Role))).all()
+    ordered = sorted(roles, key=lambda r: ROLE_PRIORITY.get(r.code, len(ROLE_PRIORITY)))
+    return [RoleItem(id=r.id, code=r.code, name=r.name) for r in ordered]
 
 
 async def _get_user_or_404(db: AsyncSession, user_id: int) -> User:
@@ -217,36 +218,34 @@ async def _get_user_or_404(db: AsyncSession, user_id: int) -> User:
 
 
 @router.patch("/users/{user_id}/roles", response_model=UserListItem)
-async def update_roles(
+async def update_role(
     user_id: int,
-    payload: UpdateRolesRequest,
+    payload: UpdateRoleRequest,
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> UserListItem:
+    """改角色：一人一个角色，直接替换（管理 > 开发 > 查看）。"""
     user = await _get_user_or_404(db, user_id)
 
-    roles = (await db.scalars(select(Role).where(Role.code.in_(payload.roles)))).all()
-    found = {r.code for r in roles}
-    missing = set(payload.roles) - found
-    if missing:
+    role = await db.scalar(select(Role).where(Role.code == payload.role))
+    if role is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"角色不存在: {sorted(missing)}",
+            detail=f"角色不存在: {payload.role}",
         )
 
     await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
-    for role in roles:
-        db.add(UserRole(user_id=user_id, role_id=role.id))
+    db.add(UserRole(user_id=user_id, role_id=role.id))
     db.add(
         AuditLog(
             user_id=operator.id,
             action="user.update_roles",
             target=str(user_id),
-            detail=",".join(sorted(found)),
+            detail=role.code,
         )
     )
     await db.commit()
-    return _to_item(user, sorted(found))
+    return _to_item(user, [role.code])
 
 
 @router.get("/audit", response_model=list[AuditItem])

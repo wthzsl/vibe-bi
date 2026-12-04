@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import admin, assets, auth, dashboards, metadata, query, shares, tokens, workspace
 from app.core.config import cors_origin_list, get_settings
 from app.core.db import SessionLocal
-from app.core.seed import ensure_dev_admin, ensure_seed_roles
+from app.core.seed import ensure_dev_admin, ensure_seed_roles, ensure_single_role
 
 
 @asynccontextmanager
@@ -25,6 +25,7 @@ async def lifespan(app: FastAPI):
                         "[WARN] DEBUG 模式下 DEV_ADMIN_PASSWORD 为空，"
                         f"开发管理员 {settings.dev_admin_username} 尚未设置密码，无法登录"
                     )
+            await ensure_single_role(db)
     except Exception as exc:  # noqa: BLE001 - 启动阶段记录后继续
         print(f"[WARN] 角色种子写入失败（请确认已执行 alembic upgrade head）: {exc}")
     yield

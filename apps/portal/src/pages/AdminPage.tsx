@@ -21,6 +21,14 @@ import { api, type AdminUser, type AuditItem, type DashboardSummary, type RoleIt
 import { PageShell } from "../components/PageShell";
 import { StatusTag } from "../components/StatusTag";
 
+// 角色层级：管理 > 开发 > 查看
+const ROLE_ORDER = ["admin", "developer", "viewer"];
+
+function roleRank(code: string): number {
+  const index = ROLE_ORDER.indexOf(code);
+  return index === -1 ? ROLE_ORDER.length : index;
+}
+
 function UsersTab() {
   const { message } = App.useApp();
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -36,7 +44,7 @@ function UsersTab() {
     password: string;
     name?: string;
     department?: string;
-    roles: string[];
+    role: string;
   }>();
   const [resetForm] = Form.useForm<{ password: string }>();
 
@@ -50,9 +58,9 @@ function UsersTab() {
     void reload();
   }, [reload]);
 
-  const changeRoles = async (user: AdminUser, codes: string[]) => {
+  const changeRoles = async (user: AdminUser, role: string) => {
     try {
-      await api.adminUpdateRoles(user.id, codes);
+      await api.adminUpdateRole(user.id, role);
       message.success(`已更新 ${user.name} 的角色`);
       await reload();
     } catch (err) {
@@ -124,6 +132,10 @@ function UsersTab() {
     }
   };
 
+  const roleOptions = [...roles]
+    .sort((a, b) => roleRank(a.code) - roleRank(b.code))
+    .map((role) => ({ value: role.code, label: role.name }));
+
   return (
     <>
       <Space style={{ marginBottom: 12 }}>
@@ -131,7 +143,7 @@ function UsersTab() {
           新建用户
         </Button>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          账号由管理员创建，用户首次登录后可在后续版本自行改密。
+          账号由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
         </Typography.Text>
       </Space>
       <Table<AdminUser>
@@ -152,13 +164,13 @@ function UsersTab() {
             dataIndex: "roles",
             render: (value: string[], row) => (
               <Select
-                mode="multiple"
                 size="small"
                 aria-label={`${row.name} 角色`}
-                style={{ minWidth: 180 }}
-                value={value}
-                options={roles.map((role) => ({ value: role.code, label: role.name }))}
-                onChange={(codes) => void changeRoles(row, codes)}
+                style={{ minWidth: 160 }}
+                value={value[0]}
+                placeholder="未分配"
+                options={roleOptions}
+                onChange={(role) => void changeRoles(row, role)}
               />
             ),
           },
@@ -203,7 +215,7 @@ function UsersTab() {
         <Form
           form={createForm}
           layout="vertical"
-          initialValues={{ roles: ["viewer"] }}
+          initialValues={{ role: "viewer" }}
           preserve={false}
         >
           <Form.Item
@@ -235,12 +247,8 @@ function UsersTab() {
           <Form.Item label="部门" name="department">
             <Input aria-label="部门" placeholder="如 示例部门" />
           </Form.Item>
-          <Form.Item label="角色" name="roles" rules={[{ required: true, message: "请选择角色" }]}>
-            <Select
-              mode="multiple"
-              aria-label="角色"
-              options={roles.map((role) => ({ value: role.code, label: role.name }))}
-            />
+          <Form.Item label="角色" name="role" rules={[{ required: true, message: "请选择角色" }]}>
+            <Select aria-label="角色" options={roleOptions} />
           </Form.Item>
         </Form>
       </Modal>

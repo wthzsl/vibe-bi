@@ -1,9 +1,10 @@
 """种子数据：内置角色（viewer/developer/admin），幂等写入。"""
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.passwords import hash_password
+from app.core.roles import ROLE_PRIORITY
 from app.models import Role, User, UserAttribute, UserRole
 
 DEFAULT_ROLES = [
@@ -19,6 +20,32 @@ async def ensure_seed_roles(db: AsyncSession) -> None:
         if code not in existing:
             db.add(Role(code=code, name=name))
     await db.commit()
+
+
+async def ensure_single_role(db: AsyncSession) -> None:
+    """一人一角色：存量多角色收敛为最高（管理 > 开发 > 查看）。幂等，每次启动可跑。"""
+    rows = await db.execute(
+        select(UserRole.user_id, UserRole.role_id, Role.code).join(
+            Role, Role.id == UserRole.role_id
+        )
+    )
+    by_user: dict[int, list[tuple[int, str]]] = {}
+    for user_id, role_id, code in rows.all():
+        by_user.setdefault(user_id, []).append((role_id, code))
+
+    changed = False
+    for user_id, entries in by_user.items():
+        if len(entries) <= 1:
+            continue
+        keep_role_id = min(
+            entries, key=lambda item: ROLE_PRIORITY.get(item[1], len(ROLE_PRIORITY))
+        )[0]
+        await db.execute(
+            delete(UserRole).where(UserRole.user_id == user_id, UserRole.role_id != keep_role_id)
+        )
+        changed = True
+    if changed:
+        await db.commit()
 
 
 async def ensure_dev_admin(db: AsyncSession, username: str, password: str = "") -> None:
