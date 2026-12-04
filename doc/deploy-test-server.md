@@ -128,7 +128,16 @@ sudo systemctl restart vibe-bi    # 重启
 sudo systemctl stop vibe-bi       # 停止
 ```
 
-更新版本：重复步骤 1–3 覆盖 `server/ reports/ apps/portal/dist`（`.env` 与 `vibe_bi.db` 不在包内，不会被覆盖），然后 `sudo systemctl restart vibe-bi`。
+更新版本（推荐）：在服务器上执行 `bash /opt/vibe-bi/deploy/update.sh`，一条命令完成拉代码 → 装依赖 → 构建前端 → 数据库迁移 → 重启 → 健康检查。
+
+- 日常更新只允许快进；历史被重写导致分叉时用 `--reset`（会丢弃服务器上受版本控制的本地改动，执行前先 `git status --short` 确认）。
+- `.env`、`vibe_bi.db`、`venv`、`apps/portal/dist` 都不在 git 里，更新不会覆盖它们。
+- 前端 `dist` 不随仓库分发，脚本每次都会重新构建；手工更新时最容易漏掉这一步。
+- 首次使用（服务器还没有这个脚本时）先拉一次：
+  `cd /opt/vibe-bi && git pull gitlab main && bash deploy/update.sh`
+- 脚本末尾会打印版本、服务状态和健康检查结果；三项都正常才算更新完成。
+
+手工更新（脚本不可用时）：`git pull` → `pnpm install --frozen-lockfile` → `pnpm --filter @vibe/portal build` → `cd server && ../venv/bin/alembic upgrade head` → `sudo systemctl restart vibe-bi` → `curl -s http://127.0.0.1:8080/api/health`。
 
 ## 排错
 
