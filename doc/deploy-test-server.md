@@ -1,0 +1,146 @@
+# 内测部署手册（单进程同源，Ubuntu 24.04）
+
+适用：一台 Linux 服务器（示例 4C16G，可与 DataX 共用），无 Docker、无 nginx。
+形态：一个 Python 进程（systemd 守护）同时提供前端页面与 API，只开 8080 端口。
+
+## 0. 前置条件
+
+- Ubuntu 22.04/24.04，Python 3.11+
+- 已安装 `python3-venv`（Ubuntu 默认不带：`sudo apt install -y python3.12-venv`）
+- 服务器可访问 Doris FE 的 9030 端口
+- 办公网可访问服务器的 8080 端口
+- 部署账号有 sudo
+
+## 1. 本机构建并打包（项目根目录）
+
+```bash
+pnpm install
+pnpm --filter @vibe/portal build
+
+tar czf vibe-bi-deploy.tgz \
+  --exclude='server/.venv' \
+  --exclude='server/venv' \
+  --exclude='server/vibe_bi.db*' \
+  --exclude='server/data' \
+  --exclude='server/.env' \
+  --exclude='*.egg-info' \
+  --exclude='.pytest_cache' \
+  --exclude='.ruff_cache' \
+  --exclude='*.log' \
+  --exclude='__pycache__' \
+  server reports apps/portal/dist deploy
+```
+
+> 构建产物默认走同源相对路径（`/api/...`），无需设置 `VITE_API_BASE`。
+
+## 2. 上传
+
+```bash
+scp vibe-bi-deploy.tgz <部署账号>@<服务器IP>:/tmp/
+```
+
+## 3. 解压与安装依赖
+
+```bash
+sudo mkdir -p /opt/vibe-bi
+sudo chown "$(id -un):$(id -gn)" /opt/vibe-bi
+tar xzf /tmp/vibe-bi-deploy.tgz -C /opt/vibe-bi
+cd /opt/vibe-bi
+
+python3 -m venv venv
+./venv/bin/pip install -U pip
+./venv/bin/pip install ./server
+```
+
+pip 超时/无外网时改用镜像，例如：
+
+```bash
+./venv/bin/pip install ./server -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+## 4. 配置 server/.env
+
+```bash
+cd /opt/vibe-bi/server
+cp .env.example .env
+openssl rand -hex 32   # 输出粘贴到 JWT_SECRET
+chmod 600 .env
+vi .env
+```
+
+必改项：
+
+```ini
+DATABASE_URL=sqlite+aiosqlite:///./vibe_bi.db
+JWT_SECRET=<上一步生成的 64 位十六进制>
+DORIS_HOSTS=<FE节点1>,<FE节点2>,<FE节点3>
+DORIS_PORT=9030
+DORIS_USER=readonly
+DORIS_PASSWORD=<只读账号密码>
+REPORTS_ROOT=../reports
+WHITELIST_PATH=../reports/metadata/whitelist.json
+MODELS_PATH=../reports/metadata/models.json
+DEBUG=true
+```
+
+说明：
+- `DORIS_HOSTS` 逗号分隔，代码取第一个节点连接。
+- `DBT_PROJECT_PATH` 不参与启动，内测阶段可留空；需要刷新 dbt 元数据时再指向真实项目。
+- `DEBUG=true` 是内测必需：Mock 登录账号 `dev-admin` 自动获得 admin 角色。正式推广前必须接企微 OAuth 并改回 `false`。
+
+## 5. 初始化数据库
+
+```bash
+cd /opt/vibe-bi/server
+../venv/bin/alembic upgrade head
+```
+
+## 6. 安装并启动服务
+
+```bash
+sudo sed -i "s/__DEPLOY_USER__/$(id -un)/g" /opt/vibe-bi/deploy/vibe-bi.service
+sudo cp /opt/vibe-bi/deploy/vibe-bi.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now vibe-bi
+systemctl status vibe-bi --no-pager
+```
+
+## 7. 验证
+
+```bash
+curl -s http://127.0.0.1:8080/api/health
+# 期望：{"status":"ok","app":"vibe-bi"}
+```
+
+浏览器打开 `http://<服务器IP>:8080`：
+
+1. 用 `dev-admin` 登录（自动 admin）
+2. 打开一张示例报表，确认能查出数据
+3. 管理页给试点同事分配 `developer` 角色
+
+## 8. 日常运维
+
+```bash
+journalctl -u vibe-bi -f          # 实时日志
+sudo systemctl restart vibe-bi    # 重启
+sudo systemctl stop vibe-bi       # 停止
+```
+
+更新版本：重复步骤 1–3 覆盖 `server/ reports/ apps/portal/dist`（`.env` 与 `vibe_bi.db` 不在包内，不会被覆盖），然后 `sudo systemctl restart vibe-bi`。
+
+## 排错
+
+| 现象 | 处理 |
+|---|---|
+| `curl` 连接被拒 | `journalctl -u vibe-bi -n 50` 看启动报错 |
+| 页面白屏/404 | 确认 `apps/portal/dist/index.html` 已打包上传 |
+| 登录成功但接口 404 | 确认构建产物里不含 `127.0.0.1:8000` |
+| 查询报错 | 服务器上测 Doris 9030 连通性，核对 `.env` 密码 |
+| 8080 被占用 | service 里加 `Environment=PORT=8081` 后重启 |
+| pip 安装超时 | 使用内网/清华 PyPI 镜像 |
+
+## 安全边界（内测阶段）
+
+- 仅内网访问，不要映射公网
+- Mock 登录：任何人输入任意用户名都能进入并自动建档，`dev-admin` 是管理员
+- 正式推广前必须完成：企微 OAuth 替换登录、`DEBUG=false`、`JWT_SECRET` 轮换

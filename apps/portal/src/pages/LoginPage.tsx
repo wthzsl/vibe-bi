@@ -1,7 +1,7 @@
 /**
  * 登录页：开发期 Mock 登录（用户名即身份），生产替换为企微 OAuth 回调。
  */
-import { Alert, Button, Card, Form, Input, Typography } from "antd";
+import { Alert, Button, Card, Form, Input, Spin, Typography } from "antd";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 
@@ -9,21 +9,28 @@ import { useAuth } from "../auth";
 import { LAYOUT, SPACE } from "../theme/layout";
 import { useTheme } from "../theme/ThemeProvider";
 
+/** 登录后落地页：开发者/管理员直接进工作台，业务用户进报表目录 */
+function homePath(roles: string[]): string {
+  return roles.includes("developer") || roles.includes("admin") ? "/workbench" : "/";
+}
+
 export function LoginPage() {
-  const { token, login } = useAuth();
+  const { token, profile, login } = useAuth();
   const { mode, toggle } = useTheme();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (token) return <Navigate to="/" replace />;
+  // 画像未就绪前等一等，避免已登录的开发者被错误地送到目录页
+  if (token && !profile) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
+  if (token && profile) return <Navigate to={homePath(profile.roles)} replace />;
 
   const onFinish = async (values: { username: string }) => {
     setSubmitting(true);
     setError(null);
     try {
-      await login(values.username.trim());
-      void navigate("/", { replace: true });
+      const me = await login(values.username.trim());
+      void navigate(homePath(me.roles), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

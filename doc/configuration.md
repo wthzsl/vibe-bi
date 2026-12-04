@@ -1,0 +1,97 @@
+# 配置说明
+
+平台配置统一走环境变量。开发与单机部署从模板复制一份：
+
+```bash
+cd server
+cp .env.example .env
+chmod 600 .env        # 内含密钥，限制读写权限
+```
+
+`.env` 放在 `server/` 目录，服务从该目录启动时自动加载。变量名大小写不敏感。生产环境建议由 systemd `EnvironmentFile` 或容器环境变量注入，不落盘到代码目录以外的地方。
+
+## 必填项
+
+| 变量 | 说明 |
+|---|---|
+| `DORIS_HOSTS` | Doris FE 地址，逗号分隔；网关取第一个节点连接 |
+| `DORIS_PASSWORD` | 只读账号密码（禁止使用 root） |
+| `JWT_SECRET` | 会话签名密钥，生产用 `openssl rand -hex 32` 生成 64 位十六进制 |
+
+## 基础
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `APP_NAME` | `vibe-bi` | 服务名，出现在健康检查与 OpenAPI 中 |
+| `DEBUG` | `true` | 开发模式。为 `true` 时自动把 `DEV_ADMIN_USERNAME` 提升为管理员 |
+| `DEV_ADMIN_USERNAME` | `dev-admin` | 开发便利账号，仅 `DEBUG=true` 生效 |
+
+> 生产环境必须 `DEBUG=false`。届时不存在自动管理员，需先通过正式登录链路建档再分配角色。
+
+## 元数据库
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DATABASE_URL` | `sqlite+aiosqlite:///./vibe_bi.db` | 建议生产切 MySQL 8.0.13+ |
+
+切换 MySQL：
+
+```ini
+DATABASE_URL=mysql+aiomysql://user:password@host:3306/vibe_bi
+```
+
+```bash
+pip install pymysql   # Alembic 迁移走同步驱动
+alembic upgrade head
+```
+
+迁移前先在测试库完整跑一遍。SQLite 单文件适合内测与单机部署。
+
+## Doris 数据源
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `DORIS_HOSTS` | `127.0.0.1` | FE 地址，逗号分隔 |
+| `DORIS_PORT` | `9030` | MySQL 协议端口 |
+| `DORIS_USER` | `readonly` | 只读账号 |
+| `DORIS_PASSWORD` | 空 | 只读账号密码 |
+| `DORIS_DATABASE` | `ods` | 默认库 |
+
+## 查询与导出护栏
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `QUERY_LIMIT` | `5000` | 单次交互查询最大行数 |
+| `QUERY_TIMEOUT_SECONDS` | `30` | 查询超时 |
+| `QUERY_MAX_CONCURRENCY` | `50` | 查询并发上限 |
+| `CACHE_TTL_SECONDS` | `60` | 查询结果缓存时长 |
+| `EXPORT_LIMIT` | `100000` | 单次导出最大行数 |
+| `EXPORT_BATCH_SIZE` | `2000` | 导出分批读取的批大小 |
+| `EXPORT_TIMEOUT_SECONDS` | `300` | 导出超时 |
+
+## 资源与元数据
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `REPORTS_ROOT` | `../reports` | 报表资产目录（相对 server/） |
+| `WHITELIST_PATH` | `../reports/metadata/whitelist.json` | 可取数的模型白名单 |
+| `MODELS_PATH` | `../reports/metadata/models.json` | 表结构元数据 |
+| `DBT_PROJECT_PATH` | `./dbt_project` | dbt 项目路径，仅在刷新元数据时使用，不参与启动 |
+| `DBT_INDEX_TAGS` | `ads,dws` | 刷新白名单时允许的 dbt 模型标签 |
+| `WORKSPACE_ROOT` | `./data/workspace` | 云端工作区文件目录 |
+| `DASHBOARD_FILE_FALLBACK` | `true` | 库中找不到已发布配置时，是否回退读 reports/<id>/dashboard.json（仅开发/预览建议开启） |
+| `VERSION_RETENTION` | `5` | 单张报表保留的版本数（含线上版本），`<=0` 不裁剪 |
+
+## 浏览器与资产安全
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `CORS_ORIGINS` | 本地 5173 / 5174 | 逗号分隔的跨域白名单；同源部署可留空 |
+| `ASSET_EXTERNAL_ALLOWLIST` | 空 | 报表 HTML 允许加载的外部 CDN 域名；**留空表示拒绝一切外部域名**，内网自包含报表保持留空 |
+
+## 安全清单
+
+- `JWT_SECRET` 用 `openssl rand -hex 32` 生成，定期轮换（轮换会让所有已登录用户失效）。
+- `.env` 权限 600，绝不入库；仓库只保留 `.env.example`。
+- Doris 网关只用只读账号；dbt 等写操作使用独立账号。
+- 正式推广前：接入企业 OAuth 替换 Mock 登录、`DEBUG=false`、`CORS_ORIGINS` 收敛到正式域名。

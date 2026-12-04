@@ -14,6 +14,7 @@ import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SharePage } from "./pages/SharePage";
 import { TokensPage } from "./pages/TokensPage";
+import { WorkbenchPage } from "./pages/WorkbenchPage";
 import { SPACE } from "./theme/layout";
 import { useTheme } from "./theme/ThemeProvider";
 
@@ -23,8 +24,11 @@ function PortalLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const isAdmin = profile?.roles.includes("admin") ?? false;
+  // 开发者与管理员才有工作台（上手指引 + 我的作品）
+  const canDevelop = isAdmin || (profile?.roles.includes("developer") ?? false);
 
   const items = [
+    ...(canDevelop ? [{ key: "/workbench", label: "工作台" }] : []),
     { key: "/", label: "报表目录" },
     { key: "/tokens", label: "访问令牌" },
     ...(isAdmin ? [{ key: "/admin", label: "平台管理" }] : []),
@@ -87,6 +91,14 @@ function RequireAdmin() {
   return <Outlet />;
 }
 
+function RequireDeveloper() {
+  const { profile } = useAuth();
+  const canDevelop =
+    (profile?.roles.includes("developer") ?? false) || (profile?.roles.includes("admin") ?? false);
+  if (!canDevelop) return <Navigate to="/403" replace />;
+  return <Outlet />;
+}
+
 function NotFound() {
   return (
     <div style={{ padding: 48, textAlign: "center" }}>
@@ -107,6 +119,9 @@ export function AppRoutes() {
         <Route index element={<CatalogPage />} />
         <Route path="/dashboards/:reportKey" element={<DashboardPage />} />
         <Route path="/tokens" element={<TokensPage />} />
+        <Route element={<RequireDeveloper />}>
+          <Route path="/workbench" element={<WorkbenchPage />} />
+        </Route>
         <Route element={<RequireAdmin />}>
           <Route path="/admin" element={<AdminPage />} />
         </Route>

@@ -17,7 +17,7 @@ interface AuthState {
   token: string | null;
   profile: Profile | null;
   loading: boolean;
-  login: (username: string) => Promise<void>;
+  login: (username: string) => Promise<Profile>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -51,10 +51,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  const login = useCallback(async (username: string) => {
+  const login = useCallback(async (username: string): Promise<Profile> => {
     const accessToken = await api.login(username);
     setTokenState(accessToken);
-    setProfile(await api.me());
+    const me = await api.me();
+    setProfile(me);
+    return me;
   }, []);
 
   const logout = useCallback(async () => {

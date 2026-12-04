@@ -2,7 +2,10 @@
  * 平台 API 封装：统一带 token、统一错误类型。
  * 浏览器只发 report_id/query_id/params，SQL 永远在服务端。
  */
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:8000";
+// 未显式配置时：开发态连本地后端，构建产物走同源相对路径（/api/...）
+const BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
 export class ApiError extends Error {
   constructor(

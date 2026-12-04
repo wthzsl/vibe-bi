@@ -1,0 +1,21 @@
+[Unit]
+Description=Vibe-BI 报表平台（内测）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 替换为实际运行账号（部署文档中的 `部署账号`）
+User=__DEPLOY_USER__
+Group=__DEPLOY_USER__
+WorkingDirectory=/opt/vibe-bi/server
+EnvironmentFile=/opt/vibe-bi/server/.env
+ExecStart=/opt/vibe-bi/venv/bin/python -m app.serve_spa
+Restart=always
+RestartSec=3
+# 与 DataX 共用 4C16G：限制本服务内存，避免跑批时互相抢
+MemoryMax=2G
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

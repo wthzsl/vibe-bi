@@ -38,3 +38,7 @@ subagent-*.png
 
 # 业务数据与本地产物（私有，不入库）
 private/
+
+# 部署包与本地归档
+*.tgz
+*.tar.gz
