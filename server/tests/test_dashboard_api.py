@@ -348,6 +348,39 @@ async def test_query_api_serves_published_config(
     assert params == ("D007", "2026-10-01")
 
 
+async def test_query_and_export_preview_unpublished_draft(
+    wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
+) -> None:
+    """未发布草稿：作者能在平台取数/导出预览；其他开发者与业务用户按不存在处理。"""
+    from app.core.security import create_access_token
+
+    app.dependency_overrides.pop(get_dashboard_store, None)
+
+    owner = await make_user("author19", "developer")
+    token = create_access_token(owner.id)
+    await _create(wired, owner, token, key="sales19")
+    db_session.add(UserAttribute(user_id=owner.id, attr_key="dept_id", attr_value="D019"))
+    await db_session.commit()
+
+    payload = {"report_id": "sales19", "query_id": "q_sales", "params": {"start": "2026-11-01"}}
+    ok = await wired.post("/api/query", json=payload, headers=_h(token))
+    assert ok.status_code == 200
+    assert ok.json()["rows"] == [{"dept_id": "D001", "total": 100}]
+
+    exported = await wired.post("/api/query/export/csv", json=payload, headers=_h(token))
+    assert exported.status_code == 200
+    assert "部门" in exported.text
+
+    peer = await make_user("author19b", "developer")
+    assert (
+        await wired.post("/api/query", json=payload, headers=_h(create_access_token(peer.id)))
+    ).status_code == 404
+    viewer = await make_user("viewer19", "viewer")
+    assert (
+        await wired.post("/api/query", json=payload, headers=_h(create_access_token(viewer.id)))
+    ).status_code == 404
+
+
 async def test_version_snapshot_stored_as_json(wired: AsyncClient, make_user, db_session) -> None:
     from app.core.security import create_access_token
 
@@ -379,9 +412,24 @@ async def test_asset_upload_publish_and_serve(wired: AsyncClient, make_user) -> 
     assert up.status_code == 200
     assert up.json()["version"] == 2
 
-    # 未发布前指针为空，asset 无法取用
-    not_published = await wired.get("/api/dashboards/asset_a/asset", headers=_h(token))
-    assert not_published.status_code == 404
+    # 未发布：作者可在平台预览最新草稿快照
+    draft = await wired.get("/api/dashboards/asset_a/asset", headers=_h(token))
+    assert draft.status_code == 200
+    assert draft.json()["manifest"]["models"] == ["ads.ads_sales"]
+
+    # 其他开发者与业务用户看不到未发布草稿
+    from app.core.security import create_access_token
+
+    peer = await make_user("peer_asset_a", "developer")
+    peer_resp = await wired.get(
+        "/api/dashboards/asset_a/asset", headers=_h(create_access_token(peer.id))
+    )
+    assert peer_resp.status_code == 403
+    viewer = await make_user("viewer_asset_a", "viewer")
+    viewer_resp = await wired.get(
+        "/api/dashboards/asset_a/asset", headers=_h(create_access_token(viewer.id))
+    )
+    assert viewer_resp.status_code == 403
 
     pub = await wired.post("/api/dashboards/asset_a/publish", json={}, headers=_h(token))
     assert pub.status_code == 200
@@ -393,12 +441,13 @@ async def test_asset_upload_publish_and_serve(wired: AsyncClient, make_user) -> 
     assert got.json()["manifest"]["models"] == ["ads.ads_sales"]
 
 
-async def test_asset_unpublished_returns_404(wired: AsyncClient, make_user) -> None:
-    """新建但未发布时指针为空，取 asset 直接 404。"""
+async def test_asset_without_uploaded_html_returns_404(wired: AsyncClient, make_user) -> None:
+    """新建但没上传过 HTML 时，作者预览也拿不到可用资产。"""
     owner, token = await _owner_token(wired, make_user, "asset_b")
     await _create(wired, owner, token, key="asset_b")
     resp = await wired.get("/api/dashboards/asset_b/asset", headers=_h(token))
     assert resp.status_code == 404
+    assert "尚未发布可用资产" in resp.json()["detail"]
 
 
 async def test_asset_rejects_inline_data(wired: AsyncClient, make_user) -> None:

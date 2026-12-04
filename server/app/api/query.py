@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
 from app.models import QueryLog, User, UserAttribute
@@ -99,6 +99,8 @@ async def _prepare(
     db: AsyncSession,
     store: DashboardStore,
     limit: int | None = None,
+    *,
+    viewer_roles: set[str] | None = None,
 ) -> tuple[dict, dict, object]:
     """加载 manifest → 定位 query → 行级过滤注入 + LIMIT 编译。
 
@@ -106,7 +108,11 @@ async def _prepare(
     limit 默认走交互查询护栅，导出时可放宽（export_limit）。
     """
     try:
-        config = await store.load(payload.report_id)
+        config = await store.load(
+            payload.report_id,
+            viewer_id=user.id,
+            viewer_roles=viewer_roles or frozenset(),
+        )
     except DashboardNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="报表不存在") from None
 
@@ -137,10 +143,17 @@ async def run_query_core(
     db: AsyncSession,
     gateway: QueryExecutor,
     store: DashboardStore,
+    *,
+    viewer_roles: set[str] | None = None,
 ) -> QueryResponse:
-    """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。"""
+    """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。
+
+    viewer_roles 仅登录态传入，用于作者/管理员预览未发布草稿；分享链接不传。
+    """
     settings = get_settings()
-    config, query_def, compiled = await _prepare(payload, user, db, store)
+    config, query_def, compiled = await _prepare(
+        payload, user, db, store, viewer_roles=viewer_roles
+    )
 
     ttl = int(query_def.get("cache_ttl", settings.cache_ttl_seconds))
     cache_key = _query_cache.make_key(compiled.sql, compiled.params)
@@ -208,7 +221,8 @@ async def run_query(
             )
         store = FileDashboardStore(Path(settings.workspace_root))
 
-    return await run_query_core(payload, user, db, gateway, store)
+    roles = await get_user_role_codes(db, user.id)
+    return await run_query_core(payload, user, db, gateway, store, viewer_roles=roles)
 
 
 def _csv_text(
@@ -265,8 +279,9 @@ async def export_csv(
     上限由 export_limit 控制（默认 10 万行），超时单独放宽。
     """
     settings = get_settings()
+    roles = await get_user_role_codes(db, user.id)
     config, _query_def, compiled = await _prepare(
-        payload, user, db, store, limit=settings.export_limit
+        payload, user, db, store, limit=settings.export_limit, viewer_roles=roles
     )
 
     export = config.get("export") or {}

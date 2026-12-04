@@ -89,7 +89,10 @@ async def get_asset(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """取发布版资产：返回入口文件名、HTML 与 manifest；未发布返回 404。"""
+    """取资产：已发布返回线上版本；未发布草稿仅作者/管理员可预览最新快照。
+
+    业务用户对未发布报表在 can_view 阶段即被拒绝，拿到的是 403 而非草稿内容。
+    """
     dashboard = await db.scalar(select(Dashboard).where(Dashboard.report_key == report_key))
     if dashboard is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="报表不存在")
@@ -98,6 +101,9 @@ async def get_asset(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该报表")
 
     version = await svc.current_version(db, dashboard)
+    if version is None and dashboard.status == "active":
+        # 未发布草稿：can_view 已放行作者/管理员，这里回退到最新快照供平台内预览
+        version = await svc.latest_version(db, dashboard.id)
     if version is None or not version.asset_html:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表尚未发布可用资产")
 

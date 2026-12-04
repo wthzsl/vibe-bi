@@ -97,7 +97,9 @@ export function ReportActions({
     });
 
   const menuItems: MenuProps["items"] = [
-    published ? { key: "offline", label: "下线" } : { key: "online", label: "上线" },
+    published
+      ? { key: "offline", label: "下线" }
+      : { key: "online", label: item.current_version != null ? "上线" : "发布上线" },
     {
       key: "share",
       label: "生成分享链接",

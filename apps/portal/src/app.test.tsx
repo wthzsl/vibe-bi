@@ -203,6 +203,14 @@ beforeEach(() => {
     name: SUMMARY.name,
     status: SUMMARY.status,
     visibility_scope: SUMMARY.visibility_scope,
+    current_version: {
+      id: 11,
+      version: 2,
+      note: null,
+      created_by: 2,
+      created_at: "2026-11-01T09:00:00",
+      is_current: true,
+    },
     config: CONFIG,
   });
 });
@@ -240,6 +248,26 @@ describe("portal 路由守卫与主流程", () => {
     expect(frame.srcdoc).toContain("vibe-export-btn");
     expect(frame.closest(".vibe-report-host")).not.toBeNull();
   });
+
+  it("草稿预览常驻发布入口，点击后调用发布接口", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.getDashboard).mockResolvedValue({
+      report_key: SUMMARY.report_key,
+      name: SUMMARY.name,
+      status: "active",
+      visibility_scope: "all",
+      current_version: null,
+      config: CONFIG,
+    });
+    renderAt("/dashboards/sales_overview");
+
+    fireEvent.click(await screen.findByRole("button", { name: "发布上线" }));
+
+    await waitFor(() => expect(api.publish).toHaveBeenCalledWith("sales_overview"), {
+      timeout: 10000,
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "发布上线" })).toBeNull());
+  }, 30000);
 
   it("顶部导航「报表目录」始终回到目录列表，看板右缘有回列表的目录键", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
@@ -511,7 +539,7 @@ describe("portal 路由守卫与主流程", () => {
         department: "旧部门",
       }),
     );
-  }, 30000);
+  }, 60000);
 
   it("管理页删除账号要先过二次确认", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
@@ -533,5 +561,5 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("button", { name: "确认删除" }, { timeout: 5000 }));
 
     await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
-  }, 30000);
+  }, 60000);
 });

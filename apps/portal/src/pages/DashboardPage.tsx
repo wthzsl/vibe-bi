@@ -23,6 +23,9 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const [asset, setAsset] = useState<AssetPayload | null>(null);
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
+  // 草稿预览：作者/管理员打开未发布报表时，右侧工具键常驻并给出发布入口
+  const [isDraft, setIsDraft] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -41,6 +44,7 @@ export function DashboardPage() {
     let alive = true;
     setAsset(null);
     setError(null);
+    setIsDraft(false);
     api
       .getAsset(reportKey)
       .then((payload) => {
@@ -52,6 +56,14 @@ export function DashboardPage() {
           status: err instanceof ApiError ? err.status : 500,
           message: err instanceof Error ? err.message : String(err),
         });
+      });
+    api
+      .getDashboard(reportKey)
+      .then((detail) => {
+        if (alive) setIsDraft(detail.status === "active" && detail.current_version == null);
+      })
+      .catch(() => {
+        // 详情失败不影响预览主体，发布入口保持隐藏
       });
     return () => {
       alive = false;
@@ -100,6 +112,19 @@ export function DashboardPage() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else hostRef.current?.requestFullscreen().catch(() => message.error("浏览器拒绝了全屏请求"));
   };
+
+  async function publish() {
+    setPublishing(true);
+    try {
+      await api.publish(reportKey);
+      setIsDraft(false);
+      message.success("已发布上线，业务同事现在可以看到");
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPublishing(false);
+    }
+  }
 
   async function handleExport(queryId: string, params: Record<string, unknown>) {
     if (!queryId) return;
@@ -165,8 +190,23 @@ export function DashboardPage() {
           display: "flex",
           flexDirection: "column",
           gap: SPACE.sm,
+          // 草稿预览时工具键常驻，避免发布入口藏在悬停里
+          opacity: isDraft ? 1 : undefined,
         }}
       >
+        {isDraft && (
+          <Button
+            size="small"
+            type="primary"
+            loading={publishing}
+            title="发布上线"
+            aria-label="发布上线"
+            onClick={() => void publish()}
+            style={{ padding: "0 8px", height: 26, fontSize: 12 }}
+          >
+            发布
+          </Button>
+        )}
         <Button
           size="small"
           onClick={() => void navigate("/")}

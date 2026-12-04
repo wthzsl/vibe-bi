@@ -53,6 +53,8 @@ export interface DashboardDetail {
   name: string;
   status: string;
   visibility_scope: string;
+  // 为 null 表示未发布（草稿）：作者/管理员可预览，业务用户不可见
+  current_version: VersionItem | null;
   config: Record<string, unknown> | null;
 }
 

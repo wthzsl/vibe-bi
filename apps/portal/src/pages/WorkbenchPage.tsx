@@ -2,7 +2,7 @@
  * 开发者工作台：四步上手指引 + 我的作品列表（草稿 / 已上线 / 已下线）。
  * 只面向 developer / admin；数据复用报表列表接口，按 owner_id 过滤出「我的作品」。
  */
-import { Button, Card, Collapse, Space, Table, Typography } from "antd";
+import { App, Button, Card, Collapse, Space, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -59,6 +59,7 @@ const STEP_TITLES = [
 ];
 
 export function WorkbenchPage() {
+  const { message } = App.useApp();
   const { profile } = useAuth();
   const navigate = useNavigate();
   const [items, setItems] = useState<DashboardSummary[] | null>(null);
@@ -77,6 +78,16 @@ export function WorkbenchPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const publish = async (item: DashboardSummary) => {
+    try {
+      await api.publish(item.report_key);
+      message.success(`「${item.name}」已发布上线，业务同事现在可以看到`);
+      await load();
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   const mine = (items ?? []).filter(
     (item) => item.status !== "archived" && item.owner_id === profile?.id,
@@ -190,16 +201,26 @@ export function WorkbenchPage() {
     {
       title: "操作",
       key: "action",
-      width: 90,
-      render: (_: unknown, item) => (
-        <Button
-          size="small"
-          type="link"
-          onClick={() => void navigate(`/dashboards/${item.report_key}`)}
-        >
-          打开
-        </Button>
-      ),
+      width: 150,
+      render: (_: unknown, item) => {
+        const draft = item.status === "active" && item.current_version == null;
+        return (
+          <Space size={0}>
+            <Button
+              size="small"
+              type="link"
+              onClick={() => void navigate(`/dashboards/${item.report_key}`)}
+            >
+              打开
+            </Button>
+            {draft && (
+              <Button size="small" type="link" onClick={() => void publish(item)}>
+                发布
+              </Button>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 

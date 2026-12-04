@@ -19,9 +19,18 @@ class DashboardNotFoundError(Exception):
 
 
 class DashboardStore:
-    """报表配置读取接口：返回 DashboardConfig 字典。"""
+    """报表配置读取接口：返回 DashboardConfig 字典。
 
-    async def load(self, report_id: str) -> dict:  # pragma: no cover - 抽象方法
+    viewer_id / viewer_roles 只用于「未发布草稿」的预览判定；已发布版本与分享链接忽略。
+    """
+
+    async def load(
+        self,
+        report_id: str,
+        *,
+        viewer_id: int | None = None,
+        viewer_roles: set[str] | frozenset[str] = frozenset(),
+    ) -> dict:  # pragma: no cover - 抽象方法
         raise NotImplementedError
 
     def list_ids(self) -> list[str]:  # pragma: no cover - 抽象方法
@@ -49,7 +58,13 @@ class FileDashboardStore(DashboardStore):
             raise DashboardNotFoundError(report_id)
         return json.loads(path.read_text(encoding="utf-8"))
 
-    async def load(self, report_id: str) -> dict:
+    async def load(
+        self,
+        report_id: str,
+        *,
+        viewer_id: int | None = None,
+        viewer_roles: set[str] | frozenset[str] = frozenset(),
+    ) -> dict:
         return self.read(report_id)
 
     def list_ids(self) -> list[str]:
@@ -69,13 +84,31 @@ class PublishedDashboardStore(DashboardStore):
         self.db = db
         self.fallback = fallback
 
-    async def load(self, report_id: str) -> dict:
+    async def load(
+        self,
+        report_id: str,
+        *,
+        viewer_id: int | None = None,
+        viewer_roles: set[str] | frozenset[str] = frozenset(),
+    ) -> dict:
         dashboard = await self.db.scalar(select(Dashboard).where(Dashboard.report_key == report_id))
         if dashboard is not None:
             # 入库报表只对“已上线”提供取数：下线/归档后指针仍在，也不给查（不再回退本地文件）
-            if dashboard.status != "active" or not dashboard.current_version_id:
+            if dashboard.status != "active":
                 raise DashboardNotFoundError(report_id)
-            version = await self.db.get(DashboardVersion, dashboard.current_version_id)
+            version = None
+            if dashboard.current_version_id:
+                version = await self.db.get(DashboardVersion, dashboard.current_version_id)
+            elif viewer_id is not None and (
+                dashboard.owner_id == viewer_id or "admin" in viewer_roles
+            ):
+                # 未发布草稿：仅作者与管理员能在平台预览；业务用户仍按“不存在”处理
+                version = await self.db.scalar(
+                    select(DashboardVersion)
+                    .where(DashboardVersion.dashboard_id == dashboard.id)
+                    .order_by(DashboardVersion.version.desc())
+                    .limit(1)
+                )
             if version is not None:
                 config = json.loads(version.config_json)
                 config["id"] = report_id
