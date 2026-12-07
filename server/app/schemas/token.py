@@ -22,11 +22,19 @@ class TokenItem(BaseModel):
     created_at: str | None = None
 
 
+class McpConfig(BaseModel):
+    """远程 MCP 服务器配置：直接粘进编辑器的 MCP 配置。"""
+
+    type: str = "http"
+    url: str
+    headers: dict[str, str]
+
+
 class TokenCreated(TokenItem):
     """创建响应：token 明文只在这一个响应里出现一次。"""
 
     token: str
-    mcp_env: dict[str, str]
+    mcp_config: McpConfig
 
 
 class PreviewTicket(BaseModel):

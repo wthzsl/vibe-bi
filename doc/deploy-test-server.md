@@ -49,13 +49,13 @@ cd /opt/vibe-bi
 
 python3 -m venv venv
 ./venv/bin/pip install -U pip
-./venv/bin/pip install ./server
+./venv/bin/pip install ./packages/vibe_mcp ./server
 ```
 
 pip 超时/无外网时改用镜像，例如：
 
 ```bash
-./venv/bin/pip install ./server -i https://pypi.tuna.tsinghua.edu.cn/simple
+./venv/bin/pip install ./packages/vibe_mcp ./server -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
 ## 4. 配置 server/.env

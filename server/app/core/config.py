@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # HTML 资产静态扫描允许的图表/资源 CDN 域名白名单（逗号分隔，默认空=拒绝一切外部域名）
     asset_external_allowlist: str = ""
 
+    # MCP 端点 /mcp 的 Host 白名单（逗号分隔，写「主机:端口」）。
+    # 默认空 = 关闭 DNS 重绑定校验，适合办公网直连；挂公网域名时建议显式填写
+    mcp_allowed_hosts: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

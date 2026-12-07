@@ -106,9 +106,10 @@ else
 fi
 
 if [ -n "${VIBE_BI_PREV_SHA:-}" ] \
-   && ! git diff --quiet "$VIBE_BI_PREV_SHA" HEAD -- server/pyproject.toml; then
-  step "3/5 安装 Python 依赖（server/pyproject.toml 有变化）"
-  venv/bin/pip install ./server
+   && ! git diff --quiet "$VIBE_BI_PREV_SHA" HEAD -- \
+        server/pyproject.toml packages/vibe_mcp; then
+  step "3/5 安装 Python 依赖（server/pyproject.toml 或 MCP 包有变化）"
+  venv/bin/pip install ./packages/vibe_mcp ./server
 else
   step "3/5 安装 Python 依赖（依赖声明未变，跳过）"
 fi

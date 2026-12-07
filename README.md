@@ -6,7 +6,7 @@ AI 原生的内部报表平台：报表工程师用 AI 生成「自包含 HTML +
 
 ## 解决什么问题
 
-- **报表开发不再依赖本地环境**：报表工程师在 Qoder / Claude 里通过 MCP 直接读写云端工作区，不用连 Doris、不用装 dbt、不用传文件；表结构与试跑走平台提供的只读查询通道。
+- **报表开发不再依赖本地环境**：报表工程师在 Qoder / Claude 里通过 MCP 直接读写云端工作区，不用连 Doris、不用装 dbt、不用传文件；MCP 端点内置在平台 `/mcp`，其他电脑配一个地址 + 令牌请求头即可，不用装 Python 环境。
 - **SQL 不出服务端**：浏览器只提交报表 ID、查询 ID 和参数；SQL 保存在平台侧，由网关执行，表级权限由 Doris 只读账号兜底。
 - **权限落实到行**：报表按角色与用户属性（如部门 `org_code`）做行级过滤，业务用户只能看到自己该看的数据。
 
@@ -24,10 +24,10 @@ AI 原生的内部报表平台：报表工程师用 AI 生成「自包含 HTML +
 ## 架构
 
 ```
-AI 编辑器(Qoder/Claude) --MCP--> vibe-mcp --> 平台工作区 API
-                                             |
-浏览器 --> 门户(React SPA) --> FastAPI 网关 --+--> Doris(只读, MySQL 协议)
-                                             |
+AI 编辑器(Qoder/Claude) --MCP /mcp--> 平台 FastAPI --+--> 工作区 API
+                                                    |
+浏览器 --> 门户(React SPA) --> FastAPI 网关 ---------+--> Doris(只读, MySQL 协议)
+                                                    |
                                      元数据库(SQLite / MySQL)
 ```
 
@@ -47,7 +47,7 @@ AI 编辑器(Qoder/Claude) --MCP--> vibe-mcp --> 平台工作区 API
 cd server
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e ../packages/vibe_mcp -e ".[dev]"
 cp .env.example .env             # 按 doc/configuration.md 填写，含 DEV_ADMIN_PASSWORD
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
@@ -82,14 +82,14 @@ pnpm --filter @vibe/portal build
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | 单进程同源部署（无 Docker / 无 Nginx） |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | 设计文档（部分内容可能滞后于实现，以代码为准） |
 | [doc/portal_ui_guidelines.md](doc/portal_ui_guidelines.md) | 门户 UI 规范 |
-| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | MCP 插件配置与开发流程 |
+| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | MCP 远程接入配置与开发流程 |
 
 ## 目录结构
 
 ```
 server/                  FastAPI 服务端（网关、权限、导出、审计）
 packages/dbt_connector/  dbt 连接器（可选工具：把 dbt manifest 索引成文档，不参与运行时）
-packages/vibe_mcp/       MCP 插件（供 AI 编辑器调用平台接口）
+packages/vibe_mcp/       MCP 工具实现（平台内置 /mcp 端点与 stdio 共用）
 apps/portal/             平台门户（React + AntD，报表走 sandbox iframe）
 apps/devpreview/         本地草稿预览器（读 workspace，自动重载）
 reports/                 示例报表与元数据

@@ -88,6 +88,14 @@ alembic upgrade head
 | `CORS_ORIGINS` | 本地 5173 / 5174 | 逗号分隔的跨域白名单；同源部署可留空 |
 | `ASSET_EXTERNAL_ALLOWLIST` | 空 | 报表 HTML 允许加载的外部 CDN 域名；**留空表示拒绝一切外部域名**，内网自包含报表保持留空 |
 
+## MCP 远程接入
+
+AI 编辑器（Qoder / Claude 等）连平台内置的 MCP 端点 `POST /mcp`，令牌走请求头 `Authorization: Bearer vbt_...`，一个部署服务所有终端。
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `MCP_ALLOWED_HOSTS` | 空 | `/mcp` 的 Host 白名单（逗号分隔，如 `平台地址:8080`）。空 = 关闭 DNS 重绑定校验，适合办公网直连；挂公网域名时建议显式填写 |
+
 ## 安全清单
 
 - `JWT_SECRET` 用 `openssl rand -hex 32` 生成，定期轮换（轮换会让所有已登录用户失效）。

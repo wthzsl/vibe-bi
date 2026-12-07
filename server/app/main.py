@@ -9,6 +9,7 @@ from app.api import admin, assets, auth, dashboards, dev, query, shares, tokens,
 from app.core.config import cors_origin_list, get_settings
 from app.core.db import SessionLocal
 from app.core.seed import ensure_dev_admin, ensure_seed_roles, ensure_single_role
+from app.mcp_gateway import mount_mcp
 
 
 @asynccontextmanager
@@ -28,7 +29,9 @@ async def lifespan(app: FastAPI):
             await ensure_single_role(db)
     except Exception as exc:  # noqa: BLE001 - 启动阶段记录后继续
         print(f"[WARN] 角色种子写入失败（请确认已执行 alembic upgrade head）: {exc}")
-    yield
+    # MCP 走无状态 Streamable HTTP，会话管理器仍要在进程生命周期内运行
+    async with app.state.mcp_session_manager.run():
+        yield
 
 
 def create_app() -> FastAPI:
@@ -58,6 +61,9 @@ def create_app() -> FastAPI:
     app.include_router(workspace.router)
     app.include_router(dev.router)
     app.include_router(query.router)
+
+    # AI 编辑器远程接入口：同一地址 /mcp，令牌走请求头，服务所有终端
+    mount_mcp(app)
 
     @app.get("/api/health")
     async def health() -> dict:

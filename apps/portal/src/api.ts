@@ -115,9 +115,15 @@ export interface ApiToken {
   created_at: string | null;
 }
 
+export interface ApiMcpConfig {
+  type: string;
+  url: string;
+  headers: Record<string, string>;
+}
+
 export interface ApiTokenCreated extends ApiToken {
   token: string;
-  mcp_env: Record<string, string>;
+  mcp_config: ApiMcpConfig;
 }
 
 const TOKEN_KEY = "vibe_portal_token";

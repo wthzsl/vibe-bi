@@ -53,7 +53,8 @@ async def test_token_lifecycle_inherits_role(wired: AsyncClient, make_user) -> N
     plain = body["token"]
     assert plain.startswith("vbt_")
     assert body["status"] == "active"
-    assert body["mcp_env"]["VIBE_TOKEN"] == plain
+    assert body["mcp_config"]["url"].endswith("/mcp")
+    assert body["mcp_config"]["headers"]["Authorization"] == f"Bearer {plain}"
 
     # 明文只在创建时出现：列表里只能看到前缀
     listed = await wired.get("/api/tokens", headers=_h(session))

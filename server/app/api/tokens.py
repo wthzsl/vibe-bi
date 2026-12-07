@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import Credential, get_credential
 from app.core.db import get_db
 from app.models import AuditLog, User, UserToken
-from app.schemas.token import TokenCreate, TokenCreated, TokenItem
+from app.schemas.token import McpConfig, TokenCreate, TokenCreated, TokenItem
 from app.services import tokens as svc
 
 router = APIRouter(prefix="/api/tokens", tags=["tokens"])
@@ -101,10 +101,10 @@ async def create_token(
     return TokenCreated(
         **item.model_dump(),
         token=plain,
-        mcp_env={
-            "VIBE_API_URL": str(request.base_url).rstrip("/"),
-            "VIBE_TOKEN": plain,
-        },
+        mcp_config=McpConfig(
+            url=f"{str(request.base_url).rstrip('/')}/mcp",
+            headers={"Authorization": f"Bearer {plain}"},
+        ),
     )
 
 

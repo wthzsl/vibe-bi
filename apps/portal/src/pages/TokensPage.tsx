@@ -177,13 +177,14 @@ export function TokensPage() {
 
         <Card title="在 Qoder 里配置" size="small">
           <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            新增一个 MCP 服务器（类型 stdio），填两个环境变量即可：
+            新增一个 MCP 服务器（类型 Streamable HTTP / http），填平台地址和令牌请求头。任何能访问
+            平台的电脑都不用安装 Python 或插件，生成令牌时会直接给出可复制的完整配置。
           </Typography.Paragraph>
           <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <Typography.Text code>VIBE_API_URL</Typography.Text>
-            {" = 平台地址，如 http://127.0.0.1:8000；"}
-            <Typography.Text code>VIBE_TOKEN</Typography.Text>
-            {" = 上面生成的令牌。"}
+            <Typography.Text code>url</Typography.Text>
+            {" = 平台地址 + /mcp，如 http://平台地址:8080/mcp；"}
+            <Typography.Text code>Authorization</Typography.Text>
+            {" = Bearer + 上面生成的令牌。"}
           </Typography.Paragraph>
         </Card>
       </Space>
@@ -244,7 +245,7 @@ export function TokensPage() {
               </Typography.Paragraph>
             </div>
             <div>
-              <Typography.Text strong>MCP 环境变量</Typography.Text>
+              <Typography.Text strong>MCP 配置（粘进编辑器的 MCP 服务器列表）</Typography.Text>
               <pre
                 style={{
                   margin: "8px 0 0",
@@ -256,23 +257,16 @@ export function TokensPage() {
                   overflowX: "auto",
                 }}
               >
-                {Object.entries(created.mcp_env)
-                  .map(([key, value]) => `${key}=${value}`)
-                  .join("\n")}
+                {JSON.stringify(created.mcp_config, null, 2)}
               </pre>
               <Button
                 size="small"
                 style={{ marginTop: 8 }}
                 onClick={() =>
-                  void copy(
-                    Object.entries(created.mcp_env)
-                      .map(([key, value]) => `${key}=${value}`)
-                      .join("\n"),
-                    "已复制环境变量",
-                  )
+                  void copy(JSON.stringify(created.mcp_config, null, 2), "已复制 MCP 配置")
                 }
               >
-                复制环境变量
+                复制 MCP 配置
               </Button>
             </div>
           </Space>
