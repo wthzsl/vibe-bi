@@ -499,7 +499,11 @@ async def test_archive_hides_report_from_catalog(wired: AsyncClient, make_user) 
 
     viewer = await make_user("viewer12", "viewer")
     viewer_token = create_access_token(viewer.id)
-    assert (await wired.get("/api/dashboards", headers=_h(viewer_token))).json() != []
+    listed = (await wired.get("/api/dashboards", headers=_h(viewer_token))).json()
+    by_key = {item["report_key"]: item for item in listed}
+    assert "sales12" in by_key
+    # 目录卡片要显示负责人姓名，不能只有 id
+    assert by_key["sales12"]["owner_name"] == owner.name
 
     archived = await wired.patch(
         "/api/dashboards/sales12/status", json={"status": "archived"}, headers=_h(token)

@@ -92,9 +92,10 @@ vi.mock("./api", () => {
         name: "销售月度概览",
         status: "active",
         owner_id: 2,
+        owner_name: "示例负责人",
         visibility_scope: "all",
         current_version: 1,
-        updated_at: null,
+        updated_at: "2026-12-01T09:30:00",
       },
     ]),
     getDashboard: vi.fn(async () => ({
@@ -218,7 +219,7 @@ beforeEach(() => {
 describe("portal 路由守卫与主流程", () => {
   it("未登录访问首页会跳到登录页", async () => {
     renderAt("/");
-    expect(await screen.findByPlaceholderText("如 dev-admin")).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText("如 sample.user")).toBeInTheDocument();
     expect(screen.queryByText("报表目录")).not.toBeInTheDocument();
     expect(api.listDashboards).not.toHaveBeenCalled();
   });
@@ -226,7 +227,7 @@ describe("portal 路由守卫与主流程", () => {
   it("账号密码登录成功后进入报表目录", async () => {
     renderAt("/login");
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText("如 dev-admin"), "viewer1");
+    await user.type(await screen.findByPlaceholderText("如 sample.user"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /登\s*录/ }));
 
@@ -498,7 +499,7 @@ describe("portal 路由守卫与主流程", () => {
     )) as HTMLIFrameElement;
     expect(frame.srcdoc).toContain("window.vibeQuery");
     // 不需要登录：没有跳去登录页，也不拉用户画像
-    expect(screen.queryByPlaceholderText("如 dev-admin")).toBeNull();
+    expect(screen.queryByPlaceholderText("如 sample.user")).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
 
     // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息
@@ -529,8 +530,37 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/");
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "销售月度概览 操作" })).toBeNull();
-    expect(screen.queryByText("Offline")).toBeNull();
-    expect(screen.getByText("Online")).toBeInTheDocument();
+    expect(screen.queryByText("草稿")).toBeNull();
+    expect(screen.getByText("已上线")).toBeInTheDocument();
+  }, 20000);
+
+  it("目录卡片显示负责人与更新时间，业务用户看不到内部标识，并可搜索", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.getByText(/示例负责人/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-01 09:30/)).toBeInTheDocument();
+    expect(screen.queryByText(/sales_overview/)).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText("搜索报表名称"), {
+      target: { value: "不存在" },
+    });
+    expect(screen.queryByText("销售月度概览")).toBeNull();
+    expect(screen.getByText("没有匹配的报表")).toBeInTheDocument();
+  }, 20000);
+
+  it("viewer 看不到访问令牌菜单", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "访问令牌" })).toBeNull();
+  }, 20000);
+
+  it("viewer 直接打开访问令牌页会跳到 403", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/tokens");
+    expect(await screen.findByText("403")).toBeInTheDocument();
   }, 20000);
 
   const adminProfile = {

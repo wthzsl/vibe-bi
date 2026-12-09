@@ -74,16 +74,16 @@ export function ReportActions({
     }
   };
 
-  // 已上线 → 提供下线；其余提供上线：已下线的按原来那个线上版本恢复（只改状态），
+  // 已上线 → 提供下线；其余提供「发布上线」：已下线的按原来那个线上版本恢复（只改状态），
   // 从未上线的走发布，把最新快照推到线上
   const published = item.status === "active" && item.current_version != null;
   const goOnline = () =>
     item.current_version != null
       ? void run(
           () => api.updateStatus(item.report_key, "active"),
-          `「${item.name}」已上线，线上版本 v${item.current_version}`,
+          `「${item.name}」已发布上线，线上版本 v${item.current_version}`,
         )
-      : void run(() => api.publish(item.report_key), `「${item.name}」已上线`);
+      : void run(() => api.publish(item.report_key), `「${item.name}」已发布上线`);
 
   const archive = () =>
     modal.confirm({
@@ -97,9 +97,7 @@ export function ReportActions({
     });
 
   const menuItems: MenuProps["items"] = [
-    published
-      ? { key: "offline", label: "下线" }
-      : { key: "online", label: item.current_version != null ? "上线" : "发布上线" },
+    published ? { key: "offline", label: "下线" } : { key: "online", label: "发布上线" },
     {
       key: "share",
       label: "生成分享链接",
@@ -148,7 +146,7 @@ export function ReportActions({
   };
 
   const rollback = (row: VersionItem) =>
-    run(() => api.rollback(item.report_key, row.id), `已回滚到 v${row.version}，新版本已上线`);
+    run(() => api.rollback(item.report_key, row.id), `已回滚到 v${row.version}，已发布上线`);
 
   // 回滚与删除统一用 modal.confirm，两处确认弹层的样式与交互保持一致
   const confirmRollback = (row: VersionItem) => {
@@ -169,7 +167,7 @@ export function ReportActions({
       render: (value: number, row) => (
         <Space size={SPACE.xs}>
           <Typography.Text>v{value}</Typography.Text>
-          {row.is_current && <StatusTag tone="success">Online</StatusTag>}
+          {row.is_current && <StatusTag tone="success">当前线上</StatusTag>}
         </Space>
       ),
     },

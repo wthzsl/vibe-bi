@@ -11,29 +11,13 @@ import { api, type DashboardSummary } from "../api";
 import { useAuth } from "../auth";
 import { PageShell } from "../components/PageShell";
 import { PageState } from "../components/PageState";
-import { StatusTag, type Tone } from "../components/StatusTag";
+import { StatusTag } from "../components/StatusTag";
+import { formatUpdatedAt, reportStatusMeta } from "../reportStatus";
 import { SPACE } from "../theme/layout";
 
 const { Paragraph, Text } = Typography;
 
-function meta(item: DashboardSummary): { text: string; tone: Tone } {
-  if (item.status === "archived") return { text: "已删除", tone: "danger" };
-  if (item.status === "offline") return { text: "已下线", tone: "neutral" };
-  if (item.current_version == null) return { text: "草稿", tone: "warning" };
-  return { text: "已上线", tone: "success" };
-}
-
-function formatTime(value: string | null): string {
-  if (!value) return "—";
-  return value.replace("T", " ").replace("Z", "").slice(0, 16);
-}
-
-const STEP_TITLES = [
-  "生成访问令牌",
-  "配置 MCP 服务器",
-  "让 AI 开发看板",
-  "发布上线",
-];
+const STEP_TITLES = ["生成访问令牌", "配置 MCP 服务器", "让 AI 开发看板", "发布上线"];
 
 export function WorkbenchPage() {
   const { message } = App.useApp();
@@ -68,7 +52,7 @@ export function WorkbenchPage() {
   const mine = (items ?? []).filter(
     (item) => item.status !== "archived" && item.owner_id === profile?.id,
   );
-  const online = mine.filter((item) => meta(item).text === "已上线").length;
+  const online = mine.filter((item) => reportStatusMeta(item).text === "已上线").length;
   const offline = mine.length - online;
 
   const mcpConfig = JSON.stringify(
@@ -85,7 +69,8 @@ export function WorkbenchPage() {
     <Space direction="vertical" size={SPACE.sm} style={{ width: "100%" }}>
       <Text strong>1. {STEP_TITLES[0]}</Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        在「访问令牌」页新建令牌，只需填用途名称和有效期（默认 90 天）。令牌权限自动跟随你的账号角色，无需再勾选任何权限。
+        在「访问令牌」页新建令牌，只需填用途名称和有效期（默认 90
+        天）。令牌权限自动跟随你的账号角色，无需再勾选任何权限。
       </Paragraph>
       <Button size="small" onClick={() => void navigate("/tokens")}>
         去生成令牌
@@ -117,14 +102,16 @@ export function WorkbenchPage() {
         3. {STEP_TITLES[2]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        直接对 AI 说：「读一下模型清单，帮我建一张 XX 报表」。AI 会建文件、写页面、打开预览，改到满意为止。
+        直接对 AI 说：「读一下模型清单，帮我建一张 XX 报表」。AI
+        会建文件、写页面、打开预览，改到满意为止。
       </Paragraph>
 
       <Text strong style={{ marginTop: SPACE.sm }}>
         4. {STEP_TITLES[3]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        让 AI 保存版本并发布；发布后业务同事在「报表目录」就能看到。下线、回滚也在目录卡片的管理菜单里。
+        让 AI
+        保存版本并发布；发布后业务同事在「报表目录」就能看到。下线、回滚也在目录卡片的管理菜单里。
       </Paragraph>
     </Space>
   );
@@ -144,7 +131,7 @@ export function WorkbenchPage() {
       dataIndex: "status",
       width: 100,
       render: (_: unknown, item) => {
-        const m = meta(item);
+        const m = reportStatusMeta(item);
         return <StatusTag tone={m.tone}>{m.text}</StatusTag>;
       },
     },
@@ -158,7 +145,7 @@ export function WorkbenchPage() {
       title: "最后更新",
       dataIndex: "updated_at",
       width: 160,
-      render: (value: string | null) => formatTime(value),
+      render: (value: string | null) => formatUpdatedAt(value),
     },
     {
       title: "操作",

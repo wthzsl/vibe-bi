@@ -215,6 +215,7 @@ class DashboardSummary(BaseModel):
     name: str
     status: str
     owner_id: int | None = None
+    owner_name: str | None = None
     visibility_scope: str
     current_version: int | None = None
     updated_at: str | None = None

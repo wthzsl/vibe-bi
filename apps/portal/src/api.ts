@@ -33,6 +33,7 @@ export interface DashboardSummary {
   name: string;
   status: string;
   owner_id: number | null;
+  owner_name?: string | null;
   visibility_scope: string;
   current_version: number | null;
   updated_at: string | null;

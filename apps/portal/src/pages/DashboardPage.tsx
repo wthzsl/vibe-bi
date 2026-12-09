@@ -3,7 +3,7 @@
  * 页面运行时通过 window.vibeQuery 桥接向父窗口请求数据，父窗口用已登录会话
  * 调 /api/query（行级权限/黑名单/LIMIT 全在平台侧），回传结果。浏览器永不提交 SQL。
  */
-import { Alert, App, Button, Spin } from "antd";
+import { Alert, App, Button, Skeleton } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -106,7 +106,17 @@ export function DashboardPage() {
   if (error?.status === 403) return <ForbiddenPage />;
   if (error)
     return <Alert type="error" showIcon message={error.message} style={{ margin: SPACE.xl }} />;
-  if (!asset) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
+  // 报表加载 3~5 秒很正常，骨架屏比空白页更像「正在加载」而不是坏了
+  if (!asset)
+    return (
+      <div
+        aria-busy="true"
+        aria-label="报表加载中"
+        style={{ padding: SPACE.xl, height: "calc(100vh - 64px)", overflow: "hidden" }}
+      >
+        <Skeleton active title paragraph={{ rows: 12 }} />
+      </div>
+    );
 
   const toggleFull = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -160,8 +170,9 @@ export function DashboardPage() {
     >
       <style>
         {
-          // 工具键：悬停报表才出现；全屏后隐藏（按 Esc 退出）
-          ".vibe-report-tools{opacity:0;transition:opacity .15s}" +
+          // 工具键默认半透明常显：业务用户悬停前也能找到「返回目录 / 全屏」，
+          // 全屏后隐藏（按 Esc 退出）
+          ".vibe-report-tools{opacity:.65;transition:opacity .15s}" +
             ".vibe-report-host:hover .vibe-report-tools{opacity:1}" +
             ".vibe-report-host:fullscreen .vibe-report-tools{opacity:0 !important;pointer-events:none}"
         }

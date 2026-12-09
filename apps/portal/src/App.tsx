@@ -30,7 +30,8 @@ function PortalLayout() {
   const items = [
     ...(canDevelop ? [{ key: "/workbench", label: "工作台" }] : []),
     { key: "/", label: "报表目录" },
-    { key: "/tokens", label: "访问令牌" },
+    // 访问令牌只服务开发者接入 MCP，业务用户不需要也不该看到
+    ...(canDevelop ? [{ key: "/tokens", label: "访问令牌" }] : []),
     ...(isAdmin ? [{ key: "/admin", label: "平台管理" }] : []),
   ];
   const selected = location.pathname.startsWith("/dashboards") ? "/" : location.pathname;
@@ -118,8 +119,8 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route index element={<CatalogPage />} />
         <Route path="/dashboards/:reportKey" element={<DashboardPage />} />
-        <Route path="/tokens" element={<TokensPage />} />
         <Route element={<RequireDeveloper />}>
+          <Route path="/tokens" element={<TokensPage />} />
           <Route path="/workbench" element={<WorkbenchPage />} />
         </Route>
         <Route element={<RequireAdmin />}>

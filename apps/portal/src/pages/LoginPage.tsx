@@ -62,7 +62,7 @@ export function LoginPage() {
           vibe-bi 报表平台
         </Typography.Title>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          使用公司账号登录后查看报表；未登录用户只能浏览演示数据。
+          使用公司账号登录后查看报表。账号由管理员分配，忘记密码请联系管理员。
         </Typography.Paragraph>
 
         {error && (
@@ -75,7 +75,7 @@ export function LoginPage() {
             name="username"
             rules={[{ required: true, message: "请输入用户名" }]}
           >
-            <Input aria-label="用户名" placeholder="如 dev-admin" autoComplete="username" />
+            <Input aria-label="用户名" placeholder="如 sample.user" autoComplete="username" />
           </Form.Item>
           <Form.Item
             label="密码"

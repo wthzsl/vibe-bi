@@ -143,6 +143,8 @@ async def list_dashboards(
     """列出当前用户可见的报表；默认不列已归档，带参数时只列已归档。"""
     roles = await get_user_role_codes(db, user.id)
     dashboards = (await db.scalars(select(Dashboard).order_by(Dashboard.id))).all()
+    # 目录卡片要显示负责人姓名，一次取出全部用户避免逐条查询
+    owner_names = dict((await db.execute(select(User.id, User.name))).all())
     items: list[DashboardSummary] = []
     for dashboard in dashboards:
         # 默认列表藏掉归档；带 include_archived 时只看归档（便于捞回误删的报表）
@@ -160,6 +162,7 @@ async def list_dashboards(
                 name=dashboard.name,
                 status=dashboard.status,
                 owner_id=dashboard.owner_id,
+                owner_name=owner_names.get(dashboard.owner_id),
                 visibility_scope=dashboard.visibility_scope,
                 current_version=version.version if version else None,
                 updated_at=svc.iso(dashboard.updated_at),
