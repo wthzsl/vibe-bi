@@ -37,12 +37,12 @@ function UsersTab() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
-  const [profiling, setProfiling] = useState<AdminUser | null>(null);
-  const [form] = Form.useForm<{ attributes: string }>();
-  const [profileForm] = Form.useForm<{
+  const [form] = Form.useForm<{
+    employee_id: string;
     name: string;
     department?: string;
-    employee_id?: string;
+    data_scope_mode: "all" | "custom";
+    data_scope_codes?: string;
   }>();
   const [createForm] = Form.useForm<{
     employee_id: string;
@@ -55,6 +55,7 @@ function UsersTab() {
   }>();
   const [resetForm] = Form.useForm<{ password: string }>();
   const scopeMode = Form.useWatch("data_scope_mode", createForm);
+  const attrScopeMode = Form.useWatch("data_scope_mode", form);
 
   const reload = useCallback(async () => {
     const [nextUsers, nextRoles] = await Promise.all([api.adminUsers(), api.adminRoles()]);
@@ -76,15 +77,33 @@ function UsersTab() {
     }
   };
 
+  /** 属性表单保存：资料走 PATCH，数据范围等键走 attributes；未知键原样保留 */
   const saveAttributes = async () => {
     if (!editing) return;
     try {
-      const parsed = JSON.parse(form.getFieldValue("attributes") || "{}") as Record<string, string>;
-      await api.adminUpdateAttributes(editing.id, parsed);
-      message.success("属性已保存（行级权限下次查询生效）");
+      const values = await form.validateFields();
+      const employee_id = values.employee_id.trim();
+      await api.adminUpdateUser(editing.id, {
+        name: values.name.trim(),
+        department: (values.department ?? "").trim(),
+        employee_id,
+      });
+      const extras = Object.fromEntries(
+        Object.entries(editing.attributes ?? {}).filter(
+          ([key]) => key !== "employee_id" && key !== "org_code",
+        ),
+      );
+      await api.adminUpdateAttributes(editing.id, {
+        ...extras,
+        employee_id,
+        org_code: values.data_scope_mode === "all" ? "ALL" : (values.data_scope_codes ?? "").trim(),
+      });
+      message.success(`已保存 ${values.name} 的资料与属性`);
       setEditing(null);
+      await reload();
     } catch (err) {
-      message.error(err instanceof Error ? err.message : String(err));
+      // 表单校验失败抛的是 errorFields 对象，不是 Error，静默让表单项自己标红
+      if (err instanceof Error) message.error(err.message);
     }
   };
 
@@ -122,23 +141,6 @@ function UsersTab() {
     }
   };
 
-  const saveProfile = async () => {
-    if (!profiling) return;
-    try {
-      const values = await profileForm.validateFields();
-      await api.adminUpdateUser(profiling.id, {
-        name: values.name.trim(),
-        department: (values.department ?? "").trim(),
-        employee_id: (values.employee_id ?? "").trim(),
-      });
-      message.success(`已更新 ${values.name} 的资料`);
-      setProfiling(null);
-      await reload();
-    } catch (err) {
-      if (err instanceof Error) message.error(err.message);
-    }
-  };
-
   const removeUser = async (user: AdminUser) => {
     try {
       await api.adminDeleteUser(user.id);
@@ -152,6 +154,10 @@ function UsersTab() {
   const roleOptions = [...roles]
     .sort((a, b) => roleRank(a.code) - roleRank(b.code))
     .map((role) => ({ value: role.code, label: role.name }));
+
+  // 属性弹窗按当前 org_code 回填数据范围：ALL 或具体组织编码
+  const attrOrgCode = (editing?.attributes?.org_code ?? "").trim();
+  const attrScopeAll = attrOrgCode.toUpperCase() === "ALL";
 
   return (
     <>
@@ -169,12 +175,12 @@ function UsersTab() {
         dataSource={users}
         pagination={false}
         columns={[
-          { title: "姓名", dataIndex: "name" },
           {
             title: "工号",
             key: "employee_id",
             render: (_: unknown, row) => row.attributes?.employee_id ?? "-",
           },
+          { title: "姓名", dataIndex: "name" },
           { title: "部门", dataIndex: "department", render: (v: string | null) => v ?? "-" },
           {
             title: "角色",
@@ -196,9 +202,6 @@ function UsersTab() {
             key: "actions",
             render: (_: unknown, row) => (
               <Space size={4}>
-                <Button size="small" onClick={() => setProfiling(row)}>
-                  编辑
-                </Button>
                 <Button size="small" onClick={() => setEditing(row)}>
                   属性
                 </Button>
@@ -320,23 +323,36 @@ function UsersTab() {
         </Form>
       </Modal>
       <Modal
-        open={!!profiling}
-        title={`编辑用户 · ${profiling?.name ?? ""}`}
-        onCancel={() => setProfiling(null)}
-        onOk={() => void saveProfile()}
+        open={!!editing}
+        title={`用户属性 · ${editing?.name ?? ""}`}
+        onCancel={() => setEditing(null)}
+        onOk={() => void saveAttributes()}
         okText="保存"
         destroyOnClose
       >
         <Form
-          form={profileForm}
+          form={form}
           layout="vertical"
           preserve={false}
           initialValues={{
-            name: profiling?.name ?? "",
-            department: profiling?.department ?? "",
-            employee_id: profiling?.attributes?.employee_id ?? "",
+            employee_id: editing?.attributes?.employee_id ?? "",
+            name: editing?.name ?? "",
+            department: editing?.department ?? "",
+            data_scope_mode: attrScopeAll ? "all" : "custom",
+            data_scope_codes: attrScopeAll ? "" : attrOrgCode,
           }}
         >
+          <Form.Item
+            label="工号"
+            name="employee_id"
+            rules={[
+              { required: true, message: "请输入工号" },
+              { max: 64, message: "最多 64 字" },
+            ]}
+            extra="工号即登录名，改动后需用新工号登录；也用于按人做行级过滤"
+          >
+            <Input aria-label="工号" placeholder="如 EMP001" autoComplete="off" />
+          </Form.Item>
           <Form.Item
             label="姓名"
             name="name"
@@ -351,36 +367,39 @@ function UsersTab() {
             <Input aria-label="部门" placeholder="留空表示不填" />
           </Form.Item>
           <Form.Item
-            label="工号"
-            name="employee_id"
-            rules={[
-              { required: true, message: "请输入工号" },
-              { max: 64, message: "最多 64 字" },
-            ]}
-            extra="工号即登录名，改动后需用新工号登录；也用于按人做行级过滤"
+            label="数据范围"
+            name="data_scope_mode"
+            rules={[{ required: true, message: "请选择数据范围" }]}
+            extra="决定该账号在带行级过滤的报表里能看到哪些组织的数据"
           >
-            <Input aria-label="工号" placeholder="如 EMP001" />
+            <Select
+              aria-label="数据范围"
+              options={[
+                { value: "all", label: "全部数据" },
+                { value: "custom", label: "指定范围" },
+              ]}
+            />
           </Form.Item>
+          {attrScopeMode === "custom" ? (
+            <Form.Item
+              label="组织编码"
+              name="data_scope_codes"
+              rules={[{ required: true, message: "请填写组织编码" }]}
+              extra="多个用英文逗号分隔"
+            >
+              <Input aria-label="组织编码" placeholder="如 ORG01,ORG02" />
+            </Form.Item>
+          ) : (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="选「全部数据」时能看到所有组织的数据；人力、业绩等敏感报表请改用「指定范围」。"
+            />
+          )}
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             角色不在此改，在表格内直接调整；密码用「重置密码」。
           </Typography.Paragraph>
-        </Form>
-      </Modal>
-      <Modal
-        open={!!editing}
-        title={`用户属性 · ${editing?.name ?? ""}`}
-        onCancel={() => setEditing(null)}
-        onOk={() => void saveAttributes()}
-        okText="保存"
-      >
-        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          逗号分隔的键值对列表，示例：{`{"org_code": "ALL", "dept_id": "D001"}`}；值 ALL
-          表示不限制。
-        </Typography.Paragraph>
-        <Form form={form} layout="vertical">
-          <Form.Item label="属性 JSON" name="attributes">
-            <Input.TextArea rows={5} aria-label="属性 JSON" />
-          </Form.Item>
         </Form>
       </Modal>
     </>

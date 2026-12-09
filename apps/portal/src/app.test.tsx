@@ -605,7 +605,7 @@ describe("portal 路由守卫与主流程", () => {
     attributes: {},
   };
 
-  it("管理页编辑账号资料并提交", async () => {
+  it("管理页属性表单一起改工号/姓名/部门与数据范围", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([
@@ -616,12 +616,12 @@ describe("portal 路由守卫与主流程", () => {
         department: "旧部门",
         status: "active",
         roles: ["viewer"],
-        attributes: { employee_id: "EMP009" },
+        attributes: { employee_id: "EMP009", org_code: "ORG01" },
       },
     ]);
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("button", { name: /编\s*辑/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /属\s*性/ }, { timeout: 15000 }));
     const nameInput = await screen.findByRole("textbox", { name: "姓名" }, { timeout: 5000 });
     fireEvent.change(nameInput, { target: { value: "新名字" } });
     fireEvent.change(await screen.findByLabelText("工号"), { target: { value: "EMP010" } });
@@ -632,6 +632,12 @@ describe("portal 路由守卫与主流程", () => {
         name: "新名字",
         department: "旧部门",
         employee_id: "EMP010",
+      }),
+    );
+    await waitFor(() =>
+      expect(api.adminUpdateAttributes).toHaveBeenCalledWith(9, {
+        employee_id: "EMP010",
+        org_code: "ORG01",
       }),
     );
   }, 60000);
