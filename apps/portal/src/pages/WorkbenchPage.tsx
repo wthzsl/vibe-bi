@@ -59,7 +59,7 @@ export function WorkbenchPage() {
     {
       type: "http",
       url: `${window.location.origin}/mcp`,
-      headers: { Authorization: "Bearer <生成令牌时显示的令牌明文>" },
+      headers: { Authorization: "Bearer vbt_xxxxxxxx" },
     },
     null,
     2,
@@ -80,9 +80,9 @@ export function WorkbenchPage() {
         2. {STEP_TITLES[1]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        生成成功后，弹窗里会给出「MCP 配置」那段 JSON，整段复制到 Qoder / Claude 的 MCP
-        服务器列表即可。它是远程地址 + 令牌请求头，本机不用安装任何程序；形如下面这段，其中
-        地址与令牌以弹窗里的为准。
+        在 Qoder / Claude 的 MCP 服务器设置里新增一项，类型选 HTTP（Streamable HTTP），把下面这段
+        JSON 整段粘进去：url 填平台地址 + /mcp，headers 填令牌。不需要填
+        command，也不用在本机安装任何程序；令牌换成生成时弹窗里给你的那串 vbt_ 开头的明文。
       </Paragraph>
       <pre
         style={{

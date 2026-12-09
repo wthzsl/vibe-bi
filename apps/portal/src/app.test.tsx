@@ -652,7 +652,9 @@ describe("portal 路由守卫与主流程", () => {
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     renderAt("/workbench");
 
-    expect(await screen.findByText(/\/mcp/, undefined, { timeout: 15000 })).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/\/mcp/, undefined, { timeout: 15000 })).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/vibe-mcp/)).toBeNull();
     expect(screen.queryByText(/勾选工作区/)).toBeNull();
   }, 60000);
