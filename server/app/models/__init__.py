@@ -7,7 +7,6 @@ from app.models.dashboard import (
     DashboardVersion,
     DashboardVisibility,
     Share,
-    ShareVisit,
 )
 from app.models.department import Department
 from app.models.folder import Folder
@@ -41,5 +40,4 @@ __all__ = [
     "DashboardVersion",
     "DashboardVisibility",
     "Share",
-    "ShareVisit",
 ]

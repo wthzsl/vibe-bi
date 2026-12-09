@@ -10,16 +10,14 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_user_role_codes
 from app.api.query import QueryRequest, QueryResponse, get_dashboard_store, run_query_core
 from app.core.db import get_db
-from app.models import AuditLog, Dashboard, Share, ShareVisit, User, UserAttribute
-from app.schemas.dashboard import ShareItem
+from app.models import Dashboard, Share, User
 from app.services import dashboard_service as svc
 from app.services.dashboard_store import DashboardStore
 from app.services.gateway import QueryExecutor, get_gateway
@@ -69,116 +67,9 @@ async def _share_user(db: AsyncSession, share: Share) -> User:
     return user
 
 
-def _client_ip(request: Request) -> str | None:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
-    return request.client.host if request.client else None
-
-
-@router.get("", response_model=list[ShareItem])
-async def list_shares(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> list[ShareItem]:
-    """集中查看分享链接：开发者只看自己生成的，admin 看全部；过期与报表下线的直接不列出。"""
-    roles = await get_user_role_codes(db, user.id)
-    now = datetime.now(UTC).replace(tzinfo=None)
-    stmt = (
-        select(Share, Dashboard)
-        .join(Dashboard, Dashboard.id == Share.dashboard_id)
-        .where(
-            Dashboard.status == "active",
-            or_(Share.expires_at.is_(None), Share.expires_at > now),
-        )
-    )
-    if "admin" not in roles:
-        stmt = stmt.where(Share.created_by == user.id)
-    rows = (await db.execute(stmt.order_by(Share.id.desc()))).all()
-
-    stats = {
-        share_id: (count, last)
-        for share_id, count, last in (
-            await db.execute(
-                select(
-                    ShareVisit.share_id,
-                    func.count(ShareVisit.id),
-                    func.max(ShareVisit.visited_at),
-                ).group_by(ShareVisit.share_id)
-            )
-        ).all()
-    }
-    creator_ids = {share.created_by for share, _ in rows if share.created_by is not None}
-    names: dict[int, str] = {}
-    scopes: dict[int, str] = {}
-    if creator_ids:
-        names = dict(
-            (await db.execute(select(User.id, User.name).where(User.id.in_(creator_ids)))).all()
-        )
-        scopes = dict(
-            (
-                await db.execute(
-                    select(UserAttribute.user_id, UserAttribute.attr_value).where(
-                        UserAttribute.user_id.in_(creator_ids),
-                        UserAttribute.attr_key == "org_code",
-                    )
-                )
-            ).all()
-        )
-
-    items: list[ShareItem] = []
-    for share, dashboard in rows:
-        count, last = stats.get(share.id, (0, None))
-        items.append(
-            ShareItem(
-                id=share.id,
-                token=share.token,
-                report_key=dashboard.report_key,
-                report_name=dashboard.name,
-                created_by=share.created_by,
-                created_by_name=names.get(share.created_by) if share.created_by else None,
-                creator_scope=scopes.get(share.created_by) if share.created_by else None,
-                expires_at=svc.iso(share.expires_at),
-                created_at=svc.iso(share.created_at),
-                visit_count=count,
-                last_visited_at=svc.iso(last),
-            )
-        )
-    return items
-
-
-@router.delete("/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_share(
-    share_id: int,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> None:
-    """单独撤销一条分享链接：生成人本人或 admin；撤销后打开即 404。"""
-    share = await db.get(Share, share_id)
-    if share is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="分享链接不存在")
-    roles = await get_user_role_codes(db, user.id)
-    if "admin" not in roles and share.created_by != user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="只能撤销自己生成的链接")
-
-    # SQLite 测试库未必开外键级联，访问记录显式清掉
-    await db.execute(ShareVisit.__table__.delete().where(ShareVisit.share_id == share_id))
-    await db.delete(share)
-    db.add(
-        AuditLog(
-            user_id=user.id,
-            action="share.revoke",
-            target=str(share_id),
-            detail=share.token[:8],
-        )
-    )
-    await db.commit()
-
-
 @router.get("/{token}", response_model=SharePayload)
 async def get_share(
     token: str,
-    request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> SharePayload:
     """取分享页资产：发布版 HTML + manifest；报表下线或未发布一律 404。"""
@@ -187,13 +78,8 @@ async def get_share(
     if version is None or not version.asset_html:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表尚未发布可用页面")
 
-    db.add(
-        ShareVisit(
-            share_id=share.id,
-            ip=_client_ip(request),
-            user_agent=(request.headers.get("user-agent") or "")[:256] or None,
-        )
-    )
+    # 分享页打开计入报表累计访问数（不记明细）
+    dashboard.view_count = (dashboard.view_count or 0) + 1
     await db.commit()
 
     manifest = json.loads(version.config_json)

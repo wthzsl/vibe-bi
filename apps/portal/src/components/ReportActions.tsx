@@ -69,6 +69,7 @@ export function ReportActions({
   const [shareLoading, setShareLoading] = useState(false);
   const [shareHours, setShareHours] = useState(24 * 30);
   const [sharing, setSharing] = useState(false);
+  const [revoking, setRevoking] = useState(false);
   const shareUrl = share ? `${window.location.origin}/s/${share.token}` : "";
 
   /** 上线/下线/删除/回滚共用一套提示与刷新流程 */
@@ -177,6 +178,27 @@ export function ReportActions({
     else message.warning("浏览器拒绝了复制，请手动选中地址复制");
   };
 
+  const revokeShare = () =>
+    modal.confirm({
+      title: "撤销分享链接？",
+      content: "撤销后任何人再打开这个地址都会失效，需要时可重新生成。",
+      okText: "确认撤销",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setRevoking(true);
+        try {
+          await api.revokeShare(item.report_key);
+          setShare(null);
+          message.success("链接已撤销");
+        } catch (err: unknown) {
+          message.error(err instanceof Error ? err.message : String(err));
+        } finally {
+          setRevoking(false);
+        }
+      },
+    });
+
   const rollback = (row: VersionItem) =>
     run(() => api.rollback(item.report_key, row.id), `已回滚到 v${row.version}，已发布上线`);
 
@@ -264,6 +286,9 @@ export function ReportActions({
         footer={
           shareLoading ? null : share ? (
             <Space>
+              <Button danger loading={revoking} onClick={act(() => void revokeShare())}>
+                撤销链接
+              </Button>
               <Button onClick={act(() => void copyShare())}>复制链接</Button>
               <Button type="primary" loading={sharing} onClick={act(() => void saveShare())}>
                 更新有效期
@@ -305,6 +330,9 @@ export function ReportActions({
                   { value: 24 * 30, label: "30 天" },
                 ]}
               />
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                累计访问 {share.view_count} 次
+              </Typography.Text>
             </Space>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {share.expires_at
@@ -319,7 +347,7 @@ export function ReportActions({
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               把地址贴到帆软报表目录的「更多操作 →
               外部链接」：点开就在浏览器里直接看，不用登录平台。同一份报表只会有一条链接，
-              到期后自动消失；已生成的链接可在顶部「分享链接」页集中查看和单独撤销。
+              到期后自动消失；随时可以在这里调整有效期或撤销。
             </Typography.Text>
             {isAllScope ? (
               <Alert

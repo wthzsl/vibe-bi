@@ -14,7 +14,6 @@ import { ForbiddenPage } from "./pages/ForbiddenPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SharePage } from "./pages/SharePage";
 import { TokensPage } from "./pages/TokensPage";
-import { SharesPage } from "./pages/SharesPage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
 import { SPACE } from "./theme/layout";
 import { useTheme } from "./theme/ThemeProvider";
@@ -31,8 +30,7 @@ function PortalLayout() {
   const items = [
     ...(canDevelop ? [{ key: "/workbench", label: "工作台" }] : []),
     { key: "/", label: "报表目录" },
-    // 分享链接与访问令牌只服务开发者/管理员，业务用户不需要也不该看到
-    ...(canDevelop ? [{ key: "/shares", label: "分享链接" }] : []),
+    // 访问令牌只服务开发者/管理员，业务用户不需要也不该看到
     ...(canDevelop ? [{ key: "/tokens", label: "访问令牌" }] : []),
     ...(isAdmin ? [{ key: "/admin", label: "平台管理" }] : []),
   ];
@@ -122,7 +120,6 @@ export function AppRoutes() {
         <Route index element={<CatalogPage />} />
         <Route path="/dashboards/:reportKey" element={<DashboardPage />} />
         <Route element={<RequireDeveloper />}>
-          <Route path="/shares" element={<SharesPage />} />
           <Route path="/tokens" element={<TokensPage />} />
           <Route path="/workbench" element={<WorkbenchPage />} />
         </Route>

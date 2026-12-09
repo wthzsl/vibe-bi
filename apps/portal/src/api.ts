@@ -71,22 +71,8 @@ export interface ShareCreated {
   token: string;
   mode: string;
   expires_at: string | null;
-}
-
-// 集中管理用的分享链接条目
-export interface ShareListItem {
-  id: number;
-  token: string;
-  report_key: string;
-  report_name: string;
-  created_by: number | null;
-  created_by_name: string | null;
-  // 生成人的数据范围：ALL 表示全量
-  creator_scope: string | null;
-  expires_at: string | null;
-  created_at: string | null;
-  visit_count: number;
-  last_visited_at: string | null;
+  // 报表累计访问次数（打开报表页或分享页都计入）
+  view_count: number;
 }
 
 export interface SharedReport {
@@ -305,10 +291,8 @@ export const api = {
 
   getShare: (token: string) => request<SharedReport>(`/api/shares/${token}`),
 
-  // 分享链接治理：开发者看自己的，admin 看全部；撤销后打开即失效
-  listShares: () => request<ShareListItem[]>("/api/shares"),
-
-  revokeShare: (id: number) => request<void>(`/api/shares/${id}`, { method: "DELETE" }),
+  // 撤销当前分享链接：撤销后打开即失效
+  revokeShare: (key: string) => request<void>(`/api/dashboards/${key}/share`, { method: "DELETE" }),
 
   async shareQuery(
     token: string,

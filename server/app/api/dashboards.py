@@ -182,6 +182,10 @@ async def get_dashboard(
     if not await svc.can_view(db, dashboard, user, roles):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该报表")
 
+    # 打开报表计入累计访问数（分享页打开同样计入，只留总数）
+    dashboard.view_count = (dashboard.view_count or 0) + 1
+    await db.commit()
+
     version = await svc.current_version(db, dashboard)
     # owner/admin 预览未发布报表时，指针为空则 fallback 到最新版本（草稿预览）；
     # current_version 字段仍反映指针真实状态（None），避免误导前端认为已发布
@@ -399,7 +403,12 @@ async def get_share_link(
     share = await _current_share(db, dashboard)
     if share is None:
         return None
-    return ShareResponse(token=share.token, mode=share.mode, expires_at=svc.iso(share.expires_at))
+    return ShareResponse(
+        token=share.token,
+        mode=share.mode,
+        expires_at=svc.iso(share.expires_at),
+        view_count=dashboard.view_count or 0,
+    )
 
 
 @router.post("/{report_key}/share", response_model=ShareResponse)
@@ -449,4 +458,33 @@ async def save_share(
     )
     await db.commit()
 
-    return ShareResponse(token=share.token, mode=share.mode, expires_at=svc.iso(share.expires_at))
+    return ShareResponse(
+        token=share.token,
+        mode=share.mode,
+        expires_at=svc.iso(share.expires_at),
+        view_count=dashboard.view_count or 0,
+    )
+
+
+@router.delete("/{report_key}/share", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_share(
+    report_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """撤销当前有效分享链接：作者或 admin；撤销后打开即 404，链接失效。"""
+    dashboard, _ = await _get_owned(db, report_key, user)
+    share = await _current_share(db, dashboard)
+    if share is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="当前没有分享链接")
+    token_head = share.token[:8]
+    await db.delete(share)
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="dashboard.share.revoke",
+            target=report_key,
+            detail=token_head,
+        )
+    )
+    await db.commit()

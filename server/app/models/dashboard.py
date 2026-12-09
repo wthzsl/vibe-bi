@@ -28,6 +28,8 @@ class Dashboard(Base):
     current_version_id: Mapped[int | None] = mapped_column(default=None)
     # 可见范围：all（所有登录用户）| restricted（明细见 dashboard_visibility）
     visibility_scope: Mapped[str] = mapped_column(String(16), default="all")
+    # 累计访问次数：打开报表或分享页各 +1，只留总数、不记明细
+    view_count: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()
@@ -85,15 +87,3 @@ class Share(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-
-
-class ShareVisit(Base):
-    """分享链接访问记录：每次打开免登录链接记一条，用于集中审计（谁、何时、哪条链接）。"""
-
-    __tablename__ = "share_visits"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    share_id: Mapped[int] = mapped_column(ForeignKey("shares.id", ondelete="CASCADE"), index=True)
-    visited_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    ip: Mapped[str | None] = mapped_column(String(64), default=None)
-    user_agent: Mapped[str | None] = mapped_column(String(256), default=None)
