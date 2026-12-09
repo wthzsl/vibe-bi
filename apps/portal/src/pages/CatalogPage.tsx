@@ -1,7 +1,7 @@
 /**
  * 报表目录：只列当前用户可见且未删除的报表（viewer 只见已上线版本，已下线的只对开发者可见）。
  * 作者本人与 admin 在卡片右上角拿到一个「⋯」菜单：上线 / 下线 / 历史版本回滚 / 删除。
- * 状态文案统一走 reportStatusMeta：已上线 / 草稿 / 已下线；archived 不进默认列表。
+ * 状态文案只有两种：已上线 / 已下线（未发布也算下线）；archived 不进默认列表。
  * 内部标识 report_key 只对开发者展示，业务用户只看名称、负责人与更新时间。
  */
 import { Card, Input, List, Space, Typography } from "antd";

@@ -5,13 +5,27 @@
  * 历史链只追加，不会因为把指针挪回旧版本而被留存策略削掉更新的快照。
  * 分享链接是免登录只读的 /s/<token>，给帆软报表目录挂外部链接用。
  */
-import { App, Button, Dropdown, Input, Modal, Select, Space, Table, Typography } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  Checkbox,
+  Dropdown,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Typography,
+} from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
 import type { MouseEvent } from "react";
 
 import { api, type DashboardSummary, type ShareCreated, type VersionItem } from "../api";
+import { useAuth } from "../auth";
+import { copyText } from "../clipboard";
 import { SPACE } from "../theme/layout";
 import { StatusTag } from "./StatusTag";
 
@@ -41,6 +55,11 @@ export function ReportActions({
   onChanged: () => Promise<void>;
 }) {
   const { message, modal } = App.useApp();
+  const { profile } = useAuth();
+  // 分享链接按生成人的行级权限取数：全量账号发出的链接等于放出全公司数据，必须显式确认
+  const myScope = (profile?.attributes?.org_code ?? "").toUpperCase();
+  const isAllScope = myScope === "ALL";
+  const [scopeAck, setScopeAck] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<VersionItem[] | null>(null);
   // 分享链接：先选有效期，生成后在同一个弹窗里给可复制的地址
@@ -115,6 +134,7 @@ export function ReportActions({
     if (key === "versions") void openVersions();
     else if (key === "share") {
       setShare(null);
+      setScopeAck(false);
       setShareOpen(true);
     } else if (key === "archive") archive();
     else if (key === "offline")
@@ -137,12 +157,8 @@ export function ReportActions({
   };
 
   const copyShare = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      message.success("链接已复制");
-    } catch {
-      message.warning("浏览器拒绝了复制，请手动选中地址复制");
-    }
+    if (await copyText(shareUrl)) message.success("链接已复制");
+    else message.warning("浏览器拒绝了复制，请手动选中地址复制");
   };
 
   const rollback = (row: VersionItem) =>
@@ -240,7 +256,12 @@ export function ReportActions({
           ) : (
             <Space>
               <Button onClick={act(() => setShareOpen(false))}>取消</Button>
-              <Button type="primary" loading={sharing} onClick={act(() => void createShare())}>
+              <Button
+                type="primary"
+                loading={sharing}
+                disabled={myScope === "" || (isAllScope && !scopeAck)}
+                onClick={act(() => void createShare())}
+              >
                 生成链接
               </Button>
             </Space>
@@ -258,7 +279,7 @@ export function ReportActions({
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {share.expires_at ? `${share.expires_at.slice(0, 16).replace("T", " ")} 到期；` : ""}
               任何人拿到这个地址都能看这份报表（取数按你的数据权限），页面不提供导出。
-              报表下线或删除后链接自动失效。
+              报表下线或删除后链接自动失效；已生成的链接可在顶部「分享链接」页集中查看和单独撤销。
             </Typography.Text>
           </Space>
         ) : (
@@ -267,6 +288,28 @@ export function ReportActions({
               把地址贴到帆软报表目录的「更多操作 →
               外部链接」：点开就在浏览器里直接看，不用登录平台。
             </Typography.Text>
+            {isAllScope ? (
+              <Alert
+                type="warning"
+                showIcon
+                message="你的数据范围是「全部组织」"
+                description="这条链接会按你的全量权限取数，拿到链接的人能看到所有组织的数据。仅在确有需要时生成，并注意控制转发范围。"
+                action={
+                  <Checkbox
+                    checked={scopeAck}
+                    onChange={(event) => setScopeAck(event.target.checked)}
+                  >
+                    我已知晓
+                  </Checkbox>
+                }
+              />
+            ) : myScope === "" ? (
+              <Alert
+                type="error"
+                showIcon
+                message="你的账号未配置数据范围，生成的链接取数会失败，请联系管理员先补数据范围。"
+              />
+            ) : null}
             <Space>
               <Typography.Text>有效期</Typography.Text>
               <Select

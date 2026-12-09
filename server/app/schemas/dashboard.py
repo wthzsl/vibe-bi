@@ -245,3 +245,22 @@ class ShareResponse(BaseModel):
     token: str
     mode: str
     expires_at: str | None = None
+
+
+class ShareItem(BaseModel):
+    """集中管理用的分享链接条目：带报表名、生成人、生成人数据范围与访问统计。"""
+
+    id: int
+    token: str
+    report_key: str
+    report_name: str
+    created_by: int | None = None
+    created_by_name: str | None = None
+    # 生成人的行级数据范围（org_code）：ALL 表示全量，链接会按全量取数
+    creator_scope: str | None = None
+    expires_at: str | None = None
+    created_at: str | None = None
+    # active / expired / offline
+    status: str
+    visit_count: int = 0
+    last_visited_at: str | None = None

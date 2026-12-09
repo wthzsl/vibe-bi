@@ -162,6 +162,8 @@ vi.mock("./api", () => {
     shareQuery: vi.fn(async (_token: string, _reportId: string, queryId: string) =>
       queryId === "q_kpi" ? [{ total_amt: 1286, order_count: 1210 }] : [],
     ),
+    listShares: vi.fn(async () => []),
+    revokeShare: vi.fn(async () => undefined),
   };
 
   class ApiError extends Error {
@@ -555,6 +557,7 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/");
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "访问令牌" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "分享链接" })).toBeNull();
   }, 20000);
 
   it("viewer 直接打开访问令牌页会跳到 403", async () => {
@@ -652,5 +655,81 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText(/\/mcp/, undefined, { timeout: 15000 })).toBeInTheDocument();
     expect(screen.queryByText(/vibe-mcp/)).toBeNull();
     expect(screen.queryByText(/勾选工作区/)).toBeNull();
+  }, 60000);
+
+  it("未发布的报表在目录里只显示「已下线」，不再出现草稿和英文状态", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.listDashboards).mockResolvedValueOnce([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "all",
+        current_version: null,
+        updated_at: null,
+      },
+    ]);
+    renderAt("/");
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.getByText("已下线")).toBeInTheDocument();
+    expect(screen.queryByText("草稿")).toBeNull();
+    expect(screen.queryByText("Offline")).toBeNull();
+  }, 20000);
+
+  it("分享链接页集中列出链接并可单独撤销", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue({
+      ...adminProfile,
+      attributes: { org_code: "ALL" },
+    });
+    vi.mocked(api.listShares).mockResolvedValue([
+      {
+        id: 5,
+        token: "share-token-1",
+        report_key: "sales_overview",
+        report_name: "销售月度概览",
+        created_by: 1,
+        created_by_name: "示例管理员",
+        creator_scope: "ALL",
+        expires_at: "2026-12-30T00:00:00",
+        created_at: "2026-11-30T09:00:00",
+        status: "active",
+        visit_count: 3,
+        last_visited_at: "2026-12-08T10:00:00",
+      },
+    ]);
+    renderAt("/shares");
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    expect(screen.getByText("全量数据")).toBeInTheDocument();
+    expect(screen.getByText("3 次")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /撤\s*销/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /确认撤销/ }, { timeout: 5000 }));
+    await waitFor(() => expect(api.revokeShare).toHaveBeenCalledWith(5));
+  }, 60000);
+
+  it("全量数据范围账号生成分享链接前必须确认", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue({
+      ...adminProfile,
+      attributes: { org_code: "ALL" },
+    });
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /生成分享链接/ }));
+
+    const createBtn = await screen.findByRole("button", { name: /生成链接/ }, { timeout: 10000 });
+    expect(createBtn).toBeDisabled();
+    expect(screen.getByText(/全部组织/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(createBtn).toBeEnabled();
   }, 60000);
 });

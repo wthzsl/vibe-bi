@@ -1,4 +1,4 @@
-/** 报表状态文案：全站统一 已上线 / 草稿 / 已下线 / 已删除。 */
+/** 报表状态文案：全站只有两种 已上线 / 已下线（未发布、已下线都算下线）。 */
 import type { Tone } from "./components/StatusTag";
 
 export interface ReportStatusSource {
@@ -7,10 +7,10 @@ export interface ReportStatusSource {
 }
 
 export function reportStatusMeta(item: ReportStatusSource): { text: string; tone: Tone } {
-  if (item.status === "archived") return { text: "已删除", tone: "danger" };
-  if (item.status === "offline") return { text: "已下线", tone: "neutral" };
-  if (item.current_version == null) return { text: "草稿", tone: "warning" };
-  return { text: "已上线", tone: "success" };
+  if (item.status === "active" && item.current_version != null) {
+    return { text: "已上线", tone: "success" };
+  }
+  return { text: "已下线", tone: "neutral" };
 }
 
 export function formatUpdatedAt(value: string | null): string {

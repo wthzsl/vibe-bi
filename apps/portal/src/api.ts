@@ -25,7 +25,7 @@ export interface Profile {
   attributes: Record<string, string>;
 }
 
-// active = 已上线（current_version 为空时为未上线的隐式草稿态）；offline = 已下线（业务用户隐身，保留线上版本）；archived = 已删除（软删除）
+// 对外状态只有两种：active + 有版本 = 已上线；其余（未发布/offline/archived）都显示已下线
 export type DashboardStatus = "active" | "offline" | "archived";
 
 export interface DashboardSummary {
@@ -71,6 +71,23 @@ export interface ShareCreated {
   token: string;
   mode: string;
   expires_at: string | null;
+}
+
+// 集中管理用的分享链接条目
+export interface ShareListItem {
+  id: number;
+  token: string;
+  report_key: string;
+  report_name: string;
+  created_by: number | null;
+  created_by_name: string | null;
+  // 生成人的数据范围：ALL 表示全量
+  creator_scope: string | null;
+  expires_at: string | null;
+  created_at: string | null;
+  status: "active" | "expired" | "offline";
+  visit_count: number;
+  last_visited_at: string | null;
 }
 
 export interface SharedReport {
@@ -272,6 +289,11 @@ export const api = {
     }),
 
   getShare: (token: string) => request<SharedReport>(`/api/shares/${token}`),
+
+  // 分享链接治理：开发者看自己的，admin 看全部；撤销后打开即失效
+  listShares: () => request<ShareListItem[]>("/api/shares"),
+
+  revokeShare: (id: number) => request<void>(`/api/shares/${id}`, { method: "DELETE" }),
 
   async shareQuery(
     token: string,

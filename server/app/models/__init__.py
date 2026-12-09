@@ -2,7 +2,13 @@
 
 from app.models.audit import AuditLog
 from app.models.base import Base
-from app.models.dashboard import Dashboard, DashboardVersion, DashboardVisibility, Share
+from app.models.dashboard import (
+    Dashboard,
+    DashboardVersion,
+    DashboardVisibility,
+    Share,
+    ShareVisit,
+)
 from app.models.folder import Folder
 from app.models.query_log import QueryLog
 from app.models.token import UserToken
@@ -33,4 +39,5 @@ __all__ = [
     "DashboardVersion",
     "DashboardVisibility",
     "Share",
+    "ShareVisit",
 ]

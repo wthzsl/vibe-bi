@@ -1,5 +1,5 @@
 /**
- * 开发者工作台：四步上手指引 + 我的作品列表（草稿 / 已上线 / 已下线）。
+ * 开发者工作台：四步上手指引 + 我的作品列表（状态：已上线 / 已下线）。
  * 只面向 developer / admin；数据复用报表列表接口，按 owner_id 过滤出「我的作品」。
  */
 import { App, Button, Card, Collapse, Space, Table, Typography } from "antd";
