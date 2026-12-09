@@ -59,7 +59,7 @@ export function LoginPage() {
       </Button>
       <Card style={{ width: LAYOUT.authCardWidth }}>
         <Typography.Title level={4} style={{ marginTop: 0 }}>
-          vibe-bi 报表平台
+          Vibe-BI 报表平台
         </Typography.Title>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
           使用公司账号登录后查看报表。账号由管理员分配，忘记密码请联系管理员。

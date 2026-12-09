@@ -50,7 +50,7 @@ function PortalLayout() {
         }}
       >
         <Typography.Text strong style={{ fontSize: 16 }}>
-          vibe-bi 报表平台
+          Vibe-BI 报表平台
         </Typography.Text>
         <Menu
           mode="horizontal"

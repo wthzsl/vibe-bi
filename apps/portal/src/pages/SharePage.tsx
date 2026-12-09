@@ -175,7 +175,7 @@ export function SharePage() {
         }}
       >
         <Typography.Text strong style={{ fontSize: 13 }}>
-          vibe-bi 报表平台
+          Vibe-BI 报表平台
         </Typography.Text>
         <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           分享链接 · 只读
