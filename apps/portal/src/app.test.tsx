@@ -221,7 +221,7 @@ beforeEach(() => {
 describe("portal 路由守卫与主流程", () => {
   it("未登录访问首页会跳到登录页", async () => {
     renderAt("/");
-    expect(await screen.findByPlaceholderText("如 sample.user")).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText("如 EMP001")).toBeInTheDocument();
     expect(screen.queryByText("报表目录")).not.toBeInTheDocument();
     expect(api.listDashboards).not.toHaveBeenCalled();
   });
@@ -229,7 +229,7 @@ describe("portal 路由守卫与主流程", () => {
   it("账号密码登录成功后进入报表目录", async () => {
     renderAt("/login");
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText("如 sample.user"), "viewer1");
+    await user.type(await screen.findByPlaceholderText("如 EMP001"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /登\s*录/ }));
 
@@ -501,7 +501,7 @@ describe("portal 路由守卫与主流程", () => {
     )) as HTMLIFrameElement;
     expect(frame.srcdoc).toContain("window.vibeQuery");
     // 不需要登录：没有跳去登录页，也不拉用户画像
-    expect(screen.queryByPlaceholderText("如 sample.user")).toBeNull();
+    expect(screen.queryByPlaceholderText("如 EMP001")).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
 
     // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息
@@ -628,16 +628,13 @@ describe("portal 路由守卫与主流程", () => {
     await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
   }, 60000);
 
-  it("管理页新建账号默认带上「全部」数据范围", async () => {
+  it("管理页新建用户默认带上「全部」数据范围", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([]);
     renderAt("/admin");
 
     fireEvent.click(await screen.findByRole("button", { name: /新建用户/ }, { timeout: 15000 }));
-    fireEvent.change(await screen.findByRole("textbox", { name: "登录账号" }), {
-      target: { value: "sample.user" },
-    });
     fireEvent.change(await screen.findByLabelText("初始密码"), {
       target: { value: "init-pass-123" },
     });
@@ -647,7 +644,6 @@ describe("portal 路由守卫与主流程", () => {
     await waitFor(() =>
       expect(api.adminCreateUser).toHaveBeenCalledWith(
         expect.objectContaining({
-          username: "sample.user",
           role: "viewer",
           data_scope: "ALL",
           employee_id: "EMP001",

@@ -45,11 +45,10 @@ function UsersTab() {
     employee_id?: string;
   }>();
   const [createForm] = Form.useForm<{
-    username: string;
+    employee_id: string;
     password: string;
     name?: string;
     department?: string;
-    employee_id?: string;
     role: string;
     data_scope_mode: "all" | "custom";
     data_scope_codes?: string;
@@ -93,16 +92,15 @@ function UsersTab() {
     try {
       const values = await createForm.validateFields();
       await api.adminCreateUser({
-        username: values.username.trim(),
+        employee_id: values.employee_id.trim(),
         password: values.password,
         name: values.name,
         department: values.department,
         role: values.role,
         data_scope:
           values.data_scope_mode === "custom" ? (values.data_scope_codes ?? "").trim() : "ALL",
-        employee_id: (values.employee_id ?? "").trim() || undefined,
       });
-      message.success(`已创建用户 ${values.name || values.username}`);
+      message.success(`已创建用户 ${values.name || values.employee_id}`);
       setCreating(false);
       createForm.resetFields();
       await reload();
@@ -238,18 +236,15 @@ function UsersTab() {
           preserve={false}
         >
           <Form.Item
-            label="登录账号"
-            name="username"
+            label="工号"
+            name="employee_id"
             rules={[
-              { required: true, message: "请输入登录账号" },
-              {
-                pattern: /^[A-Za-z0-9._-]{2,64}$/,
-                message: "2-64 位，仅限字母、数字、点、下划线、短横线",
-              },
+              { required: true, message: "请输入工号" },
+              { max: 64, message: "最多 64 字" },
             ]}
-            extra="只用于登录，不参与报表可见范围与行级权限"
+            extra="工号即登录名，也用于按人做行级过滤"
           >
-            <Input aria-label="登录账号" placeholder="如 sample.user" autoComplete="off" />
+            <Input aria-label="工号" placeholder="如 EMP001" autoComplete="off" />
           </Form.Item>
           <Form.Item
             label="初始密码"
@@ -262,18 +257,10 @@ function UsersTab() {
             <Input.Password aria-label="初始密码" autoComplete="new-password" />
           </Form.Item>
           <Form.Item label="姓名" name="name">
-            <Input aria-label="姓名" placeholder="默认与账号相同" />
+            <Input aria-label="姓名" placeholder="默认与工号相同" />
           </Form.Item>
           <Form.Item label="部门" name="department">
             <Input aria-label="部门" placeholder="如 示例部门" />
-          </Form.Item>
-          <Form.Item
-            label="工号"
-            name="employee_id"
-            rules={[{ max: 64, message: "最多 64 字" }]}
-            extra="用于按人做行级过滤；留空表示不按工号限制"
-          >
-            <Input aria-label="工号" placeholder="如 EMP001" />
           </Form.Item>
           <Form.Item
             label="数据范围"
@@ -366,13 +353,16 @@ function UsersTab() {
           <Form.Item
             label="工号"
             name="employee_id"
-            rules={[{ max: 64, message: "最多 64 字" }]}
-            extra="用于按人做行级过滤；清空表示不按工号限制"
+            rules={[
+              { required: true, message: "请输入工号" },
+              { max: 64, message: "最多 64 字" },
+            ]}
+            extra="工号即登录名，改动后需用新工号登录；也用于按人做行级过滤"
           >
             <Input aria-label="工号" placeholder="如 EMP001" />
           </Form.Item>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-            账号名与角色不在此改；角色在表格内直接调整，密码用「重置密码」。
+            角色不在此改，在表格内直接调整；密码用「重置密码」。
           </Typography.Paragraph>
         </Form>
       </Modal>
@@ -501,8 +491,7 @@ function VisibilityTab() {
         okText="保存"
       >
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          可见范围按用户属性判定（角色、部门、工号、姓名），不再按登录账号授权。姓名可能重名，
-          给具体人员授权请优先用工号。
+          可见范围按用户属性判定（角色、部门、工号、姓名）。姓名可能重名，给具体人员授权请优先用工号。
         </Typography.Paragraph>
         <Space direction="vertical" style={{ width: "100%" }}>
           <Select

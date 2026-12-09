@@ -48,15 +48,15 @@ async def ensure_single_role(db: AsyncSession) -> None:
         await db.commit()
 
 
-async def ensure_dev_admin(db: AsyncSession, username: str, password: str = "") -> None:
-    """开发便利账号：本地登录同名用户可直接拿到 admin（生产不调用）。
+async def ensure_dev_admin(db: AsyncSession, employee_id: str, password: str = "") -> None:
+    """开发便利账号：本地用该工号登录可直接拿到 admin（生产不调用）。
 
     密码仅在该账号尚未设置密码时写入，避免重启覆盖管理员自己改过的密码。
     """
-    external_id = f"mock:{username}"
+    external_id = f"mock:{employee_id}"
     user = await db.scalar(select(User).where(User.external_id == external_id))
     if user is None:
-        user = User(external_id=external_id, name=username)
+        user = User(external_id=external_id, name=employee_id)
         db.add(user)
         await db.flush()
 
@@ -72,12 +72,14 @@ async def ensure_dev_admin(db: AsyncSession, username: str, password: str = "") 
     if linked is None:
         db.add(UserRole(user_id=user.id, role_id=admin.id))
 
-    # 开发管理员默认可见全部行（行级过滤属性 ALL 即豁免），否则示例报表查不出数
-    existing_attr = await db.scalar(
-        select(UserAttribute).where(
-            UserAttribute.user_id == user.id, UserAttribute.attr_key == "org_code"
+    # 开发管理员默认可见全部行（行级过滤属性 ALL 即豁免），否则示例报表查不出数；
+    # 工号即登录名，同时补成属性，可见范围/行级过滤按它匹配
+    for key, value in (("org_code", "ALL"), ("employee_id", employee_id)):
+        exists = await db.scalar(
+            select(UserAttribute).where(
+                UserAttribute.user_id == user.id, UserAttribute.attr_key == key
+            )
         )
-    )
-    if existing_attr is None:
-        db.add(UserAttribute(user_id=user.id, attr_key="org_code", attr_value="ALL"))
+        if exists is None:
+            db.add(UserAttribute(user_id=user.id, attr_key=key, attr_value=value))
     await db.commit()

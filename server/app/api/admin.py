@@ -97,11 +97,14 @@ async def create_user(
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> UserListItem:
-    """管理员建号：账号外部 ID 统一用 mock:<username> 前缀（与本地登录一致）。"""
-    external_id = f"mock:{payload.username}"
+    """管理员建号：工号即登录名，外部 ID 统一用 mock:<工号> 前缀（与本地登录一致）。"""
+    employee_id = payload.employee_id.strip()
+    if not employee_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工号不能为空")
+    external_id = f"mock:{employee_id}"
     existing = await db.scalar(select(User).where(User.external_id == external_id))
     if existing is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="账号已存在")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工号已存在")
 
     role = await db.scalar(select(Role).where(Role.code == payload.role))
     if role is None:
@@ -112,19 +115,17 @@ async def create_user(
 
     user = User(
         external_id=external_id,
-        name=payload.name or payload.username,
+        name=payload.name or employee_id,
         department=payload.department,
         password_hash=hash_password(payload.password),
     )
     db.add(user)
     await db.flush()
     db.add(UserRole(user_id=user.id, role_id=role.id))
-    # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒
+    # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒；
+    # 工号既是登录名也是属性，行级过滤/可见范围都按它匹配
     scope = (payload.data_scope or "").strip() or "ALL"
-    attributes = {"org_code": scope}
-    employee_id = (payload.employee_id or "").strip()
-    if employee_id:
-        attributes["employee_id"] = employee_id
+    attributes = {"org_code": scope, "employee_id": employee_id}
     for key, value in attributes.items():
         db.add(UserAttribute(user_id=user.id, attr_key=key, attr_value=value))
     db.add(
@@ -146,7 +147,7 @@ async def update_user(
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> UserListItem:
-    """更改账号资料：姓名、部门、工号（至少提交一项）。"""
+    """更改用户资料：姓名、部门、工号（至少提交一项）；改工号会同步登录名。"""
     changed = payload.model_dump(exclude_unset=True)
     employee_id = changed.pop("employee_id", None)
     if not changed and employee_id is None:
@@ -158,17 +159,25 @@ async def update_user(
 
     if employee_id is not None:
         value = employee_id.strip()
+        if not value:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="工号不能为空")
+        new_external = f"mock:{value}"
+        conflict = await db.scalar(
+            select(User).where(User.external_id == new_external, User.id != user_id)
+        )
+        if conflict is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="工号已被占用")
+        # 工号即登录名：同步外部 ID，改完后旧工号不能再登录
+        user.external_id = new_external
         attr = await db.scalar(
             select(UserAttribute).where(
                 UserAttribute.user_id == user_id, UserAttribute.attr_key == "employee_id"
             )
         )
-        if value and attr is not None:
+        if attr is not None:
             attr.attr_value = value
-        elif value:
+        else:
             db.add(UserAttribute(user_id=user_id, attr_key="employee_id", attr_value=value))
-        elif attr is not None:
-            await db.delete(attr)
         changed["employee_id"] = value
 
     db.add(
@@ -191,9 +200,9 @@ async def delete_user(
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> None:
-    """删除账号：登录态与令牌即刻失效；报表与分享保留，归属人置空。"""
+    """删除用户：登录态与令牌即刻失效；报表与分享保留，归属人置空。"""
     if user_id == operator.id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不能删除自己的账号")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不能删除自己")
 
     user = await _get_user_or_404(db, user_id)
     await db.execute(update(Dashboard).where(Dashboard.owner_id == user_id).values(owner_id=None))

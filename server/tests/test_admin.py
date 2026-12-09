@@ -112,7 +112,6 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     resp = await client.post(
         "/api/admin/users",
         json={
-            "username": "sample.user",
             "password": "init-pass-123",
             "name": "示例用户",
             "department": "示例部门",
@@ -123,13 +122,13 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     )
     assert resp.status_code == 201
     body = resp.json()
-    assert body["external_id"] == "mock:sample.user"
+    assert body["external_id"] == "mock:EMP001"
     assert body["roles"] == ["developer"]
     assert body["attributes"]["employee_id"] == "EMP001"
 
     login = await client.post(
         "/api/auth/login",
-        json={"username": "sample.user", "password": "init-pass-123"},
+        json={"employee_id": "EMP001", "password": "init-pass-123"},
     )
     assert login.status_code == 200
 
@@ -143,8 +142,8 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     assert me.json()["attributes"].get("employee_id") == "EMP001"
 
 
-async def test_admin_update_user_employee_id(client: AsyncClient, make_user) -> None:
-    user = await make_user("emp.user", "viewer")
+async def test_admin_update_user_employee_id_syncs_login(client: AsyncClient, make_user) -> None:
+    user = await make_user("EMP-ORIG", "viewer")
     admin = await make_user("admin_emp", "admin")
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
 
@@ -155,20 +154,31 @@ async def test_admin_update_user_employee_id(client: AsyncClient, make_user) -> 
     )
     assert changed.status_code == 200
     assert changed.json()["attributes"]["employee_id"] == "EMP009"
+    # 工号即登录名：外部 ID 跟着工号走
+    assert changed.json()["external_id"] == "mock:EMP009"
 
     # 列表带上工号，管理页可直接显示
     listed = await client.get("/api/admin/users", headers=headers)
     row = next(item for item in listed.json() if item["id"] == user.id)
     assert row["attributes"]["employee_id"] == "EMP009"
 
-    # 传空串表示清空
+    # 旧工号登录失效，新工号可登录
+    old = await client.post(
+        "/api/auth/login", json={"employee_id": "EMP-ORIG", "password": "pass1234"}
+    )
+    assert old.status_code == 401
+    new = await client.post(
+        "/api/auth/login", json={"employee_id": "EMP009", "password": "pass1234"}
+    )
+    assert new.status_code == 200
+
+    # 工号是登录名，不允许清空
     cleared = await client.patch(
         f"/api/admin/users/{user.id}",
         json={"employee_id": ""},
         headers=headers,
     )
-    assert cleared.status_code == 200
-    assert "employee_id" not in cleared.json()["attributes"]
+    assert cleared.status_code == 400
 
 
 async def test_admin_create_user_with_custom_data_scope(client: AsyncClient, make_user) -> None:
@@ -178,7 +188,7 @@ async def test_admin_create_user_with_custom_data_scope(client: AsyncClient, mak
     resp = await client.post(
         "/api/admin/users",
         json={
-            "username": "scoped.user",
+            "employee_id": "EMP-SCOPE",
             "password": "init-pass-123",
             "role": "viewer",
             "data_scope": "ORG01,ORG02",
@@ -189,7 +199,7 @@ async def test_admin_create_user_with_custom_data_scope(client: AsyncClient, mak
 
     login = await client.post(
         "/api/auth/login",
-        json={"username": "scoped.user", "password": "init-pass-123"},
+        json={"employee_id": "EMP-SCOPE", "password": "init-pass-123"},
     )
     me = await client.get(
         "/api/auth/me",
@@ -204,7 +214,7 @@ async def test_admin_create_duplicate_user_conflict(client: AsyncClient, make_us
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
     resp = await client.post(
         "/api/admin/users",
-        json={"username": "dup", "password": "init-pass-123", "role": "viewer"},
+        json={"employee_id": "dup", "password": "init-pass-123", "role": "viewer"},
         headers=headers,
     )
     assert resp.status_code == 409
@@ -223,11 +233,11 @@ async def test_admin_reset_password(client: AsyncClient, make_user) -> None:
     assert resp.status_code == 200
 
     old = await client.post(
-        "/api/auth/login", json={"username": "resetme", "password": "old-pass-123"}
+        "/api/auth/login", json={"employee_id": "resetme", "password": "old-pass-123"}
     )
     assert old.status_code == 401
     new = await client.post(
-        "/api/auth/login", json={"username": "resetme", "password": "new-pass-123"}
+        "/api/auth/login", json={"employee_id": "resetme", "password": "new-pass-123"}
     )
     assert new.status_code == 200
 
@@ -237,7 +247,7 @@ async def test_viewer_cannot_create_user(client: AsyncClient, make_user) -> None
     headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
     resp = await client.post(
         "/api/admin/users",
-        json={"username": "sneaky", "password": "init-pass-123", "role": "admin"},
+        json={"employee_id": "sneaky", "password": "init-pass-123", "role": "admin"},
         headers=headers,
     )
     assert resp.status_code == 403
@@ -283,14 +293,16 @@ async def test_admin_delete_user_revokes_login(client: AsyncClient, make_user) -
     headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
 
     before = await client.post(
-        "/api/auth/login", json={"username": "henry", "password": "pass1234"}
+        "/api/auth/login", json={"employee_id": "henry", "password": "pass1234"}
     )
     assert before.status_code == 200
 
     resp = await client.delete(f"/api/admin/users/{target.id}", headers=headers)
     assert resp.status_code == 204
 
-    after = await client.post("/api/auth/login", json={"username": "henry", "password": "pass1234"})
+    after = await client.post(
+        "/api/auth/login", json={"employee_id": "henry", "password": "pass1234"}
+    )
     assert after.status_code == 401
     stale = await client.get(
         "/api/auth/me", headers={"Authorization": f"Bearer {before.json()['access_token']}"}

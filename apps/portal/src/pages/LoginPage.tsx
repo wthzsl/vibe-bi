@@ -1,5 +1,5 @@
 /**
- * 登录页：账号密码登录（账号由管理员创建），生产替换为企微 OAuth 回调。
+ * 登录页：工号密码登录（工号由管理员创建），生产替换为企微 OAuth 回调。
  */
 import { Alert, Button, Card, Form, Input, Spin, Typography } from "antd";
 import { useState } from "react";
@@ -25,11 +25,11 @@ export function LoginPage() {
   if (token && !profile) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
   if (token && profile) return <Navigate to={homePath(profile.roles)} replace />;
 
-  const onFinish = async (values: { username: string; password: string }) => {
+  const onFinish = async (values: { employee_id: string; password: string }) => {
     setSubmitting(true);
     setError(null);
     try {
-      const me = await login(values.username.trim(), values.password);
+      const me = await login(values.employee_id.trim(), values.password);
       void navigate(homePath(me.roles), { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -62,20 +62,20 @@ export function LoginPage() {
           Vibe-BI 报表平台
         </Typography.Title>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          使用公司账号登录后查看报表。账号由管理员分配，忘记密码请联系管理员。
+          使用工号登录后查看报表。工号由管理员分配，忘记密码请联系管理员。
         </Typography.Paragraph>
 
         {error && (
           <Alert type="error" message={error} style={{ marginBottom: SPACE.md }} showIcon />
         )}
 
-        <Form layout="vertical" onFinish={onFinish} initialValues={{ username: "" }}>
+        <Form layout="vertical" onFinish={onFinish} initialValues={{ employee_id: "" }}>
           <Form.Item
-            label="用户名"
-            name="username"
-            rules={[{ required: true, message: "请输入用户名" }]}
+            label="工号"
+            name="employee_id"
+            rules={[{ required: true, message: "请输入工号" }]}
           >
-            <Input aria-label="用户名" placeholder="如 sample.user" autoComplete="username" />
+            <Input aria-label="工号" placeholder="如 EMP001" autoComplete="username" />
           </Form.Item>
           <Form.Item
             label="密码"

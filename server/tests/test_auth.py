@@ -9,7 +9,7 @@ async def test_login_with_password(client: AsyncClient, make_user) -> None:
     await make_user("zhangsan", "viewer", password="secret123")
 
     resp = await client.post(
-        "/api/auth/login", json={"username": "zhangsan", "password": "secret123"}
+        "/api/auth/login", json={"employee_id": "zhangsan", "password": "secret123"}
     )
     assert resp.status_code == 200
     token = resp.json()["access_token"]
@@ -23,14 +23,16 @@ async def test_login_with_password(client: AsyncClient, make_user) -> None:
 
 async def test_login_wrong_password_rejected(client: AsyncClient, make_user) -> None:
     await make_user("lisi", "viewer", password="secret123")
-    resp = await client.post("/api/auth/login", json={"username": "lisi", "password": "wrong-pass"})
+    resp = await client.post(
+        "/api/auth/login", json={"employee_id": "lisi", "password": "wrong-pass"}
+    )
     assert resp.status_code == 401
 
 
 async def test_login_unknown_user_rejected(client: AsyncClient) -> None:
     """不再自动注册：未建号用户无法登录。"""
     resp = await client.post(
-        "/api/auth/login", json={"username": "nobody", "password": "secret123"}
+        "/api/auth/login", json={"employee_id": "nobody", "password": "secret123"}
     )
     assert resp.status_code == 401
 
@@ -41,14 +43,14 @@ async def test_login_user_without_password_rejected(client: AsyncClient, db_sess
     db_session.add(User(external_id="mock:nopass", name="nopass"))
     await db_session.commit()
     resp = await client.post(
-        "/api/auth/login", json={"username": "nopass", "password": "secret123"}
+        "/api/auth/login", json={"employee_id": "nopass", "password": "secret123"}
     )
     assert resp.status_code == 401
 
 
 async def test_login_twice_reuses_same_user(client: AsyncClient, make_user) -> None:
     await make_user("wangwu", "viewer", password="secret123")
-    payload = {"username": "wangwu", "password": "secret123"}
+    payload = {"employee_id": "wangwu", "password": "secret123"}
     t1 = (await client.post("/api/auth/login", json=payload)).json()["access_token"]
     t2 = (await client.post("/api/auth/login", json=payload)).json()["access_token"]
 

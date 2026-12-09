@@ -20,14 +20,14 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 def _bad_credentials() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="用户名或密码错误",
+        detail="工号或密码错误",
     )
 
 
 @router.post("/login", response_model=LoginResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
-    """账号密码登录：账号由管理员预先创建，不存在自注册。"""
-    external_id = f"mock:{payload.username}"
+    """工号密码登录：工号由管理员预先创建，不存在自注册。"""
+    external_id = f"mock:{payload.employee_id.strip()}"
     user = await db.scalar(select(User).where(User.external_id == external_id))
 
     if user is None or not verify_password(payload.password, user.password_hash):
@@ -37,7 +37,7 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> Lo
         await db.commit()
         raise _bad_credentials()
     if user.status != "active":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号已停用")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="用户已停用")
 
     db.add(AuditLog(user_id=user.id, action="login", target=external_id))
     await db.commit()
