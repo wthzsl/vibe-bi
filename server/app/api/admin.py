@@ -6,6 +6,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.passwords import hash_password
 from app.core.roles import ROLE_PRIORITY
@@ -13,6 +14,7 @@ from app.models import (
     AuditLog,
     Dashboard,
     DashboardVersion,
+    Department,
     Role,
     Share,
     User,
@@ -29,6 +31,7 @@ from app.schemas.user import (
     UpdateUserRequest,
     UserListItem,
 )
+from app.services.gateway import QueryExecutor, get_gateway
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -42,6 +45,11 @@ class AuditItem(BaseModel):
     target: str | None = None
     detail: str | None = None
     created_at: str | None = None
+
+
+class DepartmentItem(BaseModel):
+    code: str
+    name: str
 
 
 async def _role_map(db: AsyncSession) -> dict[int, list[str]]:
@@ -125,6 +133,13 @@ async def create_user(
     # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒；
     # 工号既是登录名也是属性，行级过滤/可见范围都按它匹配
     scope = (payload.data_scope or "").strip() or "ALL"
+    # 部门名称能映射到代码时优先用部门代码，与后续在属性里改部门保持一致
+    if payload.department:
+        dept = await db.scalar(
+            select(Department).where(Department.name == payload.department.strip())
+        )
+        if dept is not None:
+            scope = dept.code
     attributes = {"org_code": scope, "employee_id": employee_id}
     for key, value in attributes.items():
         db.add(UserAttribute(user_id=user.id, attr_key=key, attr_value=value))
@@ -154,7 +169,22 @@ async def update_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="没有要修改的字段")
 
     user = await _get_user_or_404(db, user_id)
+    # 部门名称映射部门代码：写进 org_code 供行级过滤；部门表为空时跳过映射
+    dept_code: str | None = None
+    if changed.get("department"):
+        name = changed["department"].strip()
+        dept = await db.scalar(select(Department).where(Department.name == name))
+        if dept is not None:
+            dept_code = dept.code
+        elif await db.scalar(select(Department.id).limit(1)) is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"部门不存在：{name}，请先在管理页同步部门",
+            )
+
     for field, value in changed.items():
+        if field == "department" and not value:
+            value = None
         setattr(user, field, value)
 
     if employee_id is not None:
@@ -179,6 +209,18 @@ async def update_user(
         else:
             db.add(UserAttribute(user_id=user_id, attr_key="employee_id", attr_value=value))
         changed["employee_id"] = value
+
+    if dept_code is not None:
+        attr = await db.scalar(
+            select(UserAttribute).where(
+                UserAttribute.user_id == user_id, UserAttribute.attr_key == "org_code"
+            )
+        )
+        if attr is not None:
+            attr.attr_value = dept_code
+        else:
+            db.add(UserAttribute(user_id=user_id, attr_key="org_code", attr_value=dept_code))
+        changed["org_code"] = dept_code
 
     db.add(
         AuditLog(
@@ -259,6 +301,64 @@ async def list_roles(
     roles = (await db.scalars(select(Role))).all()
     ordered = sorted(roles, key=lambda r: ROLE_PRIORITY.get(r.code, len(ROLE_PRIORITY)))
     return [RoleItem(id=r.id, code=r.code, name=r.name) for r in ordered]
+
+
+@router.get("/departments", response_model=list[DepartmentItem])
+async def list_departments(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> list[DepartmentItem]:
+    """部门字典：代码与名称的映射，供用户属性表单选择。"""
+    rows = (await db.scalars(select(Department).order_by(Department.code))).all()
+    return [DepartmentItem(code=row.code, name=row.name) for row in rows]
+
+
+@router.post("/departments/sync", response_model=dict)
+async def sync_departments(
+    db: AsyncSession = Depends(get_db),
+    gateway: QueryExecutor = Depends(get_gateway),
+    operator: User = Depends(admin_only),
+) -> dict:
+    """从 Doris 组织维表同步部门代码/名称：按 code 更新，不删除库内已有部门。"""
+    sql = get_settings().departments_sync_sql.strip()
+    if not sql:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="未配置部门同步 SQL（DEPARTMENTS_SYNC_SQL），请先在服务端 .env 配置",
+        )
+    columns, rows = await gateway.execute(sql, ())
+    missing = {"code", "name"} - set(columns)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"同步 SQL 缺少列：{', '.join(sorted(missing))}（结果需含 code、name）",
+        )
+
+    existing = {row.code: row for row in (await db.scalars(select(Department))).all()}
+    synced = 0
+    for row in rows:
+        code = str(row.get("code") or "").strip()
+        name = str(row.get("name") or "").strip()
+        if not code or not name:
+            continue
+        dept = existing.get(code)
+        if dept is None:
+            dept = Department(code=code, name=name)
+            db.add(dept)
+            existing[code] = dept
+        else:
+            dept.name = name
+        synced += 1
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="department.sync",
+            target="departments",
+            detail=f"rows={synced}",
+        )
+    )
+    await db.commit()
+    return {"synced": synced}
 
 
 async def _get_user_or_404(db: AsyncSession, user_id: int) -> User:

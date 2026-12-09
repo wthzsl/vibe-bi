@@ -120,6 +120,8 @@ vi.mock("./api", () => {
     adminAudit: vi.fn(async () => []),
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
+    adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
+    adminSyncDepartments: vi.fn(async () => ({ synced: 1 })),
     adminDeleteUser: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
@@ -605,7 +607,7 @@ describe("portal 路由守卫与主流程", () => {
     attributes: {},
   };
 
-  it("管理页属性表单一起改工号/姓名/部门与数据范围", async () => {
+  it("管理页属性表单一起改工号/姓名/部门，其他属性保留", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([
@@ -664,7 +666,7 @@ describe("portal 路由守卫与主流程", () => {
     await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
   }, 60000);
 
-  it("管理页新建用户默认带上「全部」数据范围", async () => {
+  it("管理页新建用户提交工号与角色", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([]);
@@ -681,11 +683,20 @@ describe("portal 路由守卫与主流程", () => {
       expect(api.adminCreateUser).toHaveBeenCalledWith(
         expect.objectContaining({
           role: "viewer",
-          data_scope: "ALL",
           employee_id: "EMP001",
         }),
       ),
     );
+  }, 60000);
+
+  it("管理页可点同步部门刷新部门字典", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /同步部门/ }, { timeout: 15000 }));
+    await waitFor(() => expect(api.adminSyncDepartments).toHaveBeenCalled());
   }, 60000);
 
   it("工作台上手指引给的是远程 MCP 配置，不再要求本机 vibe-mcp", async () => {

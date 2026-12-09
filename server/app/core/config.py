@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     doris_password: str = ""
     doris_database: str = "ods"
 
+    # 部门字典同步：查询 Doris 组织维表，结果需含 code、name 两列；空 = 未配置（同步接口不可用）
+    departments_sync_sql: str = ""
+
     # 查询网关护栏
     query_limit: int = 5000
     query_timeout_seconds: int = 30

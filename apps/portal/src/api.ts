@@ -114,6 +114,12 @@ export interface RoleItem {
   name: string;
 }
 
+// 部门字典：代码与名称的映射，数据由 Doris 组织维表同步
+export interface DepartmentItem {
+  code: string;
+  name: string;
+}
+
 export interface AuditItem {
   id: number;
   user_id: number | null;
@@ -274,6 +280,9 @@ export const api = {
       `/api/admin/users/${userId}/attributes`,
       { method: "PUT", body: JSON.stringify({ attributes }) },
     ),
+  adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
+  adminSyncDepartments: () =>
+    request<{ synced: number }>("/api/admin/departments/sync", { method: "POST" }),
   adminAudit: (limit = 50) => request<AuditItem[]>(`/api/admin/audit?limit=${limit}`),
 
   listTokens: () => request<ApiToken[]>("/api/tokens"),

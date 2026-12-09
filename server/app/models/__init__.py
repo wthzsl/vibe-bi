@@ -9,6 +9,7 @@ from app.models.dashboard import (
     Share,
     ShareVisit,
 )
+from app.models.department import Department
 from app.models.folder import Folder
 from app.models.query_log import QueryLog
 from app.models.token import UserToken
@@ -31,6 +32,7 @@ __all__ = [
     "UserGroup",
     "UserGroupMember",
     "GroupAttribute",
+    "Department",
     "Folder",
     "AuditLog",
     "QueryLog",
