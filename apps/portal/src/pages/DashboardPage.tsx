@@ -9,7 +9,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type AssetPayload } from "../api";
 import { buildSrcdoc, friendlyQueryError } from "../reportBridge";
-import { SPACE } from "../theme/layout";
+import { LAYOUT, SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
 
 interface ExportDef {
@@ -112,7 +112,11 @@ export function DashboardPage() {
       <div
         aria-busy="true"
         aria-label="报表加载中"
-        style={{ padding: SPACE.xl, height: "calc(100vh - 64px)", overflow: "hidden" }}
+        style={{
+          padding: SPACE.xl,
+          height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+          overflow: "hidden",
+        }}
       >
         <Skeleton active title paragraph={{ rows: 12 }} />
       </div>
@@ -166,7 +170,11 @@ export function DashboardPage() {
     <div
       ref={hostRef}
       className="vibe-report-host"
-      style={{ position: "relative", height: "calc(100vh - 64px)", background: "var(--vb-card)" }}
+      style={{
+        position: "relative",
+        height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+        background: "var(--vb-card)",
+      }}
     >
       <style>
         {
