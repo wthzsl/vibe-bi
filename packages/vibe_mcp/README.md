@@ -43,16 +43,3 @@ MCP 工具已经内置在平台里，端点固定为 `/mcp`（Streamable HTTP）
 2. `write_file` 产出 `asset.json`（取数契约）+ `index.html`（页面）+ `sample_data.json`（样例）；
 3. `preview_url` 打开预览看效果，改到满意；
 4. `save_version` 存版本，`publish` 发布，业务用户在门户即可访问。
-
-## 本机 stdio 模式（可选，仅调试用）
-
-远程接入不可用时，也可以在本机直接跑这个包，工具实现与远程完全一致：
-
-```bash
-pip install -e packages/vibe_mcp
-```
-
-MCP 服务器类型选 `stdio`，命令填 `vibe-mcp`（或 `packages/vibe_mcp` 所在 venv 里的可执行文件），并配置：
-
-- `VIBE_API_URL`：平台地址，如 `http://127.0.0.1:8000`
-- `VIBE_TOKEN`：门户生成的个人令牌（`vbt_` 开头）
