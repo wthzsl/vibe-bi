@@ -272,6 +272,43 @@ async def test_visibility_restricted_blocks_other_viewer(wired: AsyncClient, mak
     assert listed.json() == []
 
 
+async def test_visibility_matches_user_attributes(
+    wired: AsyncClient, make_user, db_session
+) -> None:
+    """可见范围按属性判定：姓名、工号、部门，不再按登录账号。"""
+    from app.core.security import create_access_token
+
+    owner = await make_user("author6c", "developer")
+    token = create_access_token(owner.id)
+    await _create(wired, owner, token, key="sales6c")
+    await wired.post("/api/dashboards/sales6c/publish", json={}, headers=_h(token))
+
+    viewer = await make_user("viewer6c", "viewer")
+    viewer.department = "示例部门"
+    db_session.add(UserAttribute(user_id=viewer.id, attr_key="employee_id", attr_value="EMP100"))
+    await db_session.commit()
+    viewer_token = create_access_token(viewer.id)
+
+    async def set_scope(scope: str, targets: list[str]):
+        return await wired.put(
+            "/api/dashboards/sales6c/visibility",
+            json={"scope": scope, "targets": targets},
+            headers=_h(token),
+        )
+
+    assert (await set_scope("names", ["viewer6c"])).status_code == 200
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+
+    assert (await set_scope("employee_ids", ["EMP100"])).status_code == 200
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+
+    assert (await set_scope("departments", ["示例部门"])).status_code == 200
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+
+    assert (await set_scope("employee_ids", ["EMP999"])).status_code == 200
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 403
+
+
 async def test_unpublished_hidden_from_viewer(wired: AsyncClient, make_user) -> None:
     """新建后未发布（指针为空）的报表对 viewer 隐身，即使 status=active。"""
     from app.core.security import create_access_token

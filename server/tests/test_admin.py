@@ -116,6 +116,7 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
             "password": "init-pass-123",
             "name": "示例用户",
             "department": "示例部门",
+            "employee_id": "EMP001",
             "role": "developer",
         },
         headers=headers,
@@ -124,6 +125,7 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     body = resp.json()
     assert body["external_id"] == "mock:sample.user"
     assert body["roles"] == ["developer"]
+    assert body["attributes"]["employee_id"] == "EMP001"
 
     login = await client.post(
         "/api/auth/login",
@@ -138,6 +140,35 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     )
     assert me.status_code == 200
     assert me.json()["attributes"].get("org_code") == "ALL"
+    assert me.json()["attributes"].get("employee_id") == "EMP001"
+
+
+async def test_admin_update_user_employee_id(client: AsyncClient, make_user) -> None:
+    user = await make_user("emp.user", "viewer")
+    admin = await make_user("admin_emp", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    changed = await client.patch(
+        f"/api/admin/users/{user.id}",
+        json={"employee_id": "EMP009"},
+        headers=headers,
+    )
+    assert changed.status_code == 200
+    assert changed.json()["attributes"]["employee_id"] == "EMP009"
+
+    # 列表带上工号，管理页可直接显示
+    listed = await client.get("/api/admin/users", headers=headers)
+    row = next(item for item in listed.json() if item["id"] == user.id)
+    assert row["attributes"]["employee_id"] == "EMP009"
+
+    # 传空串表示清空
+    cleared = await client.patch(
+        f"/api/admin/users/{user.id}",
+        json={"employee_id": ""},
+        headers=headers,
+    )
+    assert cleared.status_code == 200
+    assert "employee_id" not in cleared.json()["attributes"]
 
 
 async def test_admin_create_user_with_custom_data_scope(client: AsyncClient, make_user) -> None:

@@ -19,11 +19,15 @@ class CreateUserRequest(BaseModel):
     role: str = "viewer"
     # 行级数据范围（org_code 属性）；ALL 或逗号分隔的编码，缺省为 ALL
     data_scope: str | None = Field(default=None, max_length=256)
+    # 工号（employee_id 属性）：按人做行级过滤时用，可留空
+    employee_id: str | None = Field(default=None, max_length=64)
 
 
 class UpdateUserRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=64)
     department: str | None = Field(default=None, max_length=128)
+    # 传空串表示清空工号
+    employee_id: str | None = Field(default=None, max_length=64)
 
 
 class ResetPasswordRequest(BaseModel):
@@ -51,6 +55,7 @@ class UserListItem(BaseModel):
     department: str | None = None
     status: str
     roles: list[str] = []
+    attributes: dict[str, str] = {}
 
 
 class UpdateRoleRequest(BaseModel):

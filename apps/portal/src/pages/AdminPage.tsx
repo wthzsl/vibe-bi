@@ -39,12 +39,17 @@ function UsersTab() {
   const [resetting, setResetting] = useState<AdminUser | null>(null);
   const [profiling, setProfiling] = useState<AdminUser | null>(null);
   const [form] = Form.useForm<{ attributes: string }>();
-  const [profileForm] = Form.useForm<{ name: string; department?: string }>();
+  const [profileForm] = Form.useForm<{
+    name: string;
+    department?: string;
+    employee_id?: string;
+  }>();
   const [createForm] = Form.useForm<{
     username: string;
     password: string;
     name?: string;
     department?: string;
+    employee_id?: string;
     role: string;
     data_scope_mode: "all" | "custom";
     data_scope_codes?: string;
@@ -95,8 +100,9 @@ function UsersTab() {
         role: values.role,
         data_scope:
           values.data_scope_mode === "custom" ? (values.data_scope_codes ?? "").trim() : "ALL",
+        employee_id: (values.employee_id ?? "").trim() || undefined,
       });
-      message.success(`已创建账号 ${values.username}`);
+      message.success(`已创建用户 ${values.name || values.username}`);
       setCreating(false);
       createForm.resetFields();
       await reload();
@@ -125,6 +131,7 @@ function UsersTab() {
       await api.adminUpdateUser(profiling.id, {
         name: values.name.trim(),
         department: (values.department ?? "").trim(),
+        employee_id: (values.employee_id ?? "").trim(),
       });
       message.success(`已更新 ${values.name} 的资料`);
       setProfiling(null);
@@ -137,7 +144,7 @@ function UsersTab() {
   const removeUser = async (user: AdminUser) => {
     try {
       await api.adminDeleteUser(user.id);
-      message.success(`已删除账号 ${user.name}`);
+      message.success(`已删除用户 ${user.name}`);
       await reload();
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
@@ -155,7 +162,7 @@ function UsersTab() {
           新建用户
         </Button>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          账号由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
+          用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
         </Typography.Text>
       </Space>
       <Table<AdminUser>
@@ -164,11 +171,11 @@ function UsersTab() {
         dataSource={users}
         pagination={false}
         columns={[
-          { title: "用户", dataIndex: "name" },
+          { title: "姓名", dataIndex: "name" },
           {
-            title: "账号",
-            dataIndex: "external_id",
-            render: (value: string) => value.replace(/^mock:/, ""),
+            title: "工号",
+            key: "employee_id",
+            render: (_: unknown, row) => row.attributes?.employee_id ?? "-",
           },
           { title: "部门", dataIndex: "department", render: (v: string | null) => v ?? "-" },
           {
@@ -201,7 +208,7 @@ function UsersTab() {
                   重置密码
                 </Button>
                 <Popconfirm
-                  title={`删除账号 ${row.name}？`}
+                  title={`删除用户 ${row.name}？`}
                   description="登录与令牌立即失效，其报表与分享链接保留。"
                   okText="确认删除"
                   okButtonProps={{ danger: true }}
@@ -231,17 +238,18 @@ function UsersTab() {
           preserve={false}
         >
           <Form.Item
-            label="账号"
+            label="登录账号"
             name="username"
             rules={[
-              { required: true, message: "请输入账号" },
+              { required: true, message: "请输入登录账号" },
               {
                 pattern: /^[A-Za-z0-9._-]{2,64}$/,
                 message: "2-64 位，仅限字母、数字、点、下划线、短横线",
               },
             ]}
+            extra="只用于登录，不参与报表可见范围与行级权限"
           >
-            <Input aria-label="账号" placeholder="如 sample.user" autoComplete="off" />
+            <Input aria-label="登录账号" placeholder="如 sample.user" autoComplete="off" />
           </Form.Item>
           <Form.Item
             label="初始密码"
@@ -258,6 +266,14 @@ function UsersTab() {
           </Form.Item>
           <Form.Item label="部门" name="department">
             <Input aria-label="部门" placeholder="如 示例部门" />
+          </Form.Item>
+          <Form.Item
+            label="工号"
+            name="employee_id"
+            rules={[{ max: 64, message: "最多 64 字" }]}
+            extra="用于按人做行级过滤；留空表示不按工号限制"
+          >
+            <Input aria-label="工号" placeholder="如 EMP001" />
           </Form.Item>
           <Form.Item
             label="数据范围"
@@ -318,7 +334,7 @@ function UsersTab() {
       </Modal>
       <Modal
         open={!!profiling}
-        title={`编辑账号 · ${profiling?.name ?? ""}`}
+        title={`编辑用户 · ${profiling?.name ?? ""}`}
         onCancel={() => setProfiling(null)}
         onOk={() => void saveProfile()}
         okText="保存"
@@ -331,6 +347,7 @@ function UsersTab() {
           initialValues={{
             name: profiling?.name ?? "",
             department: profiling?.department ?? "",
+            employee_id: profiling?.attributes?.employee_id ?? "",
           }}
         >
           <Form.Item
@@ -345,6 +362,14 @@ function UsersTab() {
           </Form.Item>
           <Form.Item label="部门" name="department" rules={[{ max: 128, message: "最多 128 字" }]}>
             <Input aria-label="部门" placeholder="留空表示不填" />
+          </Form.Item>
+          <Form.Item
+            label="工号"
+            name="employee_id"
+            rules={[{ max: 64, message: "最多 64 字" }]}
+            extra="用于按人做行级过滤；清空表示不按工号限制"
+          >
+            <Input aria-label="工号" placeholder="如 EMP001" />
           </Form.Item>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             账号名与角色不在此改；角色在表格内直接调整，密码用「重置密码」。
@@ -476,8 +501,8 @@ function VisibilityTab() {
         okText="保存"
       >
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          选“全员”时所有登录用户可见；选用户/角色/部门时需填写具体标识（用户名、角色
-          code、部门名）。
+          可见范围按用户属性判定（角色、部门、工号、姓名），不再按登录账号授权。姓名可能重名，
+          给具体人员授权请优先用工号。
         </Typography.Paragraph>
         <Space direction="vertical" style={{ width: "100%" }}>
           <Select
@@ -487,9 +512,10 @@ function VisibilityTab() {
             onChange={(value) => setScope(value)}
             options={[
               { value: "all", label: "全员可见" },
-              { value: "users", label: "指定用户" },
               { value: "roles", label: "指定角色" },
               { value: "departments", label: "指定部门" },
+              { value: "employee_ids", label: "指定工号" },
+              { value: "names", label: "指定姓名" },
             ]}
           />
           {scope !== "all" && (

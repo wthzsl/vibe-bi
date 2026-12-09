@@ -86,6 +86,32 @@ async def test_query_success_with_row_filter(
     assert params == ("D001", "2026-10-01")
 
 
+async def test_row_filter_can_use_profile_name(
+    wired_client: AsyncClient, fake_gateway: FakeGateway, make_user, reports_root: Path
+) -> None:
+    """姓名/部门不算 user_attributes 行，也应按属性参与行级过滤。"""
+    path = reports_root / "sales" / "dashboard.json"
+    dashboard = json.loads(path.read_text(encoding="utf-8"))
+    dashboard["queries"]["q_emp"] = {
+        "sql": "SELECT emp_no FROM ads.ads_sales WHERE {{row_filter:emp_no}}",
+        "params": [],
+        "cache_ttl": 0,
+    }
+    dashboard["row_filters"] = [{"field": "emp_no", "source": "user.attribute.name"}]
+    path.write_text(json.dumps(dashboard, ensure_ascii=False), encoding="utf-8")
+
+    user = await make_user("analyst_name", "viewer")
+    resp = await wired_client.post(
+        "/api/query",
+        json={"report_id": "sales", "query_id": "q_emp", "params": {}},
+        headers={"Authorization": f"Bearer {create_access_token(user.id)}"},
+    )
+    assert resp.status_code == 200
+    sql, params = fake_gateway.calls[0]
+    assert "emp_no IN (%s)" in sql
+    assert params == ("analyst_name",)
+
+
 async def test_cache_hit_on_second_call(
     wired_client: AsyncClient, fake_gateway: FakeGateway, make_user, db_session
 ) -> None:

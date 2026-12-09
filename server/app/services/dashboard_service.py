@@ -17,6 +17,7 @@ from app.models import (
     User,
 )
 from app.schemas.dashboard import DashboardConfig
+from app.services.user_attrs import load_user_attributes
 from app.services.validator import QueryValidationError, validate_sql_template
 
 
@@ -67,12 +68,19 @@ async def can_view(
     rows = await db.scalars(
         select(DashboardVisibility).where(DashboardVisibility.dashboard_id == dashboard.id)
     )
+    # 可见范围按用户属性判定：角色、部门、工号、姓名（不再按登录账号）
+    attrs = await load_user_attributes(db, user)
     for row in rows.all():
-        if row.subject_type == "user" and row.subject_value == str(user.id):
-            return True
         if row.subject_type == "role" and row.subject_value in role_codes:
             return True
-        if row.subject_type == "department" and row.subject_value == (user.department or ""):
+        if row.subject_type in {
+            "department",
+            "employee_id",
+            "name",
+        } and row.subject_value == attrs.get(row.subject_type):
+            return True
+        # 兼容历史按用户 id 授权的行（界面已不再提供该授权方式）
+        if row.subject_type == "user" and row.subject_value == str(user.id):
             return True
     return False
 
@@ -225,7 +233,13 @@ async def replace_visibility(
         delete(DashboardVisibility).where(DashboardVisibility.dashboard_id == dashboard.id)
     )
     if scope != "all":
-        subject_type = {"roles": "role", "users": "user", "departments": "department"}[scope]
+        subject_type = {
+            "roles": "role",
+            "departments": "department",
+            "employee_ids": "employee_id",
+            "names": "name",
+            "users": "user",
+        }[scope]
         for target in targets:
             db.add(
                 DashboardVisibility(
@@ -251,7 +265,13 @@ async def visibility_payload(db: AsyncSession, dashboard: Dashboard) -> dict:
     rows = rows.all()
     if not rows:
         return {"scope": "all", "targets": []}
-    mapping = {"user": "users", "role": "roles", "department": "departments"}
+    mapping = {
+        "user": "users",
+        "role": "roles",
+        "department": "departments",
+        "employee_id": "employee_ids",
+        "name": "names",
+    }
     scope = mapping[rows[0].subject_type]
     return {"scope": scope, "targets": sorted(r.subject_value for r in rows)}
 

@@ -54,7 +54,9 @@ async def _role_map(db: AsyncSession) -> dict[int, list[str]]:
     return mapping
 
 
-def _to_item(user: User, roles: list[str]) -> UserListItem:
+def _to_item(
+    user: User, roles: list[str], attributes: dict[str, str] | None = None
+) -> UserListItem:
     return UserListItem(
         id=user.id,
         name=user.name,
@@ -62,7 +64,20 @@ def _to_item(user: User, roles: list[str]) -> UserListItem:
         department=user.department,
         status=user.status,
         roles=sorted(roles),
+        attributes=attributes or {},
     )
+
+
+async def _attr_map(
+    db: AsyncSession, user_ids: list[int] | None = None
+) -> dict[int, dict[str, str]]:
+    stmt = select(UserAttribute.user_id, UserAttribute.attr_key, UserAttribute.attr_value)
+    if user_ids is not None:
+        stmt = stmt.where(UserAttribute.user_id.in_(user_ids))
+    mapping: dict[int, dict[str, str]] = {}
+    for user_id, key, value in (await db.execute(stmt)).all():
+        mapping.setdefault(user_id, {})[key] = value
+    return mapping
 
 
 @router.get("/users", response_model=list[UserListItem])
@@ -72,7 +87,8 @@ async def list_users(
 ) -> list[UserListItem]:
     users = (await db.scalars(select(User).order_by(User.id))).all()
     mapping = await _role_map(db)
-    return [_to_item(u, mapping.get(u.id, [])) for u in users]
+    attrs = await _attr_map(db, [u.id for u in users])
+    return [_to_item(u, mapping.get(u.id, []), attrs.get(u.id)) for u in users]
 
 
 @router.post("/users", response_model=UserListItem, status_code=status.HTTP_201_CREATED)
@@ -105,7 +121,12 @@ async def create_user(
     db.add(UserRole(user_id=user.id, role_id=role.id))
     # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒
     scope = (payload.data_scope or "").strip() or "ALL"
-    db.add(UserAttribute(user_id=user.id, attr_key="org_code", attr_value=scope))
+    attributes = {"org_code": scope}
+    employee_id = (payload.employee_id or "").strip()
+    if employee_id:
+        attributes["employee_id"] = employee_id
+    for key, value in attributes.items():
+        db.add(UserAttribute(user_id=user.id, attr_key=key, attr_value=value))
     db.add(
         AuditLog(
             user_id=operator.id,
@@ -115,7 +136,7 @@ async def create_user(
         )
     )
     await db.commit()
-    return _to_item(user, [role.code])
+    return _to_item(user, [role.code], attributes)
 
 
 @router.patch("/users/{user_id}", response_model=UserListItem)
@@ -125,14 +146,31 @@ async def update_user(
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> UserListItem:
-    """更改账号资料：姓名、部门（至少提交一项）。"""
+    """更改账号资料：姓名、部门、工号（至少提交一项）。"""
     changed = payload.model_dump(exclude_unset=True)
-    if not changed:
+    employee_id = changed.pop("employee_id", None)
+    if not changed and employee_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="没有要修改的字段")
 
     user = await _get_user_or_404(db, user_id)
     for field, value in changed.items():
         setattr(user, field, value)
+
+    if employee_id is not None:
+        value = employee_id.strip()
+        attr = await db.scalar(
+            select(UserAttribute).where(
+                UserAttribute.user_id == user_id, UserAttribute.attr_key == "employee_id"
+            )
+        )
+        if value and attr is not None:
+            attr.attr_value = value
+        elif value:
+            db.add(UserAttribute(user_id=user_id, attr_key="employee_id", attr_value=value))
+        elif attr is not None:
+            await db.delete(attr)
+        changed["employee_id"] = value
+
     db.add(
         AuditLog(
             user_id=operator.id,
@@ -143,7 +181,8 @@ async def update_user(
     )
     await db.commit()
     mapping = await _role_map(db)
-    return _to_item(user, mapping.get(user.id, []))
+    attrs = await _attr_map(db, [user_id])
+    return _to_item(user, mapping.get(user.id, []), attrs.get(user_id))
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_204_NO_CONTENT)

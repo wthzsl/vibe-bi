@@ -586,6 +586,7 @@ describe("portal 路由守卫与主流程", () => {
         department: "旧部门",
         status: "active",
         roles: ["viewer"],
+        attributes: { employee_id: "EMP009" },
       },
     ]);
     renderAt("/admin");
@@ -593,12 +594,14 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("button", { name: /编\s*辑/ }, { timeout: 15000 }));
     const nameInput = await screen.findByRole("textbox", { name: "姓名" }, { timeout: 5000 });
     fireEvent.change(nameInput, { target: { value: "新名字" } });
+    fireEvent.change(await screen.findByLabelText("工号"), { target: { value: "EMP010" } });
     fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() =>
       expect(api.adminUpdateUser).toHaveBeenCalledWith(9, {
         name: "新名字",
         department: "旧部门",
+        employee_id: "EMP010",
       }),
     );
   }, 60000);
@@ -632,17 +635,23 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/admin");
 
     fireEvent.click(await screen.findByRole("button", { name: /新建用户/ }, { timeout: 15000 }));
-    fireEvent.change(await screen.findByRole("textbox", { name: "账号" }), {
+    fireEvent.change(await screen.findByRole("textbox", { name: "登录账号" }), {
       target: { value: "sample.user" },
     });
     fireEvent.change(await screen.findByLabelText("初始密码"), {
       target: { value: "init-pass-123" },
     });
+    fireEvent.change(await screen.findByLabelText("工号"), { target: { value: "EMP001" } });
     fireEvent.click(await screen.findByRole("button", { name: /创\s*建/ }));
 
     await waitFor(() =>
       expect(api.adminCreateUser).toHaveBeenCalledWith(
-        expect.objectContaining({ username: "sample.user", role: "viewer", data_scope: "ALL" }),
+        expect.objectContaining({
+          username: "sample.user",
+          role: "viewer",
+          data_scope: "ALL",
+          employee_id: "EMP001",
+        }),
       ),
     );
   }, 60000);

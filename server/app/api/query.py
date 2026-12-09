@@ -15,13 +15,12 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
-from app.models import QueryLog, User, UserAttribute
+from app.models import QueryLog, User
 from app.services.cache import TTLCache
 from app.services.dashboard_store import (
     DashboardNotFoundError,
@@ -30,6 +29,7 @@ from app.services.dashboard_store import (
     PublishedDashboardStore,
 )
 from app.services.gateway import QueryExecutor, get_gateway
+from app.services.user_attrs import load_user_attributes
 from app.services.validator import QueryValidationError, compile_query
 
 router = APIRouter(prefix="/api/query", tags=["query"])
@@ -120,8 +120,7 @@ async def _prepare(
     if query_def is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="查询不存在")
 
-    attrs = await db.scalars(select(UserAttribute).where(UserAttribute.user_id == user.id))
-    user_attrs = {a.attr_key: a.attr_value for a in attrs.all()}
+    user_attrs = await load_user_attributes(db, user)
 
     settings = get_settings()
     try:

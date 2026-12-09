@@ -106,6 +106,7 @@ export interface AdminUser {
   department: string | null;
   status: string;
   roles: string[];
+  attributes?: Record<string, string>;
 }
 
 export interface RoleItem {
@@ -248,6 +249,7 @@ export const api = {
     department?: string;
     role: string;
     data_scope?: string;
+    employee_id?: string;
   }) => request<AdminUser>("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
   adminResetPassword: (userId: number, password: string) =>
     request<AdminUser>(`/api/admin/users/${userId}/password`, {
@@ -259,7 +261,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ role }),
     }),
-  adminUpdateUser: (userId: number, payload: { name?: string; department?: string }) =>
+  adminUpdateUser: (
+    userId: number,
+    payload: { name?: string; department?: string; employee_id?: string },
+  ) =>
     request<AdminUser>(`/api/admin/users/${userId}`, {
       method: "PATCH",
       body: JSON.stringify(payload),

@@ -192,7 +192,8 @@ class StatusRequest(BaseModel):
 class VisibilityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    scope: Literal["all", "roles", "users", "departments"]
+    # users 仅保留给历史授权数据读取，界面与新请求不再提供（权限按用户属性判定）
+    scope: Literal["all", "roles", "departments", "employee_ids", "names", "users"]
     targets: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
