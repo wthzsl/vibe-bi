@@ -15,6 +15,7 @@ import {
   Modal,
   Select,
   Space,
+  Spin,
   Table,
   Typography,
 } from "antd";
@@ -62,9 +63,10 @@ export function ReportActions({
   const [scopeAck, setScopeAck] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<VersionItem[] | null>(null);
-  // 分享链接：先选有效期，生成后在同一个弹窗里给可复制的地址
+  // 分享链接：每份报表只有一条，打开弹窗先查当前链接，有就显示，没有才给生成表单
   const [shareOpen, setShareOpen] = useState(false);
   const [share, setShare] = useState<ShareCreated | null>(null);
+  const [shareLoading, setShareLoading] = useState(false);
   const [shareHours, setShareHours] = useState(24 * 30);
   const [sharing, setSharing] = useState(false);
   const shareUrl = share ? `${window.location.origin}/s/${share.token}` : "";
@@ -132,11 +134,8 @@ export function ReportActions({
   const onMenuClick: MenuProps["onClick"] = ({ key, domEvent }) => {
     domEvent.stopPropagation();
     if (key === "versions") void openVersions();
-    else if (key === "share") {
-      setShare(null);
-      setScopeAck(false);
-      setShareOpen(true);
-    } else if (key === "archive") archive();
+    else if (key === "share") void openShare();
+    else if (key === "archive") archive();
     else if (key === "offline")
       void run(
         () => api.updateStatus(item.report_key, "offline"),
@@ -145,10 +144,27 @@ export function ReportActions({
     else goOnline();
   };
 
-  const createShare = async () => {
+  const openShare = async () => {
+    setShareOpen(true);
+    setShare(null);
+    setScopeAck(false);
+    setShareHours(24 * 30);
+    setShareLoading(true);
+    try {
+      setShare(await api.currentShare(item.report_key));
+    } catch (err: unknown) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setShareLoading(false);
+    }
+  };
+
+  const saveShare = async () => {
+    const updating = share !== null;
     setSharing(true);
     try {
-      setShare(await api.createShare(item.report_key, shareHours));
+      setShare(await api.saveShare(item.report_key, shareHours));
+      if (updating) message.success("有效期已更新");
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -246,11 +262,11 @@ export function ReportActions({
         title={`分享链接 · ${item.name}`}
         onCancel={() => setShareOpen(false)}
         footer={
-          share ? (
+          shareLoading ? null : share ? (
             <Space>
               <Button onClick={act(() => void copyShare())}>复制链接</Button>
-              <Button type="primary" onClick={act(() => setShareOpen(false))}>
-                完成
+              <Button type="primary" loading={sharing} onClick={act(() => void saveShare())}>
+                更新有效期
               </Button>
             </Space>
           ) : (
@@ -260,7 +276,7 @@ export function ReportActions({
                 type="primary"
                 loading={sharing}
                 disabled={myScope === "" || (isAllScope && !scopeAck)}
-                onClick={act(() => void createShare())}
+                onClick={act(() => void saveShare())}
               >
                 生成链接
               </Button>
@@ -268,7 +284,9 @@ export function ReportActions({
           )
         }
       >
-        {share ? (
+        {shareLoading ? (
+          <Spin style={{ display: "block", margin: `${SPACE.lg}px 0` }} />
+        ) : share ? (
           <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
             <Input
               readOnly
@@ -276,17 +294,32 @@ export function ReportActions({
               onFocus={(event) => event.currentTarget.select()}
               aria-label="分享链接地址"
             />
+            <Space>
+              <Typography.Text>有效期</Typography.Text>
+              <Select
+                value={shareHours}
+                onChange={setShareHours}
+                style={{ width: 140 }}
+                options={[
+                  { value: 24 * 7, label: "7 天" },
+                  { value: 24 * 30, label: "30 天" },
+                ]}
+              />
+            </Space>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {share.expires_at ? `${share.expires_at.slice(0, 16).replace("T", " ")} 到期；` : ""}
-              任何人拿到这个地址都能看这份报表（取数按你的数据权限），页面不提供导出。
-              报表下线或删除后链接自动失效；已生成的链接可在顶部「分享链接」页集中查看和单独撤销。
+              {share.expires_at
+                ? `当前 ${share.expires_at.slice(0, 16).replace("T", " ")} 到期；`
+                : ""}
+              调整有效期会从现在重新计时。任何人拿到地址都能看这份报表（取数按你的数据权限），
+              页面不提供导出；报表下线或删除后链接自动失效。
             </Typography.Text>
           </Space>
         ) : (
           <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               把地址贴到帆软报表目录的「更多操作 →
-              外部链接」：点开就在浏览器里直接看，不用登录平台。
+              外部链接」：点开就在浏览器里直接看，不用登录平台。同一份报表只会有一条链接，
+              到期后自动消失；已生成的链接可在顶部「分享链接」页集中查看和单独撤销。
             </Typography.Text>
             {isAllScope ? (
               <Alert

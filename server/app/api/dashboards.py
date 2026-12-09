@@ -16,7 +16,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
@@ -375,14 +375,44 @@ async def update_visibility(
     )
 
 
+async def _current_share(db: AsyncSession, dashboard: Dashboard) -> Share | None:
+    """报表当前可用的分享链接：每份报表最多一条，过期的直接视为不存在。"""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    return await db.scalar(
+        select(Share)
+        .where(
+            Share.dashboard_id == dashboard.id,
+            or_(Share.expires_at.is_(None), Share.expires_at > now),
+        )
+        .order_by(Share.id.desc())
+    )
+
+
+@router.get("/{report_key}/share", response_model=ShareResponse | None)
+async def get_share_link(
+    report_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ShareResponse | None:
+    """当前有效分享链接；没有（或已过期）返回 null，前端据此决定显示链接还是生成表单。"""
+    dashboard, _ = await _get_owned(db, report_key, user)
+    share = await _current_share(db, dashboard)
+    if share is None:
+        return None
+    return ShareResponse(token=share.token, mode=share.mode, expires_at=svc.iso(share.expires_at))
+
+
 @router.post("/{report_key}/share", response_model=ShareResponse)
-async def create_share(
+async def save_share(
     report_key: str,
     payload: ShareRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ShareResponse:
-    """生成免登录只读链接（给帆软报表目录等外部系统挂外部链接）：只有已上线报表能生成。"""
+    """生成或更新免登录只读链接（给帆软报表目录等外部系统挂外部链接）。
+
+    每份报表只保留一条：已有有效链接时原地改有效期，没有才新建；过期的视为没有。
+    """
     dashboard, _ = await _get_owned(db, report_key, user)
     if dashboard.status != "active":
         raise HTTPException(
@@ -396,18 +426,23 @@ async def create_share(
 
     # 存储层是 naive DateTime（SQLite 读不回来带时区后缀的字符串），统一存 UTC 去掉时区
     expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=payload.expires_in_hours)
-    share = Share(
-        dashboard_id=dashboard.id,
-        token=secrets.token_urlsafe(24),
-        mode="link",
-        expires_at=expires_at,
-        created_by=user.id,
-    )
-    db.add(share)
+    share = await _current_share(db, dashboard)
+    action = "dashboard.share" if share is None else "dashboard.share.update"
+    if share is None:
+        share = Share(
+            dashboard_id=dashboard.id,
+            token=secrets.token_urlsafe(24),
+            mode="link",
+            expires_at=expires_at,
+            created_by=user.id,
+        )
+        db.add(share)
+    else:
+        share.expires_at = expires_at
     db.add(
         AuditLog(
             user_id=user.id,
-            action="dashboard.share",
+            action=action,
             target=report_key,
             detail=f"mode={payload.mode},hours={payload.expires_in_hours}",
         )

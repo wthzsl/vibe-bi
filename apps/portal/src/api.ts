@@ -85,7 +85,6 @@ export interface ShareListItem {
   creator_scope: string | null;
   expires_at: string | null;
   created_at: string | null;
-  status: "active" | "expired" | "offline";
   visit_count: number;
   last_visited_at: string | null;
 }
@@ -285,8 +284,11 @@ export const api = {
   revokeToken: (id: number) =>
     request<{ id: number; status: string }>(`/api/tokens/${id}`, { method: "DELETE" }),
 
-  // 分享链接：只有已上线（已发布页面）的报表能生成；取数按生成人权限执行，不支持导出
-  createShare: (key: string, expiresInHours: number) =>
+  // 当前有效分享链接；没有（或已过期）返回 null
+  currentShare: (key: string) => request<ShareCreated | null>(`/api/dashboards/${key}/share`),
+
+  // 生成或更新分享链接：每份报表只有一条，已有则原地改有效期；取数按生成人权限执行，不支持导出
+  saveShare: (key: string, expiresInHours: number) =>
     request<ShareCreated>(`/api/dashboards/${key}/share`, {
       method: "POST",
       body: JSON.stringify({ expires_in_hours: expiresInHours }),

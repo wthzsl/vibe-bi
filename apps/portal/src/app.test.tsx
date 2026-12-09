@@ -146,7 +146,8 @@ vi.mock("./api", () => {
     ]),
     publish: vi.fn(async () => undefined),
     rollback: vi.fn(async () => undefined),
-    createShare: vi.fn(async () => ({
+    currentShare: vi.fn(async () => null),
+    saveShare: vi.fn(async () => ({
       token: "share-token-1",
       mode: "link",
       expires_at: "2026-12-03T09:00:00",
@@ -480,7 +481,7 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: /生成分享链接/ }));
     fireEvent.click(await screen.findByRole("button", { name: /生成链接/ }, { timeout: 10000 }));
 
-    await waitFor(() => expect(api.createShare).toHaveBeenCalledWith("sales_overview", 720), {
+    await waitFor(() => expect(api.saveShare).toHaveBeenCalledWith("sales_overview", 720), {
       timeout: 10000,
     });
     const input = (await screen.findByLabelText(
@@ -490,6 +491,35 @@ describe("portal 路由守卫与主流程", () => {
     )) as HTMLInputElement;
     expect(input.value).toContain("/s/share-token-1");
   }, 120000);
+
+  it("已生成过链接时，弹窗直接显示原链接并支持调有效期", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.currentShare).mockResolvedValueOnce({
+      token: "share-token-1",
+      mode: "link",
+      expires_at: "2026-12-30T09:00:00",
+    });
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /生成分享链接/ }));
+
+    const input = (await screen.findByLabelText(
+      "分享链接地址",
+      {},
+      { timeout: 8000 },
+    )) as HTMLInputElement;
+    expect(input.value).toContain("/s/share-token-1");
+    // 有链接就不再给「生成」，只给复制与改有效期
+    expect(screen.queryByRole("button", { name: /生成链接/ })).toBeNull();
+
+    fireEvent.click(await screen.findByRole("button", { name: /更新有效期/ }));
+    await waitFor(() => expect(api.saveShare).toHaveBeenCalledWith("sales_overview", 720), {
+      timeout: 8000,
+    });
+  }, 60000);
 
   it("分享页 /s/:token 免登录渲染，取数走 shareQuery 而不是登录态接口", async () => {
     renderAt("/s/share-token-1");
@@ -703,7 +733,6 @@ describe("portal 路由守卫与主流程", () => {
         creator_scope: "ALL",
         expires_at: "2026-12-30T00:00:00",
         created_at: "2026-11-30T09:00:00",
-        status: "active",
         visit_count: 3,
         last_visited_at: "2026-12-08T10:00:00",
       },

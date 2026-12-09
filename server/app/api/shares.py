@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes
@@ -81,9 +81,17 @@ async def list_shares(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[ShareItem]:
-    """集中查看分享链接：开发者只看自己生成的，admin 看全部。"""
+    """集中查看分享链接：开发者只看自己生成的，admin 看全部；过期与报表下线的直接不列出。"""
     roles = await get_user_role_codes(db, user.id)
-    stmt = select(Share, Dashboard).join(Dashboard, Dashboard.id == Share.dashboard_id)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    stmt = (
+        select(Share, Dashboard)
+        .join(Dashboard, Dashboard.id == Share.dashboard_id)
+        .where(
+            Dashboard.status == "active",
+            or_(Share.expires_at.is_(None), Share.expires_at > now),
+        )
+    )
     if "admin" not in roles:
         stmt = stmt.where(Share.created_by == user.id)
     rows = (await db.execute(stmt.order_by(Share.id.desc()))).all()
@@ -121,12 +129,6 @@ async def list_shares(
     items: list[ShareItem] = []
     for share, dashboard in rows:
         count, last = stats.get(share.id, (0, None))
-        if dashboard.status != "active":
-            share_status = "offline"
-        elif expired(share.expires_at):
-            share_status = "expired"
-        else:
-            share_status = "active"
         items.append(
             ShareItem(
                 id=share.id,
@@ -138,7 +140,6 @@ async def list_shares(
                 creator_scope=scopes.get(share.created_by) if share.created_by else None,
                 expires_at=svc.iso(share.expires_at),
                 created_at=svc.iso(share.created_at),
-                status=share_status,
                 visit_count=count,
                 last_visited_at=svc.iso(last),
             )

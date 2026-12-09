@@ -144,6 +144,8 @@ async def test_expired_and_archived_share_are_gone(
 
     expired = await wired.get(f"/api/shares/{body['token']}")
     assert expired.status_code == 410
+    # 过期的链接从治理列表消失
+    assert (await wired.get("/api/shares", headers=_h(token))).json() == []
 
     # 没过期的链接，报表被下线后同样失效
     fresh = (await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))).json()
@@ -152,6 +154,7 @@ async def test_expired_and_archived_share_are_gone(
     )
     offline = await wired.get(f"/api/shares/{fresh['token']}")
     assert offline.status_code == 404
+    assert (await wired.get("/api/shares", headers=_h(token))).json() == []
 
     unknown = await wired.get("/api/shares/not-a-token")
     assert unknown.status_code == 404
@@ -182,9 +185,34 @@ async def test_list_shares_tracks_visits_and_creator_scope(
     assert item["report_name"] == "销售报表"
     assert item["created_by_name"] == me["name"]
     assert item["creator_scope"] == "ALL"
-    assert item["status"] == "active"
     assert item["visit_count"] == 2
     assert item["last_visited_at"]
+
+
+async def test_same_report_keeps_single_share_link(wired: AsyncClient, make_user) -> None:
+    token, key = await _published(wired, make_user, "share_j")
+
+    # 没有生成过时返回 null，前端据此显示生成表单
+    assert (await wired.get(f"/api/dashboards/{key}/share", headers=_h(token))).json() is None
+
+    first = (
+        await wired.post(
+            f"/api/dashboards/{key}/share", json={"expires_in_hours": 24 * 7}, headers=_h(token)
+        )
+    ).json()
+    # 再点一次只是改有效期，不产生新链接
+    second = (
+        await wired.post(
+            f"/api/dashboards/{key}/share", json={"expires_in_hours": 24 * 30}, headers=_h(token)
+        )
+    ).json()
+    assert second["token"] == first["token"]
+    assert second["expires_at"] > first["expires_at"]
+
+    current = await wired.get(f"/api/dashboards/{key}/share", headers=_h(token))
+    assert current.json()["token"] == first["token"]
+    listed = (await wired.get("/api/shares", headers=_h(token))).json()
+    assert [item["token"] for item in listed] == [first["token"]]
 
 
 async def test_list_shares_scopes_by_role(wired: AsyncClient, make_user) -> None:

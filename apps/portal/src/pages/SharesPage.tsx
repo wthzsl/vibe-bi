@@ -1,7 +1,8 @@
 /**
  * 分享链接治理：集中查看已生成的免登录链接、随时单独撤销。
- * 开发者只看自己生成的，admin 看全部；链接取数继承生成人的行级权限，
- * 生成人是「全量」数据范围时在列表里明确标出，避免无感知放出全公司数据。
+ * 开发者只看自己生成的，admin 看全部；每份报表只有一条链接，过期或报表下线的自动消失。
+ * 链接取数继承生成人的行级权限，生成人是「全量」数据范围时在列表里明确标出，
+ * 避免无感知放出全公司数据。
  */
 import { App, Button, Card, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -12,14 +13,7 @@ import { api, type ShareListItem } from "../api";
 import { copyText } from "../clipboard";
 import { PageShell } from "../components/PageShell";
 import { PageState } from "../components/PageState";
-import { StatusTag, type Tone } from "../components/StatusTag";
 import { formatUpdatedAt } from "../reportStatus";
-
-const STATUS_META: Record<ShareListItem["status"], { text: string; tone: Tone }> = {
-  active: { text: "可用", tone: "success" },
-  expired: { text: "已过期", tone: "warning" },
-  offline: { text: "报表已下线", tone: "neutral" },
-};
 
 export function SharesPage() {
   const { message } = App.useApp();
@@ -93,14 +87,6 @@ export function SharesPage() {
       render: (value: string | null) => (value ? formatUpdatedAt(value) : "长期有效"),
     },
     {
-      title: "状态",
-      dataIndex: "status",
-      width: 100,
-      render: (status: ShareListItem["status"]) => (
-        <StatusTag tone={STATUS_META[status].tone}>{STATUS_META[status].text}</StatusTag>
-      ),
-    },
-    {
       title: "访问",
       dataIndex: "visit_count",
       width: 130,
@@ -144,7 +130,7 @@ export function SharesPage() {
       <Card>
         <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
           分享链接免登录即可打开，取数权限继承生成人：生成人是「全量数据」时，拿到链接的人能看到全部组织的数据。
-          链接泄露或不再需要时，在这里随时单独撤销。
+          每份报表只有一条链接，到期或报表下线后自动消失；链接泄露或不再需要时，在这里随时单独撤销。
         </Typography.Paragraph>
         <PageState
           loading={items === null}

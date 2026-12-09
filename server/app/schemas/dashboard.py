@@ -261,7 +261,5 @@ class ShareItem(BaseModel):
     creator_scope: str | None = None
     expires_at: str | None = None
     created_at: str | None = None
-    # active / expired / offline
-    status: str
     visit_count: int = 0
     last_visited_at: str | None = None
