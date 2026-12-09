@@ -17,6 +17,8 @@ class CreateUserRequest(BaseModel):
     department: str | None = Field(default=None, max_length=128)
     # 一人一个角色：管理 > 开发 > 查看
     role: str = "viewer"
+    # 行级数据范围（org_code 属性）；ALL 或逗号分隔的编码，缺省为 ALL
+    data_scope: str | None = Field(default=None, max_length=256)
 
 
 class UpdateUserRequest(BaseModel):

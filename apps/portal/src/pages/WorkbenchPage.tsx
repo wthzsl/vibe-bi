@@ -28,29 +28,6 @@ function formatTime(value: string | null): string {
   return value.replace("T", " ").replace("Z", "").slice(0, 16);
 }
 
-/** 内网 http 不是安全上下文，navigator.clipboard 不可用，需降级到 execCommand */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // 继续走降级方案
-  }
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  try {
-    return document.execCommand("copy");
-  } finally {
-    area.remove();
-  }
-}
-
 const STEP_TITLES = [
   "生成访问令牌",
   "配置 MCP 服务器",
@@ -64,7 +41,6 @@ export function WorkbenchPage() {
   const navigate = useNavigate();
   const [items, setItems] = useState<DashboardSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -97,31 +73,19 @@ export function WorkbenchPage() {
 
   const mcpConfig = JSON.stringify(
     {
-      mcpServers: {
-        "vibe-bi": {
-          command: "vibe-mcp",
-          env: {
-            VIBE_API_URL: window.location.origin,
-            VIBE_TOKEN: "<到「访问令牌」页生成后粘贴>",
-          },
-        },
-      },
+      type: "http",
+      url: `${window.location.origin}/mcp`,
+      headers: { Authorization: "Bearer <生成令牌时显示的令牌明文>" },
     },
     null,
     2,
   );
 
-  const onCopy = async () => {
-    const ok = await copyText(mcpConfig);
-    setCopied(ok);
-    if (ok) window.setTimeout(() => setCopied(false), 2000);
-  };
-
   const guide = (
     <Space direction="vertical" size={SPACE.sm} style={{ width: "100%" }}>
       <Text strong>1. {STEP_TITLES[0]}</Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        在「访问令牌」页新建令牌，勾选工作区读写与发布权限。明文只显示一次，记得先保存。
+        在「访问令牌」页新建令牌，只需填用途名称和有效期（默认 90 天）。令牌权限自动跟随你的账号角色，无需再勾选任何权限。
       </Paragraph>
       <Button size="small" onClick={() => void navigate("/tokens")}>
         去生成令牌
@@ -131,8 +95,9 @@ export function WorkbenchPage() {
         2. {STEP_TITLES[1]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        在 Qoder / Claude 的 MCP 配置里加入下面这段，command 换成你本机 vibe-mcp
-        可执行文件路径，VIBE_TOKEN 换成上一步的令牌。
+        生成成功后，弹窗里会给出「MCP 配置」那段 JSON，整段复制到 Qoder / Claude 的 MCP
+        服务器列表即可。它是远程地址 + 令牌请求头，本机不用安装任何程序；形如下面这段，其中
+        地址与令牌以弹窗里的为准。
       </Paragraph>
       <pre
         style={{
@@ -147,9 +112,6 @@ export function WorkbenchPage() {
       >
         {mcpConfig}
       </pre>
-      <Button size="small" onClick={() => void onCopy()}>
-        {copied ? "已复制" : "复制 MCP 配置"}
-      </Button>
 
       <Text strong style={{ marginTop: SPACE.sm }}>
         3. {STEP_TITLES[2]}

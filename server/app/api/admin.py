@@ -103,6 +103,9 @@ async def create_user(
     db.add(user)
     await db.flush()
     db.add(UserRole(user_id=user.id, role_id=role.id))
+    # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒
+    scope = (payload.data_scope or "").strip() or "ALL"
+    db.add(UserAttribute(user_id=user.id, attr_key="org_code", attr_value=scope))
     db.add(
         AuditLog(
             user_id=operator.id,

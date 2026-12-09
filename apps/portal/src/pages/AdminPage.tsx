@@ -2,6 +2,7 @@
  * 管理页：用户角色与属性、报表可见范围、审计流水（仅 admin 可进）。
  */
 import {
+  Alert,
   App,
   Button,
   Form,
@@ -45,8 +46,11 @@ function UsersTab() {
     name?: string;
     department?: string;
     role: string;
+    data_scope_mode: "all" | "custom";
+    data_scope_codes?: string;
   }>();
   const [resetForm] = Form.useForm<{ password: string }>();
+  const scopeMode = Form.useWatch("data_scope_mode", createForm);
 
   const reload = useCallback(async () => {
     const [nextUsers, nextRoles] = await Promise.all([api.adminUsers(), api.adminRoles()]);
@@ -83,7 +87,15 @@ function UsersTab() {
   const createUser = async () => {
     try {
       const values = await createForm.validateFields();
-      await api.adminCreateUser({ ...values, username: values.username.trim() });
+      await api.adminCreateUser({
+        username: values.username.trim(),
+        password: values.password,
+        name: values.name,
+        department: values.department,
+        role: values.role,
+        data_scope:
+          values.data_scope_mode === "custom" ? (values.data_scope_codes ?? "").trim() : "ALL",
+      });
       message.success(`已创建账号 ${values.username}`);
       setCreating(false);
       createForm.resetFields();
@@ -215,7 +227,7 @@ function UsersTab() {
         <Form
           form={createForm}
           layout="vertical"
-          initialValues={{ role: "viewer" }}
+          initialValues={{ role: "viewer", data_scope_mode: "all" }}
           preserve={false}
         >
           <Form.Item
@@ -247,6 +259,37 @@ function UsersTab() {
           <Form.Item label="部门" name="department">
             <Input aria-label="部门" placeholder="如 示例部门" />
           </Form.Item>
+          <Form.Item
+            label="数据范围"
+            name="data_scope_mode"
+            rules={[{ required: true, message: "请选择数据范围" }]}
+            extra="决定该账号在带行级过滤的报表里能看到哪些组织的数据"
+          >
+            <Select
+              aria-label="数据范围"
+              options={[
+                { value: "all", label: "全部数据" },
+                { value: "custom", label: "指定范围" },
+              ]}
+            />
+          </Form.Item>
+          {scopeMode === "custom" ? (
+            <Form.Item
+              label="组织编码"
+              name="data_scope_codes"
+              rules={[{ required: true, message: "请填写组织编码" }]}
+              extra="多个用英文逗号分隔"
+            >
+              <Input aria-label="组织编码" placeholder="如 ORG01,ORG02" />
+            </Form.Item>
+          ) : (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="选「全部数据」时能看到所有组织的数据；人力、业绩等敏感报表请改用「指定范围」。"
+            />
+          )}
           <Form.Item label="角色" name="role" rules={[{ required: true, message: "请选择角色" }]}>
             <Select aria-label="角色" options={roleOptions} />
           </Form.Item>

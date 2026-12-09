@@ -131,6 +131,41 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     )
     assert login.status_code == 200
 
+    # 建号默认写入数据范围 ALL，否则带行级过滤的报表一打开就被拒
+    me = await client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["attributes"].get("org_code") == "ALL"
+
+
+async def test_admin_create_user_with_custom_data_scope(client: AsyncClient, make_user) -> None:
+    admin = await make_user("admin_scope", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.post(
+        "/api/admin/users",
+        json={
+            "username": "scoped.user",
+            "password": "init-pass-123",
+            "role": "viewer",
+            "data_scope": "ORG01,ORG02",
+        },
+        headers=headers,
+    )
+    assert resp.status_code == 201
+
+    login = await client.post(
+        "/api/auth/login",
+        json={"username": "scoped.user", "password": "init-pass-123"},
+    )
+    me = await client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+    assert me.json()["attributes"].get("org_code") == "ORG01,ORG02"
+
 
 async def test_admin_create_duplicate_user_conflict(client: AsyncClient, make_user) -> None:
     await make_user("dup", "viewer")

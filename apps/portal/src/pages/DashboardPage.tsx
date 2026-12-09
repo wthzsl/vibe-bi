@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type AssetPayload } from "../api";
-import { buildSrcdoc } from "../reportBridge";
+import { buildSrcdoc, friendlyQueryError } from "../reportBridge";
 import { SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
 
@@ -96,7 +96,7 @@ export function DashboardPage() {
         const rows = await api.query(reportKey, data.queryId ?? "", data.params ?? {});
         reply({ id: data.id, ok: true, rows });
       } catch (err: unknown) {
-        reply({ id: data.id, ok: false, error: err instanceof Error ? err.message : String(err) });
+        reply({ id: data.id, ok: false, error: friendlyQueryError(err) });
       }
     }
     window.addEventListener("message", onMessage);
@@ -144,7 +144,7 @@ export function DashboardPage() {
       message.open({
         key: tip,
         type: "error",
-        content: err instanceof Error ? err.message : String(err),
+        content: friendlyQueryError(err),
         duration: 3,
       });
     }

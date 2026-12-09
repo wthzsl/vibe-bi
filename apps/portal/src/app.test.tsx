@@ -318,6 +318,35 @@ describe("portal 路由守卫与主流程", () => {
     );
   });
 
+  it("报表取数缺行级属性时，回传给报表的是可读提示", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.query).mockRejectedValueOnce(
+      new ApiError(400, "当前用户缺少行级权限属性: org_code"),
+    );
+    renderAt("/dashboards/sales_overview");
+
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    const postSpy = vi.spyOn(frame.contentWindow!, "postMessage");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow as Window,
+        data: { source: "vibe-bridge", type: "query", id: "q9", queryId: "q_kpi", params: {} },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "vibe:query-result",
+          id: "q9",
+          ok: false,
+          error: "账号未配置数据范围，请联系管理员",
+        }),
+        "*",
+      ),
+    );
+  });
+
   it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     Object.defineProperty(window.URL, "createObjectURL", {
@@ -561,5 +590,37 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("button", { name: "确认删除" }, { timeout: 5000 }));
 
     await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
+  }, 60000);
+
+  it("管理页新建账号默认带上「全部」数据范围", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /新建用户/ }, { timeout: 15000 }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "账号" }), {
+      target: { value: "sample.user" },
+    });
+    fireEvent.change(await screen.findByLabelText("初始密码"), {
+      target: { value: "init-pass-123" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /创\s*建/ }));
+
+    await waitFor(() =>
+      expect(api.adminCreateUser).toHaveBeenCalledWith(
+        expect.objectContaining({ username: "sample.user", role: "viewer", data_scope: "ALL" }),
+      ),
+    );
+  }, 60000);
+
+  it("工作台上手指引给的是远程 MCP 配置，不再要求本机 vibe-mcp", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    renderAt("/workbench");
+
+    expect(await screen.findByText(/\/mcp/, undefined, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.queryByText(/vibe-mcp/)).toBeNull();
+    expect(screen.queryByText(/勾选工作区/)).toBeNull();
   }, 60000);
 });

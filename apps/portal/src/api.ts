@@ -229,6 +229,7 @@ export const api = {
     name?: string;
     department?: string;
     role: string;
+    data_scope?: string;
   }) => request<AdminUser>("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
   adminResetPassword: (userId: number, password: string) =>
     request<AdminUser>(`/api/admin/users/${userId}/password`, {
