@@ -220,7 +220,13 @@ export function DashboardPage() {
       </div>
       <div
         className="vb-float-tools"
-        style={{ position: "absolute", right: SPACE.md, bottom: SPACE.md, zIndex: 10 }}
+        style={{
+          position: "absolute",
+          top: "50%",
+          right: SPACE.sm,
+          transform: "translateY(-50%)",
+          zIndex: 10,
+        }}
       >
         <Button
           onClick={toggleFull}
