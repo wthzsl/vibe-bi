@@ -49,7 +49,7 @@ async def can_view(
     """可见性判定：管理员全通；作者全通；其他人看已上线 + 授权明细。
 
     已下线（offline）的报表只对 developer 角色可见（便于排障与捞回），业务用户完全隐身；
-    保存新版本会自动回到下线状态，只有显式上线才对业务用户可见。
+    上线/下线只由显式操作切换，保存新版本不改变状态。
     """
     if "admin" in role_codes or dashboard.owner_id == user.id:
         return True
@@ -115,9 +115,10 @@ async def create_version(
     note: str | None,
     asset_html: str | None = None,
 ) -> DashboardVersion:
-    """保存新版本：追加快照、把当前版本指针指向它，并强制回到下线状态。
+    """保存新版本：追加快照、把当前版本指针指向它，上下线状态保持不变。
 
-    平台只有「已上线 / 已下线」两种状态：保存不会自动上线，需要显式点「上线」；
+    已上线的报表保存后立即用新版本对外提供，中间没有不可见窗口；
+    未上线的报表保存后仍是下线，上线需要显式点「上线」。
     版本号单调递增，保存后按留存策略裁剪更早的快照。
     """
     max_version = await db.scalar(
@@ -136,7 +137,6 @@ async def create_version(
     db.add(version)
     await db.flush()
     dashboard.current_version_id = version.id
-    dashboard.status = "offline"
     dashboard.name = config.name or dashboard.name
     await prune_versions(db, dashboard)
     return version

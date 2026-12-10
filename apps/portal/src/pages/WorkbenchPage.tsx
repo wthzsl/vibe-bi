@@ -134,8 +134,8 @@ export function WorkbenchPage() {
         4. {STEP_TITLES[3]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        让 AI 保存版本；保存后报表是下线状态，在「报表目录」卡片菜单点「上线」，
-        业务同事才能看到。下线、回滚也在卡片菜单里。
+        让 AI 保存版本。新报表保存后是下线状态，要在「报表目录」卡片菜单点「上线」业务同事才能看到；
+        已上线的报表再保存会直接替换线上版本，不用重新上线。
       </Paragraph>
     </Space>
   );

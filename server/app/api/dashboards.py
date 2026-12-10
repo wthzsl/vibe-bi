@@ -3,7 +3,8 @@
 权限模型：
 - 创建 / 保存 / 上线下线 / 回滚 / 改状态：author（owner）或 admin
 - 查看：admin / owner / developer（已下线）/ 授权用户（已上线 + 可见范围）
-- 平台只有「已上线 / 已下线」两种状态：保存新版本会移动指针并回到下线，上线必须显式点上线
+- 平台只有「已上线 / 已下线」两种状态：保存新版本会移动指针并立即替换当前版本，
+  已上线报表保存后仍在线上、无不可见窗口；新报表默认下线，上线必须显式点上线
 - 归档（软删除）后：除 admin / owner 外一律不可见，也不出现在目录默认列表
 - 分享：生成免登录只读链接（/s/<token>），只有已上线报表能生成；生成人限开发者/管理员，
   权限即全部数据，链接查看者与生成人同权，不套行级过滤，不提供导出
@@ -211,7 +212,7 @@ async def save_dashboard(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """保存：追加新版本快照并指向它，报表自动回到下线，上线需显式操作。"""
+    """保存：追加新版本快照并指向它；上下线状态不变，已上线报表立即换用新版本。"""
     dashboard, _ = await _get_owned(db, report_key, user)
     _validate(payload.config)
 
@@ -279,7 +280,10 @@ async def rollback_dashboard(
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """回滚：把目标版本复制成新版本（自动回到下线），需要上线时再显式上线。"""
+    """回滚：把目标版本复制成新版本号并指向它，状态不变。
+
+    已上线报表回滚会立即用旧版本覆盖线上内容，前端需提示用户确认覆盖。
+    """
     dashboard, _ = await _get_owned(db, report_key, user)
     target = await _resolve_version(db, dashboard, payload.version_id)
 

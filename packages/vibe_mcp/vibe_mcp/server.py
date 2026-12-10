@@ -9,7 +9,7 @@
 工具清单：
 - 工作区：list_reports / create_report / list_files / read_file / write_file
 - 取数开发：list_tables / describe_table / run_query（实时查 Doris 元数据与试跑 SQL）
-- 保存链：save_version（复用平台校验与审计；保存后报表回到下线，上线到门户点）
+- 保存链：save_version（复用平台校验与审计；已上线报表保存即替换线上版本，新报表保存后仍下线）
 - 预览：preview_url（草稿 + 样例数据，浏览器直接打开）
 """
 
@@ -131,8 +131,8 @@ def create_server() -> MCPServer:
     def save_version(ctx: Context, report_key: str, note: str | None = None) -> dict:
         """把云端工作区的 asset.json + index.html 上传保存为新版本。
 
-        平台会校验取数契约并静态扫描页面，通过后追加快照；保存后报表为下线状态，
-        需要业务用户看到时到门户点「上线」。
+        平台会校验取数契约并静态扫描页面，通过后追加快照并立即替换当前版本；
+        已上线的报表保存后直接生效，新报表仍是下线，需要业务用户看到时到门户点「上线」。
         """
         manifest = _request(ctx, "GET", f"/api/workspace/{report_key}/files/asset.json")["content"]
         html = _request(ctx, "GET", f"/api/workspace/{report_key}/files/index.html")["content"]

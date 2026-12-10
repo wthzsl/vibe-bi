@@ -425,7 +425,7 @@ describe("portal 路由守卫与主流程", () => {
     );
   }, 90000);
 
-  it("历史版本弹窗里可以把旧版本回滚上线", async () => {
+  it("历史版本弹窗里可以把旧版本回滚覆盖线上内容", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     renderAt("/");
 

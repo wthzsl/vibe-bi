@@ -52,7 +52,7 @@ async def upload_asset(
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则保存新版本（自动回到下线）。"""
+    """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则保存新版本（状态不变，已上线立即生效）。"""
     dashboard = await _get_owned_editable(db, report_key, user)
 
     try:

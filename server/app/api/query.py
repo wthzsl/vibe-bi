@@ -44,8 +44,8 @@ class QueryRequest(BaseModel):
     report_id: str
     query_id: str
     params: dict = {}
-    # 仅开发期：读 workspace 草稿（asset.json）而非已发布版本，
-    # 让本地预览器能验证尚未发布的 SQL；仍走全部校验与行级过滤。
+    # 仅开发期：读 workspace 草稿（asset.json）而非已上线版本，
+    # 让本地预览器能验证尚未上线的 SQL；仍走全部校验与行级过滤。
     draft: bool = False
 
 

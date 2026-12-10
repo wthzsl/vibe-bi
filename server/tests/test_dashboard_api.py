@@ -109,22 +109,27 @@ async def test_viewer_cannot_create(wired: AsyncClient, make_user) -> None:
     assert created["status"] == 403
 
 
-async def test_save_moves_pointer_and_offlines(wired: AsyncClient, make_user) -> None:
+async def test_save_moves_pointer_and_keeps_online(wired: AsyncClient, make_user) -> None:
     from app.core.security import create_access_token
 
     owner = await make_user("author3", "developer")
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales3")
 
-    # 先上线，再保存新版本：保存会自动回到下线
+    # 已上线报表保存新版本：指针前进、状态保持上线，业务用户不受影响
     await wired.patch("/api/dashboards/sales3/status", json={"status": "active"}, headers=_h(token))
     renamed = {**CONFIG, "name": "销售报表 v2"}
     resp = await wired.put(
         "/api/dashboards/sales3", json={"config": renamed, "note": "改标题"}, headers=_h(token)
     )
     assert resp.status_code == 200
-    assert resp.json()["status"] == "offline"
+    assert resp.json()["status"] == "active"
     assert resp.json()["current_version"]["version"] == 2
+
+    viewer = await make_user("viewer3", "viewer")
+    visible = await wired.get("/api/dashboards/sales3", headers=_h(create_access_token(viewer.id)))
+    assert visible.status_code == 200
+    assert visible.json()["config"]["name"] == "销售报表 v2"
 
     versions = await wired.get("/api/dashboards/sales3/versions", headers=_h(token))
     assert [v["version"] for v in versions.json()] == [2, 1]
@@ -139,6 +144,7 @@ async def test_rollback_restores_old_config(wired: AsyncClient, make_user) -> No
 
     changed = {**CONFIG, "name": "改坏了"}
     await wired.put("/api/dashboards/sales5", json={"config": changed}, headers=_h(token))
+    await wired.patch("/api/dashboards/sales5/status", json={"status": "active"}, headers=_h(token))
 
     versions = await wired.get("/api/dashboards/sales5/versions", headers=_h(token))
     v1 = [v for v in versions.json() if v["version"] == 1][0]
@@ -149,7 +155,7 @@ async def test_rollback_restores_old_config(wired: AsyncClient, make_user) -> No
     assert rolled.status_code == 200
     body = rolled.json()
     assert body["config"]["name"] == "销售报表"  # 回到 v1 配置
-    assert body["status"] == "offline"  # 回滚同样是保存动作，回到下线
+    assert body["status"] == "active"  # 回滚覆盖线上内容，状态不变
     assert body["current_version"]["version"] == 3  # 回滚也追加版本
     assert body["current_version"]["is_current"] is True
 

@@ -1,8 +1,8 @@
 /**
  * 报表操作菜单（只给作者本人与 admin 渲染）：上线 / 下线 / 历史版本回滚 / 删除 / 生成分享链接。
  * 状态语义与后端一致：active=已上线、offline=已下线（业务用户隐身但保留线上版本）、
- * archived=已删除（软删除）。回滚统一走 /rollback：把选中版本的配置复制成新版本号并回到下线，
- * 历史链只追加，不会因为把指针挪回旧版本而被留存策略削掉更新的快照。
+ * archived=已删除（软删除）。回滚统一走 /rollback：把选中版本的配置复制成新版本号并立即生效，
+ * 已上线报表会被旧版本覆盖，因此确认弹窗要明确提示覆盖；历史链只追加，不会因为替换而削掉更新的快照。
  * 分享链接是免登录只读的 /s/<token>，给帆软报表目录挂外部链接用。
  */
 import { App, Button, Dropdown, Input, Modal, Select, Space, Spin, Table, Typography } from "antd";
@@ -183,14 +183,18 @@ export function ReportActions({
   const rollback = (row: VersionItem) =>
     run(
       () => api.rollback(item.report_key, row.id),
-      `已回滚到 v${row.version}，当前为下线，确认后点上线`,
+      online
+        ? `已回滚到 v${row.version}，线上版本已替换`
+        : `已回滚到 v${row.version}，报表仍为下线，上线后生效`,
     );
 
   // 回滚与删除统一用 modal.confirm，两处确认弹层的样式与交互保持一致
   const confirmRollback = (row: VersionItem) => {
     modal.confirm({
       title: `回到 v${row.version}？`,
-      content: "会把该版本的配置复制成新版本号并回到下线，确认无误后再点上线。",
+      content: online
+        ? "会用该版本立即覆盖当前线上内容，业务用户马上看到旧版本；配置会复制成新版本号，原版本仍可在历史里找回。"
+        : "会把该版本的配置复制成新版本号；报表仍是下线状态，点上线后才对外可见。",
       okText: "确认回滚",
       cancelText: "取消",
       onOk: () => rollback(row),
@@ -251,7 +255,7 @@ export function ReportActions({
       >
         <div onClick={stop}>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-            平台按留存策略只保留最近的若干版本（含当前版本）；回滚会把选中版本的配置复制成新版本号并回到下线，需要时再点上线。
+            平台按留存策略只保留最近的若干版本（含当前版本）；回滚会把选中版本的配置复制成新版本号并立即生效，已上线报表会被覆盖。
           </Typography.Paragraph>
           <Table<VersionItem>
             rowKey="id"

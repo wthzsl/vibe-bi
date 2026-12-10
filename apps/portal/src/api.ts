@@ -330,7 +330,7 @@ export const api = {
   // 版本列表（仅作者本人与 admin 有权调）：按版本号从新到旧
   listVersions: (key: string) => request<VersionItem[]>(`/api/dashboards/${key}/versions`),
 
-  // 回滚：把目标版本的配置复制成新版本号（自动回到下线，需要时再上线）
+  // 回滚：把目标版本的配置复制成新版本号并立即生效（已上线会覆盖线上内容，状态不变）
   rollback: (key: string, versionId: number, note?: string) =>
     request<DashboardDetail>(`/api/dashboards/${key}/rollback`, {
       method: "POST",

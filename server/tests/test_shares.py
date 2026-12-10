@@ -89,6 +89,29 @@ async def test_share_link_serves_html_without_login(wired: AsyncClient, make_use
     assert "window.vibeQuery" in page.json()["html"]
 
 
+async def test_share_link_survives_new_version(wired: AsyncClient, make_user) -> None:
+    """已上线报表保存新版本：链接不失效，始终指向当前线上版本。"""
+    token, key = await _online(wired, make_user, "share_k")
+    share_token = (
+        await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))
+    ).json()["token"]
+
+    updated_html = HTML.replace('<div id="x">', '<div id="x" data-ver="v2">')
+    saved = await wired.put(
+        f"/api/dashboards/{key}/asset",
+        json={"manifest": CONFIG, "html": updated_html},
+        headers=_h(token),
+    )
+    assert saved.status_code == 200
+
+    page = await wired.get(f"/api/shares/{share_token}")
+    assert page.status_code == 200
+    assert 'data-ver="v2"' in page.json()["html"]
+
+    detail = await wired.get(f"/api/dashboards/{key}", headers=_h(token))
+    assert detail.json()["status"] == "active"
+
+
 async def test_share_query_uses_full_developer_permission(
     wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
 ) -> None:

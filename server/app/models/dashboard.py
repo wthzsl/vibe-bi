@@ -21,7 +21,7 @@ class Dashboard(Base):
     folder_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), default=None)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None, index=True)
     # active（已上线，业务用户可见）| offline（已下线：对外隐身，保留当前版本供作者预览）
-    # | archived（已删除 = 软删除）；保存新版本会自动回到 offline，上线需显式操作
+    # | archived（已删除 = 软删除）；保存不改状态：已上线报表保存后立即用新版本，新报表默认下线
     status: Mapped[str] = mapped_column(String(16), default="offline")
     # 当前生效版本；不设外键以避开 dashboards ↔ dashboard_versions 的建表顺序循环
     # 保存/回滚都会把指针指向新版本；指针为空表示还没有保存过版本

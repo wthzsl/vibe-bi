@@ -33,7 +33,7 @@ MCP 工具已经内置在平台里，端点固定为 `/mcp`（Streamable HTTP）
 | `list_tables(database?, keyword?)` | 列出 Doris 可访问的表与表注释 |
 | `describe_table(table)` | 查看字段（名称/类型/可空/注释），table 写 `库名.表名` |
 | `run_query(sql, limit?)` | 试跑只读 SQL（单条、禁 DML/DDL、强制 LIMIT） |
-| `save_version(report_key, note?)` | 工作区文件上传保存为新版本（平台校验 + 扫描，保存后为下线） |
+| `save_version(report_key, note?)` | 工作区文件上传保存为新版本（平台校验 + 扫描；已上线报表保存即替换线上版本） |
 | `preview_url(report_key)` | 草稿预览地址（注入样例数据，浏览器直接打开） |
 
 ## 开发流程
@@ -41,4 +41,4 @@ MCP 工具已经内置在平台里，端点固定为 `/mcp`（Streamable HTTP）
 1. `create_report` 建看板，`list_tables` / `describe_table` / `run_query` 摸清真实表结构与口径；
 2. `write_file` 产出 `asset.json`（取数契约）+ `index.html`（页面）+ `sample_data.json`（样例）；
 3. `preview_url` 打开预览看效果，改到满意；
-4. `save_version` 存版本（保存后是下线状态），到门户点「上线」，业务用户即可访问。
+4. `save_version` 存版本：已上线报表保存即替换线上版本；新报表保存后仍是下线，到门户点「上线」业务用户才能访问。

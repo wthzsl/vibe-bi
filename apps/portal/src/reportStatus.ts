@@ -1,4 +1,4 @@
-/** 报表状态文案：全站只有两种 已上线 / 已下线（保存后未上线、主动下线都算下线）。 */
+/** 报表状态文案：全站只有两种 已上线 / 已下线（从未上线、主动下线都算下线）。 */
 import type { Tone } from "./components/StatusTag";
 
 export interface ReportStatusSource {

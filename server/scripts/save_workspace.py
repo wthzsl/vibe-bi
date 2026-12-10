@@ -1,7 +1,7 @@
 """把本地云工作区（server/data/workspace/<id>）的 asset.json + index.html 保存为新版本。
 
-等价于 MCP 工具链 write_file + save_version；保存后报表是下线状态，
-到门户「报表目录」卡片菜单点「上线」才对业务用户可见。
+等价于 MCP 工具链 write_file + save_version；保存会立即替换当前版本：
+已上线的报表直接生效，新报表保存后是下线状态，到门户点「上线」才对业务用户可见。
 
 用法：
   cd server && VIBE_EMPLOYEE_ID=<工号> VIBE_PASSWORD=<密码> \
@@ -52,7 +52,10 @@ def main() -> int:
 
         detail = client.get(f"{BASE}/api/dashboards/{report_key}", headers=headers).json()
         print("status:", detail["status"], "version:", detail["current_version"]["version"])
-        print("已保存为下线版本；到门户报表目录卡片菜单点「上线」后业务用户可见")
+        if detail["status"] == "active":
+            print("已保存并替换线上版本，业务用户立即看到新版本")
+        else:
+            print("已保存为下线版本；到门户报表目录卡片菜单点「上线」后业务用户可见")
 
         versions = client.get(
             f"{BASE}/api/dashboards/{report_key}/versions", headers=headers
