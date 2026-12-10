@@ -114,7 +114,7 @@ export function SharePage() {
           ref={frameRef}
           title={report.entry}
           srcDoc={srcdoc}
-          sandbox="allow-scripts"
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
           style={{
             width: "100%",
             height: "100%",

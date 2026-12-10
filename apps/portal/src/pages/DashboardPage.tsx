@@ -168,7 +168,7 @@ export function DashboardPage() {
         ref={frameRef}
         title={asset.entry}
         srcDoc={srcdoc}
-        sandbox="allow-scripts"
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         style={{
           width: "100%",
           height: "100%",

@@ -98,7 +98,7 @@ alembic upgrade head
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `CORS_ORIGINS` | 本地 5173 / 5174 | 逗号分隔的跨域白名单；同源部署可留空 |
-| `ASSET_EXTERNAL_ALLOWLIST` | 空 | 报表 HTML 允许加载的外部 CDN 域名；**留空表示拒绝一切外部域名**，内网自包含报表保持留空 |
+| `ASSET_EXTERNAL_ALLOWLIST` | 空 | 报表 HTML 允许引用的外部域名（CDN 资源、`href` 跳转链接同规则）；**留空表示拒绝一切外部域名**。报表页 iframe 已放行 `allow-popups`，白名单内链接点击后在新标签页打开 |
 
 ## MCP 远程接入
 

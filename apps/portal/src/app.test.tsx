@@ -264,7 +264,9 @@ describe("portal 路由守卫与主流程", () => {
 
     const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
     expect(frame.tagName).toBe("IFRAME");
-    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+    );
     expect(frame.srcdoc).toContain("window.vibeQuery");
     expect(frame.srcdoc).toContain("q_kpi");
     // 导出按钮已注入报表（悬停可见），宿主容器挂 vibe-report-host 类供全屏/悬停显隐样式命中
