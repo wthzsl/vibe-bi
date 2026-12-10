@@ -18,6 +18,9 @@ interface ExportDef {
   queries?: string[];
 }
 
+/** 顶部工具条高度：与分享页底部状态条同规格，工具不压在报表内容上 */
+const TOOLBAR_HEIGHT = 36;
+
 export function DashboardPage() {
   const { message } = App.useApp();
   const { reportKey = "" } = useParams();
@@ -123,7 +126,7 @@ export function DashboardPage() {
         aria-label="报表加载中"
         style={{
           padding: SPACE.xl,
-          height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+          height: `calc(100vh - ${LAYOUT.headerHeight}px - ${TOOLBAR_HEIGHT}px)`,
           overflow: "hidden",
         }}
       >
@@ -161,101 +164,109 @@ export function DashboardPage() {
   }
 
   return (
-    // 满屏托管：不再套页面标题栏，报表资产本身带标题；高度扣除门户顶栏 64px，
-    // 否则 100vh 会把报表底部顶出屏幕出现整页滚动条
+    // 报表资产自带标题区，门户不再叠标题；顶部只留一条 36px 工具条放返回/全屏。
+    // 工具条占据独立一行、不覆盖 iframe，避免像悬浮键那样压住报表的橙色标题。
     <div
-      ref={hostRef}
-      className="vibe-report-host"
       style={{
-        position: "relative",
         height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+        display: "flex",
+        flexDirection: "column",
         background: "var(--vb-card)",
       }}
     >
-      {/* 工具默认半透明、悬停变清晰：返回在左上、全屏在右上，
-          不再用「≡」冒充返回键，也不把两个按钮堆在报表右缘挡内容 */}
-      <iframe
-        ref={frameRef}
-        title={asset.entry}
-        srcDoc={srcdoc}
-        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+      <div
         style={{
-          width: "100%",
-          height: "100%",
-          border: "none",
-          display: "block",
-          background: "var(--vb-card)",
-        }}
-      />
-      <Button
-        className="vibe-report-tools"
-        size="small"
-        onClick={() => void navigate("/")}
-        title="返回报表目录"
-        aria-label="返回报表目录"
-        style={{
-          position: "absolute",
-          top: 12,
-          left: 12,
-          zIndex: 10,
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          height: 28,
-          padding: "0 10px",
-        }}
-      >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M15 18l-6-6 6-6" />
-        </svg>
-        <span style={{ fontSize: 12 }}>返回目录</span>
-      </Button>
-      <Button
-        className="vibe-report-tools"
-        size="small"
-        onClick={toggleFull}
-        title="全屏（Esc 退出）"
-        aria-label="全屏"
-        style={{
-          position: "absolute",
-          top: 12,
-          right: 12,
-          zIndex: 10,
-          padding: 0,
-          width: 28,
-          height: 28,
+          height: TOOLBAR_HEIGHT,
+          flex: "none",
           display: "flex",
           alignItems: "center",
-          justifyContent: "center",
+          justifyContent: "space-between",
+          padding: `0 ${SPACE.sm}px`,
+          borderBottom: "1px solid var(--vb-border)",
         }}
       >
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+        <Button
+          type="text"
+          size="small"
+          onClick={() => void navigate("/")}
+          title="返回报表目录"
+          aria-label="返回报表目录"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 4,
+            height: 28,
+            paddingInline: SPACE.sm,
+          }}
         >
-          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
-          <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-          <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
-        </svg>
-      </Button>
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          <span style={{ fontSize: 12 }}>返回目录</span>
+        </Button>
+        <Button
+          type="text"
+          size="small"
+          onClick={toggleFull}
+          title="全屏（Esc 退出）"
+          aria-label="全屏"
+          style={{
+            width: 28,
+            height: 28,
+            padding: 0,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+            <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+            <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+          </svg>
+        </Button>
+      </div>
+      {/* 全屏只包 iframe 区域，工具条随之消失，按 Esc 退出 */}
+      <div
+        ref={hostRef}
+        className="vibe-report-host"
+        style={{ position: "relative", flex: 1, minHeight: 0, background: "var(--vb-card)" }}
+      >
+        <iframe
+          ref={frameRef}
+          title={asset.entry}
+          srcDoc={srcdoc}
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          style={{
+            width: "100%",
+            height: "100%",
+            border: "none",
+            display: "block",
+            background: "var(--vb-card)",
+          }}
+        />
+      </div>
     </div>
   );
 }
