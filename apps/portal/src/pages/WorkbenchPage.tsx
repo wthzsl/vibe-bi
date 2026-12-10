@@ -1,6 +1,7 @@
 /**
- * 开发者工作台：四步上手指引 + 我的作品列表（状态：已上线 / 已下线）。
- * 只面向 developer / admin；数据复用报表列表接口，按 owner_id 过滤出「我的作品」。
+ * 开发者工作台：我的报表列表（状态：已上线 / 已下线）+ 四步上手指引。
+ * 列表优先；指引只在还没有作品时自动展开，平时收在列表下方，不占首屏。
+ * 只面向 developer / admin；数据复用报表列表接口，按 owner_id 过滤出「我的报表」。
  */
 import { App, Button, Card, Collapse, Space, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -25,19 +26,33 @@ export function WorkbenchPage() {
   const navigate = useNavigate();
   const [items, setItems] = useState<DashboardSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setItems(await api.listDashboards());
       setError(null);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch {
+      setError("报表加载失败，请稍后重试");
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const mine = (items ?? []).filter(
+    (item) => item.status !== "archived" && item.owner_id === profile?.id,
+  );
+
+  // 数据到位后再决定指引开合：只有还没有作品的人才默认展开
+  useEffect(() => {
+    if (items === null) return;
+    const count = items.filter(
+      (item) => item.status !== "archived" && item.owner_id === profile?.id,
+    ).length;
+    setGuideOpen(count === 0);
+  }, [items, profile?.id]);
 
   const publish = async (item: DashboardSummary) => {
     try {
@@ -49,9 +64,6 @@ export function WorkbenchPage() {
     }
   };
 
-  const mine = (items ?? []).filter(
-    (item) => item.status !== "archived" && item.owner_id === profile?.id,
-  );
   const online = mine.filter((item) => reportStatusMeta(item).text === "已上线").length;
   const offline = mine.length - online;
 
@@ -64,6 +76,15 @@ export function WorkbenchPage() {
     null,
     2,
   );
+
+  const copyConfig = async () => {
+    try {
+      await navigator.clipboard.writeText(mcpConfig);
+      message.success("MCP 配置已复制");
+    } catch {
+      message.error("复制失败，请手动选中配置复制");
+    }
+  };
 
   const guide = (
     <Space direction="vertical" size={SPACE.sm} style={{ width: "100%" }}>
@@ -97,6 +118,9 @@ export function WorkbenchPage() {
       >
         {mcpConfig}
       </pre>
+      <Button size="small" onClick={() => void copyConfig()}>
+        复制配置
+      </Button>
 
       <Text strong style={{ marginTop: SPACE.sm }}>
         3. {STEP_TITLES[2]}
@@ -118,13 +142,9 @@ export function WorkbenchPage() {
 
   const columns: ColumnsType<DashboardSummary> = [
     {
-      title: "作品",
+      title: "报表",
       dataIndex: "name",
-      render: (name: string, item) => (
-        <Typography.Link onClick={() => void navigate(`/dashboards/${item.report_key}`)}>
-          {name}
-        </Typography.Link>
-      ),
+      render: (name: string) => <Typography.Text>{name}</Typography.Text>,
     },
     {
       title: "状态",
@@ -176,29 +196,32 @@ export function WorkbenchPage() {
   return (
     <PageShell>
       <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
-        <Card title="第一次做看板？按四步来">
-          <Collapse
-            ghost
-            defaultActiveKey={mine.length === 0 ? ["guide"] : []}
-            items={[{ key: "guide", label: "展开 / 收起上手指引", children: guide }]}
-          />
-        </Card>
+        <div>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            工作台
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            管理你做的报表：打开查看、发布上线，或按下方四步做第一张。
+          </Typography.Text>
+        </div>
 
         <Card
-          title="我的作品"
+          title="我的报表"
           extra={
-            <Space size={SPACE.lg}>
-              <Text type="secondary">全部 {mine.length}</Text>
-              <Text type="secondary">已上线 {online}</Text>
-              <Text type="secondary">未上线 {offline}</Text>
-            </Space>
+            items === null ? undefined : (
+              <Space size={SPACE.lg}>
+                <Text type="secondary">全部 {mine.length}</Text>
+                <Text type="secondary">已上线 {online}</Text>
+                <Text type="secondary">已下线 {offline}</Text>
+              </Space>
+            )
           }
         >
           <PageState
             loading={items === null}
             error={error}
             empty={mine.length === 0}
-            emptyText="还没有作品，按上面四步开始做第一张报表"
+            emptyText="还没有报表，按下方四步上手指引做第一张"
           >
             <Table
               rowKey="report_key"
@@ -209,6 +232,13 @@ export function WorkbenchPage() {
             />
           </PageState>
         </Card>
+
+        <Collapse
+          ghost
+          activeKey={guideOpen ? ["guide"] : []}
+          onChange={(keys) => setGuideOpen((Array.isArray(keys) ? keys : [keys]).length > 0)}
+          items={[{ key: "guide", label: "第一次做看板？查看四步上手指引", children: guide }]}
+        />
       </Space>
     </PageShell>
   );
