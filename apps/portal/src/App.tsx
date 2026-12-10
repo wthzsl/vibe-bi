@@ -6,6 +6,7 @@ import { Button, Layout, Menu, Spin, Space, Typography } from "antd";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./auth";
+import { BrandLogo } from "./components/BrandLogo";
 import { RoleTag } from "./components/RoleTag";
 import { AdminPage } from "./pages/AdminPage";
 import { CatalogPage } from "./pages/CatalogPage";
@@ -47,9 +48,12 @@ function PortalLayout() {
           gap: SPACE.xl,
         }}
       >
-        <Typography.Text strong style={{ fontSize: 16 }}>
-          Vibe-BI 报表平台
-        </Typography.Text>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: SPACE.sm }}>
+          <BrandLogo size={20} />
+          <Typography.Text strong style={{ fontSize: 16 }}>
+            Vibe-BI 报表平台
+          </Typography.Text>
+        </span>
         <Menu
           mode="horizontal"
           selectedKeys={[selected]}

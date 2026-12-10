@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { SESSION_EXPIRED_KEY, useAuth } from "../auth";
+import { BrandLogo } from "../components/BrandLogo";
 import { LAYOUT, SPACE } from "../theme/layout";
 import { useTheme } from "../theme/ThemeProvider";
 
@@ -131,9 +132,19 @@ export function LoginPage() {
           width: `min(${LAYOUT.authCardWidth}px, calc(100vw - ${LAYOUT.pagePadding * 2}px))`,
         }}
       >
-        <Typography.Title level={4} style={{ marginTop: 0, marginBottom: SPACE.xl }}>
-          Vibe-BI 报表平台
-        </Typography.Title>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: SPACE.sm,
+            marginBottom: SPACE.xl,
+          }}
+        >
+          <BrandLogo size={26} />
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            Vibe-BI 报表平台
+          </Typography.Title>
+        </div>
 
         {expired && (
           <Alert

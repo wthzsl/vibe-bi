@@ -103,6 +103,12 @@ export const FONT_MONO =
 /** 圆角基准：上游 --radius 为 .625rem */
 export const RADIUS = 10;
 
+/** 品牌标识色：单一蓝色渐变，只用于 logo，不参与语义色板 */
+export const BRAND = {
+  from: "hsl(232 100% 74%)",
+  to: "hsl(233 99% 65%)",
+} as const;
+
 export const SHADOWS: Record<ThemeMode, { card: string; hover: string }> = {
   light: {
     card: "0 1px 3px 0 rgb(0 0 0 / .04)",

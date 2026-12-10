@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api, type SharedReport } from "../api";
+import { BrandLogo } from "../components/BrandLogo";
 import { buildSrcdoc } from "../reportBridge";
 import { SPACE } from "../theme/layout";
 
@@ -178,9 +179,12 @@ export function SharePage() {
           borderTop: "1px solid var(--vb-border)",
         }}
       >
-        <Typography.Text strong style={{ fontSize: 13 }}>
-          Vibe-BI 报表平台
-        </Typography.Text>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: SPACE.xs }}>
+          <BrandLogo size={16} />
+          <Typography.Text strong style={{ fontSize: 13 }}>
+            Vibe-BI 报表平台
+          </Typography.Text>
+        </span>
         <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           分享链接 · 只读
           {report.expires_at ? ` · ${report.expires_at.slice(0, 10)} 到期` : ""}
