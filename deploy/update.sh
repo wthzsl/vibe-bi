@@ -120,7 +120,8 @@ step "5/5 重启服务并自检"
 sudo systemctl restart "$SERVICE"
 
 # 端口以 server/.env 为准：PORT 主端口；HTTPS_PORT 为空时 PORT 的协议由 TLS_CERT 决定
-env_get() { grep -E "^$1=" server/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r'; }
+# 变量缺失时 grep 退出码为 1，pipefail + set -e 会直接中断脚本，这里吞掉非零退出码
+env_get() { grep -E "^$1=" server/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r' || true; }
 PORT=$(env_get PORT); PORT=${PORT:-8080}
 HTTPS_PORT=$(env_get HTTPS_PORT)
 TLS_CERT=$(env_get TLS_CERT)
