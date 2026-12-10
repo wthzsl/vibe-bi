@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api, type SharedReport } from "../api";
-import { buildSrcdoc, friendlyQueryError } from "../reportBridge";
+import { buildSrcdoc } from "../reportBridge";
 import { SPACE } from "../theme/layout";
 
 const BAR_HEIGHT = 36;
@@ -74,7 +74,11 @@ export function SharePage() {
         );
         reply({ id: data.id, ok: true, rows });
       } catch (err: unknown) {
-        reply({ id: data.id, ok: false, error: friendlyQueryError(err) });
+        reply({
+          id: data.id,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     }
     window.addEventListener("message", onMessage);

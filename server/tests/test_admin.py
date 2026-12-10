@@ -132,7 +132,7 @@ async def test_admin_create_user_and_login(client: AsyncClient, make_user) -> No
     )
     assert login.status_code == 200
 
-    # 建号默认写入数据范围 ALL，否则带行级过滤的报表一打开就被拒
+    # 建号默认写入数据范围 ALL（当前平台未启用数据权限，缺省即全部）
     me = await client.get(
         "/api/auth/me",
         headers={"Authorization": f"Bearer {login.json()['access_token']}"},

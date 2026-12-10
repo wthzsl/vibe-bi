@@ -94,9 +94,10 @@ def test_row_filter_all_exempt() -> None:
     assert "1=1" in q.sql
 
 
-def test_missing_attr_denied() -> None:
-    with pytest.raises(QueryValidationError, match="行级权限属性"):
-        _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}", attrs={})
+def test_missing_attr_treated_as_all() -> None:
+    # 未配置数据范围按全部数据处理（当前平台未启用数据权限）
+    q = _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}", attrs={})
+    assert "1=1" in q.sql
 
 
 def test_undeclared_row_filter_denied() -> None:

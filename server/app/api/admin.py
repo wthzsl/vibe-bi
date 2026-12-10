@@ -130,7 +130,7 @@ async def create_user(
     db.add(user)
     await db.flush()
     db.add(UserRole(user_id=user.id, role_id=role.id))
-    # 建号即写入数据范围：缺省 ALL，否则带行级过滤的报表一打开就会被拒；
+    # 建号即写入数据范围：缺省 ALL（当前未启用数据权限，缺省即全部）；
     # 工号既是登录名也是属性，行级过滤/可见范围都按它匹配
     scope = (payload.data_scope or "").strip() or "ALL"
     # 部门名称能映射到代码时优先用部门代码，与后续在属性里改部门保持一致

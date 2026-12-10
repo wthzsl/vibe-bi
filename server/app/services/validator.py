@@ -5,7 +5,7 @@
 - 表级权限交给 Doris 只读账号本身（库内存不存在、授没授权由账号决定）
 - DML/DDL 关键字一律拒绝
 - 行级过滤使用参数化绑定（%s），禁止字符串拼接
-- 用户缺少行级属性时直接拒绝查询（宁可报错不可越权）
+- 用户未配置行级属性时按全部数据处理（当前平台未启用数据权限）
 """
 
 from __future__ import annotations
@@ -72,8 +72,7 @@ def _inject_row_filters(
 ) -> tuple[str, list]:
     """把 {{row_filter:field}} 替换为参数化 IN 条件。
 
-    - 属性值 ALL 表示豁免（替换 1=1）
-    - 属性缺失直接拒绝（不可越权）
+    - 属性值 ALL 或缺省表示豁免（替换 1=1）；当前平台未启用数据权限
     - 支持逗号分隔多值
     """
     by_field = {rf["field"]: rf for rf in row_filters}
@@ -87,10 +86,8 @@ def _inject_row_filters(
         if rule is None:
             raise QueryValidationError(f"SQL 使用了未声明的行级过滤字段: {field}")
 
-        value = user_attrs.get(_attr_key(rule["source"]))
-        if value is None or str(value).strip() == "":
-            raise QueryValidationError(f"当前用户缺少行级权限属性: {_attr_key(rule['source'])}")
-        if str(value).strip().upper() == "ALL":
+        value = str(user_attrs.get(_attr_key(rule["source"])) or "").strip()
+        if value == "" or value.upper() == "ALL":
             return "1=1"
 
         values = [v.strip() for v in str(value).split(",") if v.strip()]

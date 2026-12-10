@@ -114,15 +114,6 @@ export const BRIDGE_SCRIPT = `
 })();
 </script>`;
 
-/** 把服务端内部错误翻译成业务同事能看懂的提示；未命中原样返回。 */
-export function friendlyQueryError(err: unknown): string {
-  const text = err instanceof Error ? err.message : String(err);
-  if (text.includes("缺少行级权限属性")) {
-    return "账号未配置数据范围，请联系管理员";
-  }
-  return text;
-}
-
 /** 拼出 iframe srcdoc：桥接脚本 + 自包含 HTML（报表内相对链接一律开新窗口） */
 export function buildSrcdoc(html: string, exportQueries: string[]): string {
   const bridge = BRIDGE_SCRIPT.replace("__VIBE_EXPORT_QUERIES__", JSON.stringify(exportQueries));

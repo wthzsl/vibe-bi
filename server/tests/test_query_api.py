@@ -168,16 +168,19 @@ async def test_blocked_keyword_400(wired_client: AsyncClient, make_user, db_sess
     assert "关键字" in resp.json()["detail"]
 
 
-async def test_missing_attr_denied_400(wired_client: AsyncClient, make_user) -> None:
+async def test_missing_attr_treated_as_all(
+    wired_client: AsyncClient, fake_gateway: FakeGateway, make_user
+) -> None:
     user = await make_user("no_attr", "viewer")
     headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    # 参数与其它用例错开，避免命中同一份查询缓存
     resp = await wired_client.post(
         "/api/query",
-        json={"report_id": "sales", "query_id": "q_sales", "params": {"start": "x"}},
+        json={"report_id": "sales", "query_id": "q_sales", "params": {"start": "2026-12-01"}},
         headers=headers,
     )
-    assert resp.status_code == 400
-    assert "行级权限属性" in resp.json()["detail"]
+    assert resp.status_code == 200
+    assert "1=1" in fake_gateway.calls[0][0]
 
 
 async def test_all_attr_exempt(

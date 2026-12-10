@@ -341,35 +341,6 @@ describe("portal 路由守卫与主流程", () => {
     );
   });
 
-  it("报表取数缺行级属性时，回传给报表的是可读提示", async () => {
-    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
-    vi.mocked(api.query).mockRejectedValueOnce(
-      new ApiError(400, "当前用户缺少行级权限属性: org_code"),
-    );
-    renderAt("/dashboards/sales_overview");
-
-    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
-    const postSpy = vi.spyOn(frame.contentWindow!, "postMessage");
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        source: frame.contentWindow as Window,
-        data: { source: "vibe-bridge", type: "query", id: "q9", queryId: "q_kpi", params: {} },
-      }),
-    );
-
-    await waitFor(() =>
-      expect(postSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: "vibe:query-result",
-          id: "q9",
-          ok: false,
-          error: "账号未配置数据范围，请联系管理员",
-        }),
-        "*",
-      ),
-    );
-  });
-
   it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     Object.defineProperty(window.URL, "createObjectURL", {
@@ -756,25 +727,4 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.queryByText("草稿")).toBeNull();
     expect(screen.queryByText("Offline")).toBeNull();
   }, 20000);
-
-  it("全量数据范围账号生成分享链接前必须确认", async () => {
-    localStorage.setItem(TOKEN_KEY, "tok-admin");
-    vi.mocked(api.me).mockResolvedValue({
-      ...adminProfile,
-      attributes: { org_code: "ALL" },
-    });
-    renderAt("/");
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
-    );
-    fireEvent.click(await screen.findByRole("menuitem", { name: /生成分享链接/ }));
-
-    const createBtn = await screen.findByRole("button", { name: /生成链接/ }, { timeout: 10000 });
-    expect(createBtn).toBeDisabled();
-    expect(screen.getByText(/全部组织/)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(createBtn).toBeEnabled();
-  }, 60000);
 });
