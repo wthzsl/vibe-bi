@@ -21,6 +21,23 @@
   opacity: 1;
 }
 
+/* 报表页悬浮工具：默认半透明，悬停变清晰；全屏时隐藏（Esc 退出） */
+.vb-float-tools {
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.vb-float-tools:hover,
+.vb-float-tools:focus-within {
+  opacity: 1;
+}
+
+.vibe-report-host:fullscreen .vb-float-tools,
+.vibe-share-host:fullscreen .vb-float-tools {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 /* 窄屏顶栏不再展示姓名文字，头像下拉里仍能看到 */
 @media (max-width: 640px) {
   .vb-user-name {

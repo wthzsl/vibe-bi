@@ -18,9 +18,6 @@ interface ExportDef {
   queries?: string[];
 }
 
-/** 顶部工具条高度：与分享页底部状态条同规格，工具不压在报表内容上 */
-const TOOLBAR_HEIGHT = 36;
-
 export function DashboardPage() {
   const { message } = App.useApp();
   const { reportKey = "" } = useParams();
@@ -126,7 +123,7 @@ export function DashboardPage() {
         aria-label="报表加载中"
         style={{
           padding: SPACE.xl,
-          height: `calc(100vh - ${LAYOUT.headerHeight}px - ${TOOLBAR_HEIGHT}px)`,
+          height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
           overflow: "hidden",
         }}
       >
@@ -164,44 +161,50 @@ export function DashboardPage() {
   }
 
   return (
-    // 报表资产自带标题区，门户不再叠标题；顶部只留一条 36px 工具条放返回/全屏。
-    // 工具条占据独立一行、不覆盖 iframe，避免像悬浮键那样压住报表的橙色标题。
+    // 报表资产自带标题区，门户不再叠标题；操作键做成半透明悬浮：
+    // 返回目录放左下角避开报表顶部标题，全屏放右下角，悬停变清晰。
     <div
+      ref={hostRef}
+      className="vibe-report-host"
       style={{
+        position: "relative",
         height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
-        display: "flex",
-        flexDirection: "column",
         background: "var(--vb-card)",
       }}
     >
-      <div
+      <iframe
+        ref={frameRef}
+        title={asset.entry}
+        srcDoc={srcdoc}
+        sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
         style={{
-          height: TOOLBAR_HEIGHT,
-          flex: "none",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: `0 ${SPACE.sm}px`,
-          borderBottom: "1px solid var(--vb-border)",
+          width: "100%",
+          height: "100%",
+          border: "none",
+          display: "block",
+          background: "var(--vb-card)",
         }}
+      />
+      <div
+        className="vb-float-tools"
+        style={{ position: "absolute", left: SPACE.md, bottom: SPACE.md, zIndex: 10 }}
       >
         <Button
-          type="text"
-          size="small"
           onClick={() => void navigate("/")}
           title="返回报表目录"
           aria-label="返回报表目录"
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: 4,
-            height: 28,
-            paddingInline: SPACE.sm,
+            gap: 6,
+            height: 34,
+            paddingInline: SPACE.md,
+            borderRadius: 17,
           }}
         >
           <svg
-            width="13"
-            height="13"
+            width="15"
+            height="15"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -212,26 +215,30 @@ export function DashboardPage() {
           >
             <path d="M15 18l-6-6 6-6" />
           </svg>
-          <span style={{ fontSize: 12 }}>返回目录</span>
+          <span style={{ fontSize: 13 }}>返回目录</span>
         </Button>
+      </div>
+      <div
+        className="vb-float-tools"
+        style={{ position: "absolute", right: SPACE.md, bottom: SPACE.md, zIndex: 10 }}
+      >
         <Button
-          type="text"
-          size="small"
           onClick={toggleFull}
           title="全屏（Esc 退出）"
           aria-label="全屏"
           style={{
-            width: 28,
-            height: 28,
+            width: 38,
+            height: 38,
             padding: 0,
+            borderRadius: 19,
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
           }}
         >
           <svg
-            width="13"
-            height="13"
+            width="17"
+            height="17"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -246,26 +253,6 @@ export function DashboardPage() {
             <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
           </svg>
         </Button>
-      </div>
-      {/* 全屏只包 iframe 区域，工具条随之消失，按 Esc 退出 */}
-      <div
-        ref={hostRef}
-        className="vibe-report-host"
-        style={{ position: "relative", flex: 1, minHeight: 0, background: "var(--vb-card)" }}
-      >
-        <iframe
-          ref={frameRef}
-          title={asset.entry}
-          srcDoc={srcdoc}
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          style={{
-            width: "100%",
-            height: "100%",
-            border: "none",
-            display: "block",
-            background: "var(--vb-card)",
-          }}
-        />
       </div>
     </div>
   );

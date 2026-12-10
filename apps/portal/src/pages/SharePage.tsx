@@ -128,10 +128,11 @@ export function SharePage() {
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
-      {/* 报表区不放任何悬浮键，全屏入口收进底部状态条 */}
+      {/* 全屏只包 iframe（不含底部状态条）：浏览器 F11/Esc 仍然可用，与登录态体验一致 */}
       <div
         ref={hostRef}
-        style={{ flex: 1, minHeight: 0, background: "var(--vb-card)" }}
+        className="vibe-share-host"
+        style={{ position: "relative", flex: 1, minHeight: 0, background: "var(--vb-card)" }}
       >
         <iframe
           ref={frameRef}
@@ -146,6 +147,47 @@ export function SharePage() {
             background: "var(--vb-card)",
           }}
         />
+        <div
+          className="vb-float-tools"
+          style={{
+            position: "absolute",
+            top: "50%",
+            right: SPACE.sm,
+            transform: "translateY(-50%)",
+            zIndex: 10,
+          }}
+        >
+          <Button
+            onClick={toggleFull}
+            title="全屏（Esc 退出）"
+            aria-label="全屏"
+            style={{
+              width: 38,
+              height: 38,
+              padding: 0,
+              borderRadius: 19,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+              <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </Button>
+        </div>
       </div>
       {/* 状态条贴底：报表自身顶部已有标题，压在上面会和报表头打架 */}
       <div
@@ -167,43 +209,10 @@ export function SharePage() {
             Vibe-BI 报表平台
           </Typography.Text>
         </span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: SPACE.xs }}>
-          <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-            分享链接 · 只读
-            {report.expires_at ? ` · ${formatDate(report.expires_at)} 到期` : ""}
-          </Typography.Text>
-          <Button
-            type="text"
-            size="small"
-            onClick={toggleFull}
-            title="全屏（Esc 退出）"
-            aria-label="全屏"
-            style={{
-              padding: 0,
-              width: 24,
-              height: 24,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
-              <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-              <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
-            </svg>
-          </Button>
-        </span>
+        <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+          分享链接 · 只读
+          {report.expires_at ? ` · ${formatDate(report.expires_at)} 到期` : ""}
+        </Typography.Text>
       </div>
     </div>
   );
