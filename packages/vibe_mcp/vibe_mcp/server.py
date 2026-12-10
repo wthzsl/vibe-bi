@@ -9,7 +9,7 @@
 工具清单：
 - 工作区：list_reports / create_report / list_files / read_file / write_file
 - 取数开发：list_tables / describe_table / run_query（实时查 Doris 元数据与试跑 SQL）
-- 发布链：save_version / publish（复用平台校验与审计）
+- 保存链：save_version（复用平台校验与审计；保存后报表回到下线，上线到门户点）
 - 预览：preview_url（草稿 + 样例数据，浏览器直接打开）
 """
 
@@ -68,7 +68,7 @@ def _request(
         if resp.status_code == 403:
             raise ToolError(
                 "账号权限不足：令牌继承你账号的角色（查看者 / 开发者 / 管理员），"
-                "请确认账号具备开发与发布权限。原始信息：" + str(detail)
+                "请确认账号具备开发与保存权限。原始信息：" + str(detail)
             )
         raise ToolError(f"平台接口 {method} {path} 返回 {resp.status_code}: {detail}")
     return resp.json() if resp.content else {}
@@ -129,9 +129,10 @@ def create_server() -> MCPServer:
 
     @mcp.tool()
     def save_version(ctx: Context, report_key: str, note: str | None = None) -> dict:
-        """把云端工作区的 asset.json + index.html 上传保存为新版本（不自动发布）。
+        """把云端工作区的 asset.json + index.html 上传保存为新版本。
 
-        平台会校验取数契约并静态扫描页面，通过后追加版本快照。
+        平台会校验取数契约并静态扫描页面，通过后追加快照；保存后报表为下线状态，
+        需要业务用户看到时到门户点「上线」。
         """
         manifest = _request(ctx, "GET", f"/api/workspace/{report_key}/files/asset.json")["content"]
         html = _request(ctx, "GET", f"/api/workspace/{report_key}/files/index.html")["content"]
@@ -139,14 +140,6 @@ def create_server() -> MCPServer:
         if note:
             body["note"] = note
         return _request(ctx, "PUT", f"/api/dashboards/{report_key}/asset", body)
-
-    @mcp.tool()
-    def publish(ctx: Context, report_key: str, version_id: int | None = None) -> dict:
-        """发布看板：把指定版本（默认最新）设为线上版本，业务用户即可访问。"""
-        body: dict = {}
-        if version_id is not None:
-            body["version_id"] = version_id
-        return _request(ctx, "POST", f"/api/dashboards/{report_key}/publish", body)
 
     @mcp.tool()
     def preview_url(ctx: Context, report_key: str) -> str:

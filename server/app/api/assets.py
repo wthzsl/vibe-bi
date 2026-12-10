@@ -1,6 +1,6 @@
-"""报表资产 API：HTML 资产上传（版本快照）、发布版取用、按 id 回源 HTML。
+"""报表资产 API：HTML 资产上传（版本快照）、当前版本取用、按 id 回源 HTML。
 
-manifest（queries/row_filters/models/export）仍走 dashboards 的保存发布链路；
+manifest（queries/row_filters/models/export）仍走 dashboards 的保存链路；
 本模块只负责自包含 HTML 资产的存储与取用，权限判定复用 dashboard_service。
 """
 
@@ -52,7 +52,7 @@ async def upload_asset(
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则追加新版本快照（不自动发布）。"""
+    """上传 HTML 资产：校验 manifest + 静态扫描页面，通过则保存新版本（自动回到下线）。"""
     dashboard = await _get_owned_editable(db, report_key, user)
 
     try:
@@ -89,10 +89,7 @@ async def get_asset(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """取资产：已发布返回线上版本；未发布草稿仅作者/管理员可预览最新快照。
-
-    业务用户对未发布报表在 can_view 阶段即被拒绝，拿到的是 403 而非草稿内容。
-    """
+    """取资产：返回当前保存版本；业务用户只有报表已上线才能取到。"""
     dashboard = await db.scalar(select(Dashboard).where(Dashboard.report_key == report_key))
     if dashboard is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="报表不存在")
@@ -101,11 +98,8 @@ async def get_asset(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该报表")
 
     version = await svc.current_version(db, dashboard)
-    if version is None and dashboard.status == "active":
-        # 未发布草稿：can_view 已放行作者/管理员，这里回退到最新快照供平台内预览
-        version = await svc.latest_version(db, dashboard.id)
     if version is None or not version.asset_html:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表尚未发布可用资产")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表还没有保存版本")
 
     manifest = json.loads(version.config_json)
     return {
@@ -122,7 +116,7 @@ async def get_asset_raw(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """按 id 直接回源发布版 HTML（demo 托管入口，不含 CSP 头）。"""
+    """按 id 直接回源当前版本 HTML（demo 托管入口，不含 CSP 头）。"""
     dashboard = await db.scalar(select(Dashboard).where(Dashboard.report_key == report_key))
     if dashboard is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="报表不存在")
@@ -132,6 +126,6 @@ async def get_asset_raw(
 
     version = await svc.current_version(db, dashboard)
     if version is None or not version.asset_html:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表尚未发布可用资产")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表还没有保存版本")
 
     return Response(content=version.asset_html, media_type="text/html; charset=utf-8")

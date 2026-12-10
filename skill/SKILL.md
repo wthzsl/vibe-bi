@@ -1,7 +1,7 @@
 # vibe-bi 报表开发 Skill（AI 操作手册）
 
 > 本文件是给 AI 编码工具（Qoder / Claude Code 等）的项目级说明书。
-> 平台定位：**AI 生成报表的约束与发布协议** —— 不约束你画什么，只约束报表能拿到什么数据。
+> 平台定位：**AI 生成报表的约束与上线协议** —— 不约束你画什么，只约束报表能拿到什么数据。
 
 ## 你是谁、在干什么
 
@@ -26,7 +26,7 @@
 
 - `asset.json`：数据契约 manifest（结构见下，JSON Schema：`skill/references/dashboard.schema.json`，由 `server/scripts/export_schema.py` 从 `server/app/schemas/dashboard.py` 导出，勿手改）。
 - `index.html`：自包含可视化页面，运行时通过 `window.vibeQuery(queryId, params)` 取数。
-- `sample_data.json`：脱敏样例，仅供本地静态预览，不参与发布。
+- `sample_data.json`：脱敏样例，仅供本地静态预览，不上传平台。
 
 ### manifest 关键字段
 
@@ -41,7 +41,7 @@
 
 ## 页面如何取数（window.vibeQuery 桥接）
 
-平台把发布版 HTML 放进 `sandbox="allow-scripts"` 的 iframe，并向页面注入 `window.vibeQuery`：
+平台把当前上线版本的 HTML 放进 `sandbox="allow-scripts"` 的 iframe，并向页面注入 `window.vibeQuery`：
 
 ```js
 // queryId 对应 manifest.queries 的键；params 对应 query.params 声明的变量
@@ -62,11 +62,11 @@ const rows = await window.vibeQuery("q_kpi", { month: "2026-10" });
 
 ## 报表开发工作流
 
-两个阶段：**本地狂改（秒级迭代）→ 平台定稿发布（只走一次）**。不要每改一行都过一遍平台。
+两个阶段：**本地狂改（秒级迭代）→ 平台定稿上线（只走一次）**。不要每改一行都过一遍平台。
 
 ### 阶段 0 建报表（开发者定）
 
-`create_report(report_key, name)`。`report_key` 全小写字母/数字/下划线，**发布后即成为 URL 一部分，不可改**，必须由开发者命名，AI 不自行起名。
+`create_report(report_key, name)`。`report_key` 全小写字母/数字/下划线，**上线后即成为 URL 一部分，不可改**，必须由开发者命名，AI 不自行起名。
 
 ### 阶段 1 定数据契约（开发者确认）
 
@@ -93,20 +93,20 @@ pnpm dev:preview        # http://127.0.0.1:5180
 
 保存文件后 iframe 1 秒内自动重载；页面 JS 报错与 `vibeQuery` 失败会以红色浮层显示在 iframe 底部。
 
-> **验口径用 MCP 的 `run_query`。** 它走平台的只读账号、单语句校验与 LIMIT 护栏，和发布后的执行路径一致；不要用本地脚本直连 Doris，避免「本地能跑、线上被拒」。
+> **验口径用 MCP 的 `run_query`。** 它走平台的只读账号、单语句校验与 LIMIT 护栏，和上线后的执行路径一致；不要用本地脚本直连 Doris，避免「本地能跑、线上被拒」。
 
 ### 阶段 4 定稿存档
 
-`write_file` 上传三个文件 → `save_version(report_key, note)` 存为版本（平台校验 manifest + 扫描 HTML，不对外生效）。
+`write_file` 上传文件 → `save_version(report_key, note)` 存为版本。平台会校验 manifest + 扫描 HTML；**保存后报表自动回到下线**，业务用户看不到。
 
-### 阶段 5 发布（开发者下达指令）
+### 阶段 5 上线（开发者下达指令）
 
-`publish(report_key)` 才对外生效。**未获开发者明确指令，不得执行 publish。** 发布后业务用户立即可见。
+平台只有「已上线 / 已下线」两种状态，MCP 没有发布工具：由开发者到门户「报表目录」卡片菜单点「上线」才对外生效。**未获开发者明确指令，不得自行上线。** 上线后业务用户立即可见。
 
 版本与上下线两条约束（AI 需要知道的平台行为）：
 
-- 留存：每次发布/回滚后，单张报表只保留最近 `VERSION_RETENTION` 个版本快照（默认 5，含线上版本），更早的版本物理删除；回滚目标不在留存内会直接 404。
-- 状态：门户可对已上线报表执行「下线」（`status=offline`，指针保留）；下线后业务用户与取数网关立即拒绝（开发者仍可见），`publish` 会把状态改回上线。
+- 留存：每次保存/回滚后，单张报表只保留最近 `VERSION_RETENTION` 个版本快照（默认 5，含当前版本），更早的版本物理删除；回滚目标不在留存内会直接 404。
+- 状态：保存与回滚都会把报表置为下线（`status=offline`，指针指向新版本）；下线后业务用户与取数网关立即拒绝（开发者仍可见），再上线只切状态、不动版本。
 
 ### 远程草稿预览（不装本地预览器时的兜底）
 
@@ -120,8 +120,8 @@ pnpm dev:preview        # http://127.0.0.1:5180
 1. 建目录 `reports/<报表id>/`：写 `asset.json`（manifest）+ `index.html`（自包含页面）+ `sample_data.json`（可选预览样例）。
 2. 对照 `skill/references/dashboard.schema.json` 编写 manifest；SQL 只在业务查询里出现，并带行级占位符。
 3. 自检 HTML：无内嵌数据常量、无 SQL 片段、无外部域名引用（这三条正是上传扫描规则）。
-4. 上传保存为版本：`PUT /api/dashboards/<报表id>/asset`（body `{ manifest, html, note? }`）——平台校验 manifest + 扫描 HTML，通过后追加版本快照（不自动发布）。
-5. 发布：走 `dashboards` 发布链路，把某个版本设为当前版本；门户按发布版取用。
+4. 上传保存为版本：`PUT /api/dashboards/<报表id>/asset`（body `{ manifest, html, note? }`）——平台校验 manifest + 扫描 HTML，通过后追加快照并回到下线。
+5. 上线：由开发者在门户点「上线」；平台没有单独的发布接口。
 
 ## 常用命令
 

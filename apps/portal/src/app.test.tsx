@@ -146,7 +146,6 @@ vi.mock("./api", () => {
         is_current: false,
       },
     ]),
-    publish: vi.fn(async () => undefined),
     rollback: vi.fn(async () => undefined),
     currentShare: vi.fn(async () => null),
     saveShare: vi.fn(async () => ({
@@ -259,7 +258,7 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText("登录已过期，请重新登录")).toBeInTheDocument();
   });
 
-  it("报表页以 sandbox iframe 托管发布版 HTML 资产", async () => {
+  it("报表页以 sandbox iframe 托管当前版本 HTML 资产", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     renderAt("/dashboards/sales_overview");
 
@@ -273,24 +272,13 @@ describe("portal 路由守卫与主流程", () => {
     expect(frame.closest(".vibe-report-host")).not.toBeNull();
   });
 
-  it("草稿预览常驻发布入口，点击后调用发布接口", async () => {
+  it("报表页不再出现发布按钮，上线只在目录卡片菜单里", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
-    vi.mocked(api.getDashboard).mockResolvedValue({
-      report_key: SUMMARY.report_key,
-      name: SUMMARY.name,
-      status: "active",
-      visibility_scope: "all",
-      current_version: null,
-      config: CONFIG,
-    });
     renderAt("/dashboards/sales_overview");
 
-    fireEvent.click(await screen.findByRole("button", { name: "发布上线" }));
-
-    await waitFor(() => expect(api.publish).toHaveBeenCalledWith("sales_overview"), {
-      timeout: 10000,
-    });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "发布上线" })).toBeNull());
+    expect(await screen.findByTitle("index.html", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "发布上线" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "发布" })).toBeNull();
   }, 30000);
 
   it("顶部导航「报表目录」始终回到目录列表，看板右缘有回列表的目录键", async () => {
@@ -696,6 +684,32 @@ describe("portal 路由守卫与主流程", () => {
     await waitFor(() => expect(api.adminSyncDepartments).toHaveBeenCalled());
   }, 60000);
 
+  it("已下线报表的菜单里点上线会调用状态接口", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.listDashboards).mockResolvedValueOnce([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "offline",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "all",
+        current_version: 1,
+        updated_at: "2026-12-01T09:30:00",
+      },
+    ]);
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: /上\s*线/ }));
+
+    await waitFor(() => expect(api.updateStatus).toHaveBeenCalledWith("sales_overview", "active"), {
+      timeout: 10000,
+    });
+  }, 90000);
+
   it("工作台上手指引给的是远程 MCP 配置，不再要求本机 vibe-mcp", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
@@ -708,13 +722,13 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.queryByText(/勾选工作区/)).toBeNull();
   }, 60000);
 
-  it("未发布的报表在目录里只显示「已下线」，不再出现草稿和英文状态", async () => {
+  it("没有保存版本的报表在目录里只显示「已下线」，不出现草稿和英文状态", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     vi.mocked(api.listDashboards).mockResolvedValueOnce([
       {
         report_key: "sales_overview",
         name: "销售月度概览",
-        status: "active",
+        status: "offline",
         owner_id: 2,
         owner_name: "示例负责人",
         visibility_scope: "all",

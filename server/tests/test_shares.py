@@ -44,7 +44,7 @@ def fake_gateway() -> FakeGateway:
 
 @pytest.fixture()
 def wired(client: AsyncClient, fake_gateway: FakeGateway):
-    """Doris 用桩；取数读库内已发布版本（去掉文件兜底桩）。"""
+    """Doris 用桩；取数读库内当前版本（去掉文件兜底桩）。"""
     app.dependency_overrides[get_gateway] = lambda: fake_gateway
     app.dependency_overrides.pop(get_dashboard_store, None)
     return client
@@ -54,8 +54,8 @@ def _h(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def _published(client: AsyncClient, make_user, key: str) -> tuple[str, str]:
-    """建报表 → 传 HTML 资产 → 发布，返回 (分享用登录态, report_key)。"""
+async def _online(client: AsyncClient, make_user, key: str) -> tuple[str, str]:
+    """建报表 → 传 HTML 资产 → 上线，返回 (分享用登录态, report_key)。"""
     owner = await make_user(f"{key}-author", "developer")
     token = create_access_token(owner.id)
     await client.post(
@@ -68,12 +68,14 @@ async def _published(client: AsyncClient, make_user, key: str) -> tuple[str, str
         json={"manifest": CONFIG, "html": HTML},
         headers=_h(token),
     )
-    await client.post(f"/api/dashboards/{key}/publish", json={}, headers=_h(token))
+    await client.patch(
+        f"/api/dashboards/{key}/status", json={"status": "active"}, headers=_h(token)
+    )
     return token, key
 
 
 async def test_share_link_serves_html_without_login(wired: AsyncClient, make_user) -> None:
-    token, key = await _published(wired, make_user, "share_a")
+    token, key = await _online(wired, make_user, "share_a")
     created = await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))
     assert created.status_code == 200
     body = created.json()
@@ -90,7 +92,7 @@ async def test_share_link_serves_html_without_login(wired: AsyncClient, make_use
 async def test_share_query_uses_full_developer_permission(
     wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
 ) -> None:
-    token, key = await _published(wired, make_user, "share_b")
+    token, key = await _online(wired, make_user, "share_b")
     creator = (await wired.get("/api/auth/me", headers=_h(token))).json()
     # 生成人即使被配了具体数据范围，分享链接也按开发者全量权限取数
     db_session.add(UserAttribute(user_id=creator["id"], attr_key="dept_id", attr_value="D009"))
@@ -118,23 +120,23 @@ async def test_share_query_uses_full_developer_permission(
     assert other.status_code == 403
 
 
-async def test_share_requires_published_report(wired: AsyncClient, make_user) -> None:
+async def test_share_requires_online_report(wired: AsyncClient, make_user) -> None:
     owner = await make_user("share_owner_c", "developer")
     token = create_access_token(owner.id)
     await wired.post(
         "/api/dashboards",
-        json={"report_key": "share_c", "name": "未发布", "config": CONFIG},
+        json={"report_key": "share_c", "name": "未上线", "config": CONFIG},
         headers=_h(token),
     )
     resp = await wired.post("/api/dashboards/share_c/share", json={}, headers=_h(token))
     assert resp.status_code == 400
-    assert "尚未发布" in resp.json()["detail"]
+    assert "已下线" in resp.json()["detail"]
 
 
 async def test_expired_and_archived_share_are_gone(
     wired: AsyncClient, make_user, db_session
 ) -> None:
-    token, key = await _published(wired, make_user, "share_d")
+    token, key = await _online(wired, make_user, "share_d")
     body = (await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))).json()
 
     share = await db_session.scalar(select(Share).where(Share.token == body["token"]))
@@ -157,7 +159,7 @@ async def test_expired_and_archived_share_are_gone(
 
 
 async def test_share_open_counts_into_report_views(wired: AsyncClient, make_user) -> None:
-    token, key = await _published(wired, make_user, "share_e")
+    token, key = await _online(wired, make_user, "share_e")
     share_token = (
         await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))
     ).json()["token"]
@@ -176,7 +178,7 @@ async def test_share_open_counts_into_report_views(wired: AsyncClient, make_user
 
 
 async def test_same_report_keeps_single_share_link(wired: AsyncClient, make_user) -> None:
-    token, key = await _published(wired, make_user, "share_j")
+    token, key = await _online(wired, make_user, "share_j")
 
     # 没有生成过时返回 null，前端据此显示生成表单
     assert (await wired.get(f"/api/dashboards/{key}/share", headers=_h(token))).json() is None
@@ -200,7 +202,7 @@ async def test_same_report_keeps_single_share_link(wired: AsyncClient, make_user
 
 
 async def test_revoke_share_invalidates_link(wired: AsyncClient, make_user) -> None:
-    token, key = await _published(wired, make_user, "share_h")
+    token, key = await _online(wired, make_user, "share_h")
     share_token = (
         await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))
     ).json()["token"]
@@ -223,7 +225,7 @@ async def test_revoke_share_invalidates_link(wired: AsyncClient, make_user) -> N
 
 
 async def test_admin_can_revoke_any_share(wired: AsyncClient, make_user) -> None:
-    token, key = await _published(wired, make_user, "share_i")
+    token, key = await _online(wired, make_user, "share_i")
     share_token = (
         await wired.post(f"/api/dashboards/{key}/share", json={}, headers=_h(token))
     ).json()["token"]

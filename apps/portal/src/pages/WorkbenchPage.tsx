@@ -18,7 +18,7 @@ import { SPACE } from "../theme/layout";
 
 const { Paragraph, Text } = Typography;
 
-const STEP_TITLES = ["生成访问令牌", "配置 MCP 服务器", "让 AI 开发看板", "发布上线"];
+const STEP_TITLES = ["生成访问令牌", "配置 MCP 服务器", "让 AI 开发看板", "上线"];
 
 export function WorkbenchPage() {
   const { message } = App.useApp();
@@ -54,10 +54,10 @@ export function WorkbenchPage() {
     setGuideOpen(count === 0);
   }, [items, profile?.id]);
 
-  const publish = async (item: DashboardSummary) => {
+  const goOnline = async (item: DashboardSummary) => {
     try {
-      await api.publish(item.report_key);
-      message.success(`「${item.name}」已发布上线，业务同事现在可以看到`);
+      await api.updateStatus(item.report_key, "active");
+      message.success(`「${item.name}」已上线，业务同事现在可以看到`);
       await load();
     } catch (err: unknown) {
       message.error(err instanceof Error ? err.message : String(err));
@@ -134,8 +134,8 @@ export function WorkbenchPage() {
         4. {STEP_TITLES[3]}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        让 AI
-        保存版本并发布；发布后业务同事在「报表目录」就能看到。下线、回滚也在目录卡片的管理菜单里。
+        让 AI 保存版本；保存后报表是下线状态，在「报表目录」卡片菜单点「上线」，
+        业务同事才能看到。下线、回滚也在卡片菜单里。
       </Paragraph>
     </Space>
   );
@@ -172,7 +172,9 @@ export function WorkbenchPage() {
       key: "action",
       width: 150,
       render: (_: unknown, item) => {
-        const draft = item.status === "active" && item.current_version == null;
+        const canGoOnline =
+          !(item.status === "active" && item.current_version != null) &&
+          item.current_version != null;
         return (
           <Space size={0}>
             <Button
@@ -182,9 +184,9 @@ export function WorkbenchPage() {
             >
               打开
             </Button>
-            {draft && (
-              <Button size="small" type="link" onClick={() => void publish(item)}>
-                发布
+            {canGoOnline && (
+              <Button size="small" type="link" onClick={() => void goOnline(item)}>
+                上线
               </Button>
             )}
           </Space>
@@ -201,7 +203,7 @@ export function WorkbenchPage() {
             工作台
           </Typography.Title>
           <Typography.Text type="secondary">
-            管理你做的报表：打开查看、发布上线，或按下方四步做第一张。
+            管理你做的报表：打开查看、上线，或按下方四步做第一张。
           </Typography.Text>
         </div>
 

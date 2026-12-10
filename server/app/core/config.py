@@ -47,14 +47,14 @@ class Settings(BaseSettings):
     export_batch_size: int = 2000
     export_timeout_seconds: int = 300
 
-    # 版本留存：每次发布/回滚后，单条报表最多保留的历史版本数（含线上版本；<=0 = 不裁剪）
+    # 版本留存：每次保存/回滚后，单条报表最多保留的历史版本数（含当前版本；<=0 = 不裁剪）
     version_retention: int = 5
 
     # 报表资源路径（相对 server/ 工作目录）；表/列元数据实时查 Doris，不再落本地快照
     reports_root: str = "../reports"
     # 云端工作区文件目录：看板文件由平台托管，开发者本地零依赖
     workspace_root: str = "./data/workspace"
-    # 查询网关在库中找不到已发布配置时，是否回退到 reports/<id>/dashboard.json（仅开发/预览开）
+    # 查询网关在库中找不到可用配置时，是否回退到 reports/<id>/dashboard.json（仅开发/预览开）
     dashboard_file_fallback: bool = True
 
     # 浏览器端跨域白名单（门户 5173 / 预览 5174），生产用逗号分隔的正式域名

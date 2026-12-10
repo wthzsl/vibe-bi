@@ -1,6 +1,6 @@
 """分享链接（免登录只读）：给帆软报表目录等外部系统挂外部链接用。
 
-链接形如 `<门户地址>/s/<token>`，打开即渲染发布版页面，不需要登录平台。
+链接形如 `<门户地址>/s/<token>`，打开即渲染当前上线版本的页面，不需要登录平台。
 权限口径：**只有开发者（及管理员）能生成链接，其权限即全部数据**，链接查看者与生成人同权；
 行级过滤只作用于平台内查看者（按报表声明的用户属性）。链接到期自动失效，页面不提供导出。
 """
@@ -72,11 +72,11 @@ async def get_share(
     token: str,
     db: AsyncSession = Depends(get_db),
 ) -> SharePayload:
-    """取分享页资产：发布版 HTML + manifest；报表下线或未发布一律 404。"""
+    """取分享页资产：当前上线版本的 HTML + manifest；报表下线或没有版本一律 404。"""
     share, dashboard = await _load(db, token)
     version = await svc.current_version(db, dashboard)
     if version is None or not version.asset_html:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表尚未发布可用页面")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表还没有保存版本")
 
     # 分享页打开计入报表累计访问数（不记明细）
     dashboard.view_count = (dashboard.view_count or 0) + 1

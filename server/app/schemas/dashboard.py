@@ -166,13 +166,6 @@ class DashboardUpdate(BaseModel):
     note: str | None = Field(default=None, max_length=255)
 
 
-class PublishRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    version_id: int | None = None
-    note: str | None = Field(default=None, max_length=255)
-
-
 class RollbackRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -181,7 +174,7 @@ class RollbackRequest(BaseModel):
 
 
 class StatusRequest(BaseModel):
-    """改状态：active = 上线（需已有发布版本）；offline = 下线（业务用户隐身，保留线上版本指针）；archived = 删除（软删除，作者/管理员可恢复）。"""
+    """改状态：active = 上线（需已保存版本）；offline = 下线（业务用户隐身，保留当前版本）；archived = 删除（软删除，作者/管理员可恢复）。"""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -88,7 +88,8 @@ def test_initialize_and_tools_list(mcp_client: TestClient) -> None:
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
     )
     names = {tool["name"] for tool in listed["result"]["tools"]}
-    assert {"list_reports", "run_query", "publish"} <= names
+    assert {"list_reports", "run_query", "save_version"} <= names
+    assert "publish" not in names
     # 上下文参数不能泄露到工具入参 schema
     list_reports = next(t for t in listed["result"]["tools"] if t["name"] == "list_reports")
     assert "ctx" not in list_reports["inputSchema"]["properties"]

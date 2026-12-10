@@ -50,7 +50,7 @@
 
 - 表格统一 `size="small"`、受控 `loading`、给 `rowKey`；空态交给 `Empty`（`Table` 的 `locale.emptyText`）。
 - 表单 `layout="vertical"`，每个控件都要有 `label` 或 `aria-label`（可访问性）。
-- 破坏性操作（删除/撤销/发布）必须二次确认：行内用 `Popconfirm`，复杂表单用 `Modal` + `okText/cancelText` 写清动作动词。
+- 破坏性操作（删除/撤销/下线）必须二次确认：行内用 `Popconfirm`，复杂表单用 `Modal` + `okText/cancelText` 写清动作动词。
 - 弹窗只放一个 `<Form>`，`onOk` 里 `form.submit()`，提交态用 `confirmLoading`。
 
 ## 5. 标签语义（配色只在代码里定义一次）

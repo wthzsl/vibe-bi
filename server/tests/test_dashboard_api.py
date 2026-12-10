@@ -1,4 +1,4 @@
-"""M4 验收：报表配置 API（保存校验/版本/发布/回滚/可见范围/分享/审计）。"""
+"""M4 验收：报表配置 API（保存校验/版本/上线下线/回滚/可见范围/分享/审计）。"""
 
 import json
 
@@ -83,9 +83,9 @@ async def test_create_and_get_dashboard(wired: AsyncClient, make_user) -> None:
     created = await _create(wired, owner, token)
 
     assert created["status"] == 201
-    assert created["body"]["status"] == "active"
-    # 新建不再自动移动指针：未发布前 current_version 为空，对 viewer 隐身
-    assert created["body"]["current_version"] is None
+    assert created["body"]["status"] == "offline"
+    # 新建即写入 v1 快照并指向它，但保持下线：显式上线后才对业务用户可见
+    assert created["body"]["current_version"]["version"] == 1
 
     got = await wired.get("/api/dashboards/sales", headers=_h(token))
     assert got.status_code == 200
@@ -109,40 +109,25 @@ async def test_viewer_cannot_create(wired: AsyncClient, make_user) -> None:
     assert created["status"] == 403
 
 
-async def test_save_appends_version_but_keeps_pointer(wired: AsyncClient, make_user) -> None:
+async def test_save_moves_pointer_and_offlines(wired: AsyncClient, make_user) -> None:
     from app.core.security import create_access_token
 
     owner = await make_user("author3", "developer")
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales3")
 
+    # 先上线，再保存新版本：保存会自动回到下线
+    await wired.patch("/api/dashboards/sales3/status", json={"status": "active"}, headers=_h(token))
     renamed = {**CONFIG, "name": "销售报表 v2"}
     resp = await wired.put(
         "/api/dashboards/sales3", json={"config": renamed, "note": "改标题"}, headers=_h(token)
     )
     assert resp.status_code == 200
-    # 未发布前指针始终为空；save 只追加快照，不移动指针
-    assert resp.json()["current_version"] is None
+    assert resp.json()["status"] == "offline"
+    assert resp.json()["current_version"]["version"] == 2
 
     versions = await wired.get("/api/dashboards/sales3/versions", headers=_h(token))
     assert [v["version"] for v in versions.json()] == [2, 1]
-
-
-async def test_publish_moves_pointer(wired: AsyncClient, make_user, db_session) -> None:
-    from app.core.security import create_access_token
-
-    owner = await make_user("author4", "developer")
-    token = create_access_token(owner.id)
-    await _create(wired, owner, token, key="sales4")
-    await wired.put("/api/dashboards/sales4", json={"config": CONFIG}, headers=_h(token))
-
-    published = await wired.post("/api/dashboards/sales4/publish", json={}, headers=_h(token))
-    assert published.status_code == 200
-    assert published.json()["status"] == "active"
-    assert published.json()["current_version"]["version"] == 2
-
-    actions = (await db_session.scalars(select(AuditLog.action))).all()
-    assert "dashboard.publish" in actions
 
 
 async def test_rollback_restores_old_config(wired: AsyncClient, make_user) -> None:
@@ -154,7 +139,6 @@ async def test_rollback_restores_old_config(wired: AsyncClient, make_user) -> No
 
     changed = {**CONFIG, "name": "改坏了"}
     await wired.put("/api/dashboards/sales5", json={"config": changed}, headers=_h(token))
-    await wired.post("/api/dashboards/sales5/publish", json={}, headers=_h(token))
 
     versions = await wired.get("/api/dashboards/sales5/versions", headers=_h(token))
     v1 = [v for v in versions.json() if v["version"] == 1][0]
@@ -165,14 +149,15 @@ async def test_rollback_restores_old_config(wired: AsyncClient, make_user) -> No
     assert rolled.status_code == 200
     body = rolled.json()
     assert body["config"]["name"] == "销售报表"  # 回到 v1 配置
+    assert body["status"] == "offline"  # 回滚同样是保存动作，回到下线
     assert body["current_version"]["version"] == 3  # 回滚也追加版本
     assert body["current_version"]["is_current"] is True
 
 
-async def test_publish_prunes_versions_beyond_retention(
+async def test_save_prunes_versions_beyond_retention(
     wired: AsyncClient, make_user, db_session
 ) -> None:
-    """留存裁剪：每次发布后单条报表只留最近 5 个版本（含线上），更早的物理删除。"""
+    """留存裁剪：每次保存后单条报表只留最近 5 个版本（含当前），更早的物理删除。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author_prune", "developer")
@@ -185,7 +170,6 @@ async def test_publish_prunes_versions_beyond_retention(
             json={"config": {**CONFIG, "name": f"第{i}版"}},
             headers=_h(token),
         )
-        await wired.post("/api/dashboards/prune1/publish", json={}, headers=_h(token))
 
     versions = await wired.get("/api/dashboards/prune1/versions", headers=_h(token))
     assert [v["version"] for v in versions.json()] == [8, 7, 6, 5, 4]
@@ -211,8 +195,8 @@ async def test_publish_prunes_versions_beyond_retention(
     assert logs and any('"pruned": [1]' in log.detail for log in logs)
 
 
-async def test_prune_never_deletes_the_live_version(wired: AsyncClient, make_user) -> None:
-    """显式发布一个靠前的旧版本时，线上版本始终保留，总条数仍不超过留存数。"""
+async def test_prune_keeps_current_version_after_rollback(wired: AsyncClient, make_user) -> None:
+    """回滚追加新版本时，当前版本始终保留，总条数仍不超过留存数。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author_prune2", "developer")
@@ -227,20 +211,14 @@ async def test_prune_never_deletes_the_live_version(wired: AsyncClient, make_use
 
     versions = await wired.get("/api/dashboards/prune2/versions", headers=_h(token))
     v3 = [v for v in versions.json() if v["version"] == 3][0]
-    published = await wired.post(
-        "/api/dashboards/prune2/publish", json={"version_id": v3["id"]}, headers=_h(token)
-    )
-    assert published.json()["current_version"]["version"] == 3
-
-    listed = await wired.get("/api/dashboards/prune2/versions", headers=_h(token))
-    assert [v["version"] for v in listed.json()] == [6, 5, 4, 3, 2]
-    assert [v for v in listed.json() if v["is_current"]][0]["version"] == 3
-
-    gone = await wired.post(
+    rolled = await wired.post(
         "/api/dashboards/prune2/rollback", json={"version_id": v3["id"]}, headers=_h(token)
     )
-    assert gone.status_code == 200
-    assert gone.json()["current_version"]["version"] == 7
+    assert rolled.json()["current_version"]["version"] == 7
+
+    listed = await wired.get("/api/dashboards/prune2/versions", headers=_h(token))
+    assert [v["version"] for v in listed.json()] == [7, 6, 5, 4, 3]
+    assert [v for v in listed.json() if v["is_current"]][0]["version"] == 7
 
 
 async def test_visibility_restricted_blocks_other_viewer(wired: AsyncClient, make_user) -> None:
@@ -249,7 +227,7 @@ async def test_visibility_restricted_blocks_other_viewer(wired: AsyncClient, mak
     owner = await make_user("author6", "developer")
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales6")
-    await wired.post("/api/dashboards/sales6/publish", json={}, headers=_h(token))
+    await wired.patch("/api/dashboards/sales6/status", json={"status": "active"}, headers=_h(token))
 
     viewer = await make_user("viewer6", "viewer")
     viewer_token = create_access_token(viewer.id)
@@ -281,7 +259,9 @@ async def test_visibility_matches_user_attributes(
     owner = await make_user("author6c", "developer")
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales6c")
-    await wired.post("/api/dashboards/sales6c/publish", json={}, headers=_h(token))
+    await wired.patch(
+        "/api/dashboards/sales6c/status", json={"status": "active"}, headers=_h(token)
+    )
 
     viewer = await make_user("viewer6c", "viewer")
     viewer.department = "示例部门"
@@ -309,8 +289,8 @@ async def test_visibility_matches_user_attributes(
     assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 403
 
 
-async def test_unpublished_hidden_from_viewer(wired: AsyncClient, make_user) -> None:
-    """新建后未发布（指针为空）的报表对 viewer 隐身，即使 status=active。"""
+async def test_offline_hidden_from_viewer(wired: AsyncClient, make_user) -> None:
+    """保存后还没上线的报表对 viewer 隐身。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author7", "developer")
@@ -335,7 +315,7 @@ async def test_other_developer_cannot_edit(wired: AsyncClient, make_user) -> Non
     assert resp.status_code == 403
 
 
-async def test_share_requires_published_and_rejects_real_mode(
+async def test_share_requires_online_and_rejects_real_mode(
     wired: AsyncClient, make_user, db_session
 ) -> None:
     from app.core.security import create_access_token
@@ -344,7 +324,7 @@ async def test_share_requires_published_and_rejects_real_mode(
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales9")
 
-    # 未发布（无可用页面）不能生成分享链接
+    # 还没上线不能生成分享链接
     resp = await wired.post("/api/dashboards/sales9/share", json={}, headers=_h(token))
     assert resp.status_code == 400
     assert (await db_session.scalars(select(Share))).all() == []
@@ -356,19 +336,21 @@ async def test_share_requires_published_and_rejects_real_mode(
     assert real.status_code == 422
 
 
-async def test_query_api_serves_published_config(
+async def test_query_api_serves_online_config(
     wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
 ) -> None:
-    """发布后查询网关读库内快照，行级过滤照常注入。"""
+    """上线后查询网关读库内快照，行级过滤照常注入。"""
     from app.core.security import create_access_token
 
-    # 本用例走真实依赖（库内已发布版本），去掉文件兜底桩
+    # 本用例走真实依赖（库内当前版本），去掉文件兜底桩
     app.dependency_overrides.pop(get_dashboard_store, None)
 
     owner = await make_user("author10", "developer")
     token = create_access_token(owner.id)
     await _create(wired, owner, token, key="sales10")
-    await wired.post("/api/dashboards/sales10/publish", json={}, headers=_h(token))
+    await wired.patch(
+        "/api/dashboards/sales10/status", json={"status": "active"}, headers=_h(token)
+    )
 
     analyst = await make_user("analyst10", "viewer")
     db_session.add(UserAttribute(user_id=analyst.id, attr_key="dept_id", attr_value="D007"))
@@ -385,10 +367,10 @@ async def test_query_api_serves_published_config(
     assert params == ("D007", "2026-10-01")
 
 
-async def test_query_and_export_preview_unpublished_draft(
+async def test_query_and_export_preview_offline_report(
     wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
 ) -> None:
-    """未发布草稿：作者能在平台取数/导出预览；其他开发者与业务用户按不存在处理。"""
+    """已下线（尚未上线）：作者能在平台取数/导出预览；其他开发者与业务用户按不存在处理。"""
     from app.core.security import create_access_token
 
     app.dependency_overrides.pop(get_dashboard_store, None)
@@ -437,7 +419,7 @@ async def _owner_token(client, make_user, key):
     return owner, create_access_token(owner.id)
 
 
-async def test_asset_upload_publish_and_serve(wired: AsyncClient, make_user) -> None:
+async def test_asset_upload_preview_and_serve(wired: AsyncClient, make_user) -> None:
     owner, token = await _owner_token(wired, make_user, "asset_a")
     await _create(wired, owner, token, key="asset_a")
 
@@ -449,26 +431,28 @@ async def test_asset_upload_publish_and_serve(wired: AsyncClient, make_user) -> 
     assert up.status_code == 200
     assert up.json()["version"] == 2
 
-    # 未发布：作者可在平台预览最新草稿快照
+    # 保存后仍是下线：作者可在平台预览当前快照
     draft = await wired.get("/api/dashboards/asset_a/asset", headers=_h(token))
     assert draft.status_code == 200
     assert draft.json()["manifest"]["models"] == ["ads.ads_sales"]
 
-    # 其他开发者与业务用户看不到未发布草稿
+    # 已下线报表对开发者可见（排障），业务用户看不到
     from app.core.security import create_access_token
 
     peer = await make_user("peer_asset_a", "developer")
     peer_resp = await wired.get(
         "/api/dashboards/asset_a/asset", headers=_h(create_access_token(peer.id))
     )
-    assert peer_resp.status_code == 403
+    assert peer_resp.status_code == 200
     viewer = await make_user("viewer_asset_a", "viewer")
     viewer_resp = await wired.get(
         "/api/dashboards/asset_a/asset", headers=_h(create_access_token(viewer.id))
     )
     assert viewer_resp.status_code == 403
 
-    pub = await wired.post("/api/dashboards/asset_a/publish", json={}, headers=_h(token))
+    pub = await wired.patch(
+        "/api/dashboards/asset_a/status", json={"status": "active"}, headers=_h(token)
+    )
     assert pub.status_code == 200
 
     got = await wired.get("/api/dashboards/asset_a/asset", headers=_h(token))
@@ -484,7 +468,7 @@ async def test_asset_without_uploaded_html_returns_404(wired: AsyncClient, make_
     await _create(wired, owner, token, key="asset_b")
     resp = await wired.get("/api/dashboards/asset_b/asset", headers=_h(token))
     assert resp.status_code == 404
-    assert "尚未发布可用资产" in resp.json()["detail"]
+    assert "还没有保存版本" in resp.json()["detail"]
 
 
 async def test_asset_rejects_inline_data(wired: AsyncClient, make_user) -> None:
@@ -532,7 +516,9 @@ async def test_archive_hides_report_from_catalog(wired: AsyncClient, make_user) 
 
     owner, token = await _owner_token(wired, make_user, "sales12")
     await _create(wired, owner, token, key="sales12")
-    await wired.post("/api/dashboards/sales12/publish", json={}, headers=_h(token))
+    await wired.patch(
+        "/api/dashboards/sales12/status", json={"status": "active"}, headers=_h(token)
+    )
 
     viewer = await make_user("viewer12", "viewer")
     viewer_token = create_access_token(viewer.id)
@@ -588,11 +574,10 @@ async def test_status_change_requires_owner(wired: AsyncClient, make_user) -> No
 async def test_relaunch_after_archive_and_reject_without_version(
     wired: AsyncClient, make_user, db_session
 ) -> None:
-    """有已发布版本（指针非空）才能直接上架；从未发布的报表改 active 被拒。"""
+    """有已保存版本才能直接上架；从没保存过版本的新报表改 active 被拒。"""
 
     owner, token = await _owner_token(wired, make_user, "sales14")
     await _create(wired, owner, token, key="sales14")
-    await wired.post("/api/dashboards/sales14/publish", json={}, headers=_h(token))
 
     await wired.patch(
         "/api/dashboards/sales14/status", json={"status": "archived"}, headers=_h(token)
@@ -616,7 +601,7 @@ async def test_relaunch_after_archive_and_reject_without_version(
         "/api/dashboards/sales15/status", json={"status": "active"}, headers=_h(fresh_token)
     )
     assert invalid.status_code == 400
-    assert "已发布版本" in invalid.json()["detail"]
+    assert "还没有保存版本" in invalid.json()["detail"]
 
     actions = (await db_session.scalars(select(AuditLog.action))).all()
     assert actions.count("dashboard.update_status") == 2
@@ -628,7 +613,9 @@ async def test_offline_hides_from_viewer_keeps_developer(wired: AsyncClient, mak
 
     owner, token = await _owner_token(wired, make_user, "sales16")
     await _create(wired, owner, token, key="sales16")
-    await wired.post("/api/dashboards/sales16/publish", json={}, headers=_h(token))
+    await wired.patch(
+        "/api/dashboards/sales16/status", json={"status": "active"}, headers=_h(token)
+    )
 
     off = await wired.patch(
         "/api/dashboards/sales16/status", json={"status": "offline"}, headers=_h(token)
@@ -659,18 +646,22 @@ async def test_offline_hides_from_viewer_keeps_developer(wired: AsyncClient, mak
     assert (await wired.get("/api/dashboards", headers=_h(viewer_token))).json() != []
 
 
-async def test_offline_rejects_dashboard_without_published_version(
+async def test_offline_rejects_dashboard_without_saved_version(
     wired: AsyncClient, make_user
 ) -> None:
-    """从未发布的报表不能下线（没上过线就无所谓下线）。"""
+    """从没保存过版本的报表不能切上下线状态（没有可展示的内容）。"""
     owner, token = await _owner_token(wired, make_user, "sales17")
-    await _create(wired, owner, token, key="sales17")
+    await wired.post(
+        "/api/dashboards",
+        json={"report_key": "sales17", "name": "无版本"},
+        headers=_h(token),
+    )
 
     resp = await wired.patch(
         "/api/dashboards/sales17/status", json={"status": "offline"}, headers=_h(token)
     )
     assert resp.status_code == 400
-    assert "已发布版本" in resp.json()["detail"]
+    assert "还没有保存版本" in resp.json()["detail"]
 
 
 async def test_offline_stops_serving_query_config(
@@ -681,7 +672,9 @@ async def test_offline_stops_serving_query_config(
 
     owner, token = await _owner_token(wired, make_user, "sales18")
     await _create(wired, owner, token, key="sales18")
-    await wired.post("/api/dashboards/sales18/publish", json={}, headers=_h(token))
+    await wired.patch(
+        "/api/dashboards/sales18/status", json={"status": "active"}, headers=_h(token)
+    )
 
     store = PublishedDashboardStore(db_session)
     assert (await store.load("sales18"))["name"] == "销售报表"

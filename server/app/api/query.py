@@ -59,7 +59,7 @@ class QueryResponse(BaseModel):
 
 
 def get_dashboard_store(db: AsyncSession = Depends(get_db)) -> DashboardStore:
-    """库内已发布版本优先；开发期允许回退到本地 reports 目录。"""
+    """库内当前版本优先；开发期允许回退到本地 reports 目录。"""
     settings = get_settings()
     fallback = (
         FileDashboardStore(Path(settings.reports_root))
@@ -151,7 +151,7 @@ async def run_query_core(
 ) -> QueryResponse:
     """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。
 
-    viewer_roles 仅登录态传入，用于作者/管理员预览未发布草稿；分享链接不传。
+    viewer_roles 仅登录态传入，用于作者/管理员预览已下线报表；分享链接不传。
     bypass_row_filters 仅分享链接传入：按生成人（开发者）的全量权限取数。
     """
     settings = get_settings()

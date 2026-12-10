@@ -1,22 +1,11 @@
 /**
  * 报表操作菜单（只给作者本人与 admin 渲染）：上线 / 下线 / 历史版本回滚 / 删除 / 生成分享链接。
  * 状态语义与后端一致：active=已上线、offline=已下线（业务用户隐身但保留线上版本）、
- * archived=已删除（软删除）。回滚统一走 /rollback：把选中版本的配置复制成新版本号再上线，
+ * archived=已删除（软删除）。回滚统一走 /rollback：把选中版本的配置复制成新版本号并回到下线，
  * 历史链只追加，不会因为把指针挪回旧版本而被留存策略削掉更新的快照。
  * 分享链接是免登录只读的 /s/<token>，给帆软报表目录挂外部链接用。
  */
-import {
-  App,
-  Button,
-  Dropdown,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Typography,
-} from "antd";
+import { App, Button, Dropdown, Input, Modal, Select, Space, Spin, Table, Typography } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useState } from "react";
@@ -88,16 +77,15 @@ export function ReportActions({
     }
   };
 
-  // 已上线 → 提供下线；其余提供「发布上线」：已下线的按原来那个线上版本恢复（只改状态），
-  // 从未上线的走发布，把最新快照推到线上
-  const published = item.status === "active" && item.current_version != null;
+  // 已上线 → 提供下线；已下线 → 提供上线（线上版本就是最近保存的那份）。
+  // 还没保存过版本就没有可展示的内容，上线入口置灰。
+  const online = item.status === "active" && item.current_version != null;
+  const hasVersion = item.current_version != null;
   const goOnline = () =>
-    item.current_version != null
-      ? void run(
-          () => api.updateStatus(item.report_key, "active"),
-          `「${item.name}」已发布上线，线上版本 v${item.current_version}`,
-        )
-      : void run(() => api.publish(item.report_key), `「${item.name}」已发布上线`);
+    void run(
+      () => api.updateStatus(item.report_key, "active"),
+      `「${item.name}」已上线，业务同事现在可以看到`,
+    );
 
   const archive = () =>
     modal.confirm({
@@ -111,12 +99,14 @@ export function ReportActions({
     });
 
   const menuItems: MenuProps["items"] = [
-    published ? { key: "offline", label: "下线" } : { key: "online", label: "发布上线" },
+    online
+      ? { key: "offline", label: "下线" }
+      : { key: "online", label: "上线", disabled: !hasVersion },
     {
       key: "share",
       label: "生成分享链接",
-      // 没有发布版页面就没有可分享的内容
-      disabled: !published,
+      // 没有上线页面就没有可分享的内容
+      disabled: !online,
     },
     { key: "versions", label: "历史版本" },
     { key: "archive", label: "删除", danger: true, disabled: item.status === "archived" },
@@ -191,13 +181,16 @@ export function ReportActions({
     });
 
   const rollback = (row: VersionItem) =>
-    run(() => api.rollback(item.report_key, row.id), `已回滚到 v${row.version}，已发布上线`);
+    run(
+      () => api.rollback(item.report_key, row.id),
+      `已回滚到 v${row.version}，当前为下线，确认后点上线`,
+    );
 
   // 回滚与删除统一用 modal.confirm，两处确认弹层的样式与交互保持一致
   const confirmRollback = (row: VersionItem) => {
     modal.confirm({
       title: `回到 v${row.version}？`,
-      content: "会把该版本的配置复制成新版本号并立即上线，平台仍按留存策略只保留最近几个版本。",
+      content: "会把该版本的配置复制成新版本号并回到下线，确认无误后再点上线。",
       okText: "确认回滚",
       cancelText: "取消",
       onOk: () => rollback(row),
@@ -258,7 +251,7 @@ export function ReportActions({
       >
         <div onClick={stop}>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-            平台按留存策略只保留最近的若干版本（含线上版本）；回滚会把选中版本的配置复制成新版本号并立即上线。
+            平台按留存策略只保留最近的若干版本（含当前版本）；回滚会把选中版本的配置复制成新版本号并回到下线，需要时再点上线。
           </Typography.Paragraph>
           <Table<VersionItem>
             rowKey="id"
@@ -288,11 +281,7 @@ export function ReportActions({
           ) : (
             <Space>
               <Button onClick={act(() => setShareOpen(false))}>取消</Button>
-              <Button
-                type="primary"
-                loading={sharing}
-                onClick={act(() => void saveShare())}
-              >
+              <Button type="primary" loading={sharing} onClick={act(() => void saveShare())}>
                 生成链接
               </Button>
             </Space>

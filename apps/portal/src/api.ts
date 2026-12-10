@@ -25,7 +25,7 @@ export interface Profile {
   attributes: Record<string, string>;
 }
 
-// 对外状态只有两种：active + 有版本 = 已上线；其余（未发布/offline/archived）都显示已下线
+// 对外状态只有两种：active = 已上线；其余（offline、archived）一律显示已下线
 export type DashboardStatus = "active" | "offline" | "archived";
 
 export interface DashboardSummary {
@@ -54,7 +54,7 @@ export interface DashboardDetail {
   name: string;
   status: string;
   visibility_scope: string;
-  // 为 null 表示未发布（草稿）：作者/管理员可预览，业务用户不可见
+  // 为 null 表示还没有保存过版本；保存后保存版本指针，作者/管理员可预览
   current_version: VersionItem | null;
   config: Record<string, unknown> | null;
 }
@@ -330,14 +330,7 @@ export const api = {
   // 版本列表（仅作者本人与 admin 有权调）：按版本号从新到旧
   listVersions: (key: string) => request<VersionItem[]>(`/api/dashboards/${key}/versions`),
 
-  // 上线：把最新版本（或指定版本）设为线上版本
-  publish: (key: string, versionId?: number) =>
-    request<DashboardDetail>(`/api/dashboards/${key}/publish`, {
-      method: "POST",
-      body: JSON.stringify({ version_id: versionId ?? null }),
-    }),
-
-  // 回滚：把目标版本的配置复制成新版本号并立即上线（历史链只追加）
+  // 回滚：把目标版本的配置复制成新版本号（自动回到下线，需要时再上线）
   rollback: (key: string, versionId: number, note?: string) =>
     request<DashboardDetail>(`/api/dashboards/${key}/rollback`, {
       method: "POST",

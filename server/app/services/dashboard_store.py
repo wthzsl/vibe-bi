@@ -21,7 +21,7 @@ class DashboardNotFoundError(Exception):
 class DashboardStore:
     """报表配置读取接口：返回 DashboardConfig 字典。
 
-    viewer_id / viewer_roles 只用于「未发布草稿」的预览判定；已发布版本与分享链接忽略。
+    viewer_id / viewer_roles 只用于「已下线报表」的预览判定；已上线版本与分享链接忽略。
     """
 
     async def load(
@@ -78,7 +78,10 @@ class FileDashboardStore(DashboardStore):
 
 
 class PublishedDashboardStore(DashboardStore):
-    """数据库：读已上线（status=active）且 dashboards.current_version_id 指向的配置快照。"""
+    """数据库：读 dashboards.current_version_id 指向的配置快照。
+
+    已上线对所有人可取数；已下线只允许作者/管理员在平台内预览；归档一律不取。
+    """
 
     def __init__(self, db: AsyncSession, fallback: DashboardStore | None = None) -> None:
         self.db = db
@@ -93,16 +96,17 @@ class PublishedDashboardStore(DashboardStore):
     ) -> dict:
         dashboard = await self.db.scalar(select(Dashboard).where(Dashboard.report_key == report_id))
         if dashboard is not None:
-            # 入库报表只对“已上线”提供取数：下线/归档后指针仍在，也不给查（不再回退本地文件）
-            if dashboard.status != "active":
+            # 下线后业务用户按“不存在”处理，作者/管理员保留平台内预览
+            preview = viewer_id is not None and (
+                dashboard.owner_id == viewer_id or "admin" in viewer_roles
+            )
+            if dashboard.status != "active" and not (dashboard.status == "offline" and preview):
                 raise DashboardNotFoundError(report_id)
             version = None
             if dashboard.current_version_id:
                 version = await self.db.get(DashboardVersion, dashboard.current_version_id)
-            elif viewer_id is not None and (
-                dashboard.owner_id == viewer_id or "admin" in viewer_roles
-            ):
-                # 未发布草稿：仅作者与管理员能在平台预览；业务用户仍按“不存在”处理
+            elif preview:
+                # 历史数据兜底：没有指针时取最新快照
                 version = await self.db.scalar(
                     select(DashboardVersion)
                     .where(DashboardVersion.dashboard_id == dashboard.id)

@@ -1,4 +1,4 @@
-"""报表资产的领域逻辑：配置校验、可见范围判定、版本快照与发布。"""
+"""报表资产的领域逻辑：配置校验、可见范围判定、版本快照与上下线。"""
 
 from __future__ import annotations
 
@@ -46,19 +46,20 @@ def validate_config(config: DashboardConfig) -> None:
 async def can_view(
     db: AsyncSession, dashboard: Dashboard, user: User, role_codes: set[str]
 ) -> bool:
-    """可见性判定：管理员全通；作者全通；其他人看已上线（active + 指针非空）+ 授权明细。
+    """可见性判定：管理员全通；作者全通；其他人看已上线 + 授权明细。
 
-    已下线（offline）的报表只对 developer 角色可见（便于排障与捞回），业务用户完全隐身。
+    已下线（offline）的报表只对 developer 角色可见（便于排障与捞回），业务用户完全隐身；
+    保存新版本会自动回到下线状态，只有显式上线才对业务用户可见。
     """
     if "admin" in role_codes or dashboard.owner_id == user.id:
         return True
     # 已归档 = 软删除，对其他人彻底隐身；作者与管理员仍能访问以便恢复
     if dashboard.status == "archived":
         return False
-    # 已下线：保留上次上线的版本供开发者预览，业务用户不可见
+    # 已下线：保留当前版本供开发者预览，业务用户不可见
     if dashboard.status == "offline":
         return "developer" in role_codes
-    # active 但指针为空 = 未发布的隐式草稿态，同样对外隐身
+    # 防御历史数据：没有版本快照就对外隐身
     if dashboard.current_version_id is None:
         return False
     if "developer" in role_codes:
@@ -114,7 +115,11 @@ async def create_version(
     note: str | None,
     asset_html: str | None = None,
 ) -> DashboardVersion:
-    """追加一条配置快照（可携带 HTML 资产），版本号单调递增。"""
+    """保存新版本：追加快照、把当前版本指针指向它，并强制回到下线状态。
+
+    平台只有「已上线 / 已下线」两种状态：保存不会自动上线，需要显式点「上线」；
+    版本号单调递增，保存后按留存策略裁剪更早的快照。
+    """
     max_version = await db.scalar(
         select(func.max(DashboardVersion.version)).where(
             DashboardVersion.dashboard_id == dashboard.id
@@ -130,14 +135,18 @@ async def create_version(
     )
     db.add(version)
     await db.flush()
+    dashboard.current_version_id = version.id
+    dashboard.status = "offline"
+    dashboard.name = config.name or dashboard.name
+    await prune_versions(db, dashboard)
     return version
 
 
 async def prune_versions(db: AsyncSession, dashboard: Dashboard) -> list[int]:
-    """版本裁剪：单条报表只留最近 N 个快照（含线上版本），更早的物理删除。
+    """版本裁剪：单条报表只留最近 N 个快照（含当前版本），更早的物理删除。
 
-    线上版本始终占一个名额：即使它不是最新的（显式发布旧版本），也只从候选历史里挤掉一个，
-    避免把正在对外服务的版本删掉。N <= 0 表示不裁剪。
+    当前版本始终保留：即使留存数很小也只从历史里挤掉名额，避免把正在用的版本删掉。
+    N <= 0 表示不裁剪。
     """
     keep = get_settings().version_retention
     if keep <= 0:
@@ -150,7 +159,7 @@ async def prune_versions(db: AsyncSession, dashboard: Dashboard) -> list[int]:
         )
     ).all()
     current_id = dashboard.current_version_id
-    # 候选历史按版本号从新到旧；线上版本必留，因此历史只留 keep-1 个名额
+    # 候选历史按版本号从新到旧；当前版本必留，因此历史只留 keep-1 个名额
     history = [row for row in rows if row.id != current_id]
     doomed = history[keep - (1 if current_id else 0) :]
     if not doomed:
@@ -170,29 +179,6 @@ async def prune_versions(db: AsyncSession, dashboard: Dashboard) -> list[int]:
     return pruned
 
 
-async def publish_version(
-    db: AsyncSession,
-    dashboard: Dashboard,
-    version: DashboardVersion,
-    operator: User,
-    action: str = "dashboard.publish",
-) -> None:
-    """发布：只移动指针 + 确保状态为 active，不复制数据，并按留存数裁剪更早的快照。"""
-    dashboard.current_version_id = version.id
-    dashboard.status = "active"
-    dashboard.name = json.loads(version.config_json).get("name") or dashboard.name
-    db.add(
-        AuditLog(
-            user_id=operator.id,
-            action=action,
-            target=dashboard.report_key,
-            detail=f"version={version.version}",
-        )
-    )
-    await prune_versions(db, dashboard)
-    await db.commit()
-
-
 async def set_status(
     db: AsyncSession,
     dashboard: Dashboard,
@@ -202,11 +188,10 @@ async def set_status(
 ) -> str:
     """改状态（上线 / 下线 / 归档删除），返回变更前状态。
 
-    上线与下线都必须已有发布版本（指针非空）：上线避免上架一个从未发布的报表，下线避免把
-    从未上线的报表标成「已下线」而丢不出恢复线索；从未发布的报表请走 publish。
+    上线与下线都必须已有保存过的版本（指针非空）：没保存过就没有可展示的内容。
     """
     if status in {"active", "offline"} and dashboard.current_version_id is None:
-        raise DashboardConfigError("报表尚无已发布版本，请先发布而不是直接改上线/下线状态")
+        raise DashboardConfigError("报表还没有保存版本，请先保存版本再上线/下线")
     previous = dashboard.status
     dashboard.status = status
     db.add(

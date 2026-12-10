@@ -74,7 +74,7 @@ def _check_filename(name: str) -> None:
 
 
 def _file_size_limit(name: str) -> int:
-    # HTML 资产与上传链路同限 400KB，避免超大页面拖垮预览与发布
+    # HTML 资产与上传链路同限 400KB，避免超大页面拖垮预览与保存
     return 400_000 if name == "index.html" else MAX_FILE_BYTES
 
 

@@ -1,9 +1,9 @@
-"""报表资产 API：创建、保存版本、发布、回滚、可见范围、分享链接。
+"""报表资产 API：创建、保存版本、上线/下线、回滚、可见范围、分享链接。
 
 权限模型：
-- 创建 / 保存 / 发布 / 回滚 / 改状态：author（owner）或 admin
-- 查看：admin / owner / developer（已发布）/ 授权用户（已发布 + 可见范围）
-- 已发布 = status=active 且 current_version_id 非空；新建后未发布前指针为空，对外隐身
+- 创建 / 保存 / 上线下线 / 回滚 / 改状态：author（owner）或 admin
+- 查看：admin / owner / developer（已下线）/ 授权用户（已上线 + 可见范围）
+- 平台只有「已上线 / 已下线」两种状态：保存新版本会移动指针并回到下线，上线必须显式点上线
 - 归档（软删除）后：除 admin / owner 外一律不可见，也不出现在目录默认列表
 - 分享：生成免登录只读链接（/s/<token>），只有已上线报表能生成；生成人限开发者/管理员，
   权限即全部数据，链接查看者与生成人同权，不套行级过滤，不提供导出
@@ -29,7 +29,6 @@ from app.schemas.dashboard import (
     DashboardDetail,
     DashboardSummary,
     DashboardUpdate,
-    PublishRequest,
     RollbackRequest,
     ShareRequest,
     ShareResponse,
@@ -87,7 +86,7 @@ async def create_dashboard(
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """新建报表：可选写入 v1 快照，状态 active + 指针为空（未发布，对外隐身）。"""
+    """新建报表：可选写入 v1 快照；初始为下线状态，显式上线后才对业务用户可见。"""
     exists = await db.scalar(select(Dashboard).where(Dashboard.report_key == payload.report_key))
     if exists is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="report_key 已存在")
@@ -100,13 +99,13 @@ async def create_dashboard(
         name=payload.name,
         folder_id=payload.folder_id,
         owner_id=user.id,
-        status="active",
+        status="offline",
     )
     db.add(dashboard)
     await db.flush()
 
     if payload.config is not None:
-        # 仅追加 v1 快照，不移动指针：指针仅由 publish/rollback 推进，确保未发布前对 viewer 隐身
+        # 写入 v1 快照并指向它，但保持下线：需要显式上线才对业务用户可见
         await svc.create_version(db, dashboard, payload.config, user, "init")
 
     db.add(
@@ -188,8 +187,7 @@ async def get_dashboard(
     await db.commit()
 
     version = await svc.current_version(db, dashboard)
-    # owner/admin 预览未发布报表时，指针为空则 fallback 到最新版本（草稿预览）；
-    # current_version 字段仍反映指针真实状态（None），避免误导前端认为已发布
+    # 保存过版本后指针一定非空；仅为历史数据兜底，author/admin 可预览最新快照
     preview_version = version
     if preview_version is None and ("admin" in roles or dashboard.owner_id == user.id):
         preview_version = await svc.latest_version(db, dashboard.id)
@@ -213,12 +211,11 @@ async def save_dashboard(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """保存：追加新版本快照，不自动发布（指针仍指向线上版本）。"""
+    """保存：追加新版本快照并指向它，报表自动回到下线，上线需显式操作。"""
     dashboard, _ = await _get_owned(db, report_key, user)
     _validate(payload.config)
 
     version = await svc.create_version(db, dashboard, payload.config, user, payload.note)
-    dashboard.name = payload.config.name
     db.add(
         AuditLog(
             user_id=user.id,
@@ -275,30 +272,6 @@ async def _resolve_version(
     return version
 
 
-@router.post("/{report_key}/publish", response_model=DashboardDetail)
-async def publish_dashboard(
-    report_key: str,
-    payload: PublishRequest,
-    user: User = Depends(author_only),
-    db: AsyncSession = Depends(get_db),
-) -> DashboardDetail:
-    """发布（自审直发）：默认发布最新版本，只移动 current_version 指针。"""
-    dashboard, _ = await _get_owned(db, report_key, user)
-    version = await _resolve_version(db, dashboard, payload.version_id)
-    await svc.publish_version(db, dashboard, version, user)
-
-    return DashboardDetail(
-        report_key=dashboard.report_key,
-        name=dashboard.name,
-        status=dashboard.status,
-        visibility_scope=dashboard.visibility_scope,
-        visibility=VisibilityRequest(**(await svc.visibility_payload(db, dashboard))),
-        owner_id=dashboard.owner_id,
-        current_version=_version_item(version, dashboard.current_version_id),
-        config=json.loads(version.config_json),
-    )
-
-
 @router.post("/{report_key}/rollback", response_model=DashboardDetail)
 async def rollback_dashboard(
     report_key: str,
@@ -306,7 +279,7 @@ async def rollback_dashboard(
     user: User = Depends(author_only),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """回滚：把目标版本复制成新版本再发布，历史链保持只追加。"""
+    """回滚：把目标版本复制成新版本（自动回到下线），需要上线时再显式上线。"""
     dashboard, _ = await _get_owned(db, report_key, user)
     target = await _resolve_version(db, dashboard, payload.version_id)
 
@@ -315,7 +288,15 @@ async def rollback_dashboard(
     version = await svc.create_version(
         db, dashboard, config, user, note, asset_html=target.asset_html
     )
-    await svc.publish_version(db, dashboard, version, user, action="dashboard.rollback")
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="dashboard.rollback",
+            target=report_key,
+            detail=f"version={version.version}",
+        )
+    )
+    await db.commit()
 
     return DashboardDetail(
         report_key=dashboard.report_key,
@@ -336,7 +317,7 @@ async def update_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """改状态：归档（软删除）/ 退回草稿 / 重新上架，仅作者本人或 admin。"""
+    """改状态：上线 / 下线 / 归档（软删除），仅作者本人或 admin。"""
     dashboard, _ = await _get_owned(db, report_key, user)
     try:
         await svc.set_status(db, dashboard, payload.status, user, payload.note)
@@ -438,7 +419,7 @@ async def save_share(
     version = await svc.current_version(db, dashboard)
     if version is None or not version.asset_html:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="报表尚未发布，无法生成分享链接"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="报表还没有保存版本，无法生成分享链接"
         )
 
     # 存储层是 naive DateTime（SQLite 读不回来带时区后缀的字符串），统一存 UTC 去掉时区

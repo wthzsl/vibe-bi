@@ -7,7 +7,7 @@
  *   demo 模式 = 只读 sample_data.json，毫秒级，不需要后端也不需要 Doris
  *   live 模式 = 转发到本地平台 /api/query，走网关注册表校验 + 行级权限 + 真实 Doris
  *
- * 文件一改 iframe 自动重载（轮询 mtime），本地确认满意后再走 save_version + publish。
+ * 文件一改 iframe 自动重载（轮询 mtime），本地确认满意后再走 save_version（上线到门户点）。
  *
  * 用法：node apps/devpreview/server.mjs [--port 5180] [--api http://127.0.0.1:8000]
  */
@@ -143,7 +143,7 @@ function bootScript({ key, mode, sample }) {
       return Promise.resolve(((SAMPLE[queryId] || [])).slice());
     }`;
   const liveImpl = `function (queryId, params) {
-      // draft:true 让网关读 workspace 下未发布的 asset.json，改 SQL 立即生效（仍走全部校验）
+      // draft:true 让网关读 workspace 下尚未保存为版本的 asset.json，改 SQL 立即生效（仍走全部校验）
       return fetch("/__query", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

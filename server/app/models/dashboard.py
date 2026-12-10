@@ -20,11 +20,11 @@ class Dashboard(Base):
     name: Mapped[str] = mapped_column(String(128))
     folder_id: Mapped[int | None] = mapped_column(ForeignKey("folders.id"), default=None)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None, index=True)
-    # active（已上线）| offline（已下线：对外隐身，保留上次上线的版本指针）| archived（已删除 = 软删除）
-    # active + current_version_id 为空 = 未上线的隐式草稿态
-    status: Mapped[str] = mapped_column(String(16), default="active")
+    # active（已上线，业务用户可见）| offline（已下线：对外隐身，保留当前版本供作者预览）
+    # | archived（已删除 = 软删除）；保存新版本会自动回到 offline，上线需显式操作
+    status: Mapped[str] = mapped_column(String(16), default="offline")
     # 当前生效版本；不设外键以避开 dashboards ↔ dashboard_versions 的建表顺序循环
-    # 指针为空表示从未发布；publish/rollback 才会移动指针
+    # 保存/回滚都会把指针指向新版本；指针为空表示还没有保存过版本
     current_version_id: Mapped[int | None] = mapped_column(default=None)
     # 可见范围：all（所有登录用户）| restricted（明细见 dashboard_visibility）
     visibility_scope: Mapped[str] = mapped_column(String(16), default="all")
@@ -37,7 +37,7 @@ class Dashboard(Base):
 
 
 class DashboardVersion(Base):
-    """配置快照：每次保存/回滚都追加一条，发布只移动指针。"""
+    """配置快照：每次保存/回滚都追加一条并指向它，上线只改状态不动版本。"""
 
     __tablename__ = "dashboard_versions"
     __table_args__ = (UniqueConstraint("dashboard_id", "version"),)
@@ -49,7 +49,7 @@ class DashboardVersion(Base):
     version: Mapped[int] = mapped_column()
     # 完整 manifest JSON（含 SQL，不含布局）
     config_json: Mapped[str] = mapped_column(Text)
-    # 自包含 HTML 资产快照（随版本走；发布/回滚只移动 current_version_id 指针）
+    # 自包含 HTML 资产快照（随版本走；保存/回滚会把指针指向新版本）
     asset_html: Mapped[str | None] = mapped_column(Text, default=None)
     note: Mapped[str | None] = mapped_column(String(255), default=None)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
