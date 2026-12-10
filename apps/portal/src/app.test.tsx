@@ -4,7 +4,7 @@
 import { App as AntApp } from "antd";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, type Location } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -189,10 +189,10 @@ vi.mock("./api", () => {
   };
 });
 
-function renderAt(path: string) {
+function renderAt(entry: string | Partial<Location>) {
   // 与 main.tsx 同构：App.useApp() 的 message/modal 需要 antd <App> 上下文
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[entry]}>
       <AntApp>
         <App />
       </AntApp>
@@ -202,6 +202,7 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.clearAllMocks();
   // 默认让查询成功；个别用例自行覆盖
   vi.mocked(api.getDashboard).mockResolvedValue({
@@ -224,7 +225,7 @@ beforeEach(() => {
 describe("portal 路由守卫与主流程", () => {
   it("未登录访问首页会跳到登录页", async () => {
     renderAt("/");
-    expect(await screen.findByPlaceholderText("如 EMP001")).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText("请输入工号")).toBeInTheDocument();
     expect(screen.queryByText("报表目录")).not.toBeInTheDocument();
     expect(api.listDashboards).not.toHaveBeenCalled();
   });
@@ -232,13 +233,29 @@ describe("portal 路由守卫与主流程", () => {
   it("账号密码登录成功后进入报表目录", async () => {
     renderAt("/login");
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText("如 EMP001"), "viewer1");
+    await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /登\s*录/ }));
 
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBe("tok-viewer1");
     expect(api.login).toHaveBeenCalledWith("viewer1", "pass1234");
+  });
+
+  it("登录后回到被拦截前的页面", async () => {
+    renderAt({ pathname: "/login", state: { from: "/dashboards/sales_overview" } });
+    const user = userEvent.setup();
+    await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
+    await user.type(screen.getByLabelText("密码"), "pass1234");
+    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+
+    expect(await screen.findByTitle("index.html", {}, { timeout: 8000 })).toBeInTheDocument();
+  });
+
+  it("会话过期被踢回登录页时提示重新登录", async () => {
+    sessionStorage.setItem("vibe-bi.session-expired", "1");
+    renderAt("/login");
+    expect(await screen.findByText("登录已过期，请重新登录")).toBeInTheDocument();
   });
 
   it("报表页以 sandbox iframe 托管发布版 HTML 资产", async () => {
@@ -541,7 +558,7 @@ describe("portal 路由守卫与主流程", () => {
     )) as HTMLIFrameElement;
     expect(frame.srcdoc).toContain("window.vibeQuery");
     // 不需要登录：没有跳去登录页，也不拉用户画像
-    expect(screen.queryByPlaceholderText("如 EMP001")).toBeNull();
+    expect(screen.queryByPlaceholderText("请输入工号")).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
 
     // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息

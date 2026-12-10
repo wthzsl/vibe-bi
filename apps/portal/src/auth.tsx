@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, getToken, type Profile } from "./api";
+import { api, ApiError, getToken, type Profile } from "./api";
 
 interface AuthState {
   token: string | null;
@@ -23,6 +23,9 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+/** 登录过期标记：路由守卫踢回登录页时，登录页据此提示「登录已过期」 */
+export const SESSION_EXPIRED_KEY = "vibe-bi.session-expired";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setTokenState] = useState<string | null>(() => getToken());
@@ -37,8 +40,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       setProfile(await api.me());
-    } catch {
-      // 登录态失效：清空，路由守卫会跳登录页
+    } catch (err) {
+      // 登录态失效：清空，路由守卫会跳登录页；只有鉴权失败才算过期，网络故障另有提示
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        try {
+          sessionStorage.setItem(SESSION_EXPIRED_KEY, "1");
+        } catch {
+          // 隐私模式写不进去就只做静默跳转
+        }
+      }
       await api.logout();
       setTokenState(null);
       setProfile(null);

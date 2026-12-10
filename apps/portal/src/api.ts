@@ -155,7 +155,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`${BASE}${path}`, { ...init, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${BASE}${path}`, { ...init, headers });
+  } catch {
+    // fetch 只有网络层失败才 reject，浏览器会给出英文原文，统一转成用户能懂的文案
+    throw new ApiError(0, "网络异常，请检查网络连接后重试");
+  }
   if (!response.ok) {
     let detail = `请求失败（HTTP ${response.status}）`;
     try {
