@@ -1,7 +1,7 @@
 /**
  * 登录页：工号密码登录（工号由管理员创建），生产替换为企微 OAuth 回调。
  */
-import { Alert, Button, Form, Input, Spin, Typography } from "antd";
+import { Alert, Button, Card, Form, Input, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
@@ -114,8 +114,14 @@ export function LoginPage() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "var(--vb-background)",
         position: "relative",
+        backgroundColor: "var(--vb-background)",
+        backgroundImage: [
+          "linear-gradient(var(--vb-canvas-grid) 1px, transparent 1px)",
+          "linear-gradient(90deg, var(--vb-canvas-grid) 1px, transparent 1px)",
+          "radial-gradient(60% 55% at 50% 42%, var(--vb-canvas-glow), transparent 70%)",
+        ].join(", "),
+        backgroundSize: `${SPACE.xl}px ${SPACE.xl}px, ${SPACE.xl}px ${SPACE.xl}px, 100% 100%`,
       }}
     >
       <Button
@@ -127,9 +133,10 @@ export function LoginPage() {
       >
         {mode === "dark" ? <SunIcon /> : <MoonIcon />}
       </Button>
-      <div
+      <Card
         style={{
           width: `min(${LAYOUT.authCardWidth}px, calc(100vw - ${LAYOUT.pagePadding * 2}px))`,
+          boxShadow: "var(--vb-shadow-card-hover)",
         }}
       >
         <div
@@ -190,7 +197,7 @@ export function LoginPage() {
             登录
           </Button>
         </Form>
-      </div>
+      </Card>
     </div>
   );
 }

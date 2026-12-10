@@ -109,6 +109,18 @@ export const BRAND = {
   to: "hsl(233 99% 65%)",
 } as const;
 
+/** 空白画布：极淡网格 + 品牌晕染，给登录浮层一个落点 */
+export const CANVAS = {
+  grid: {
+    light: "hsl(233 40% 45% / .07)",
+    dark: "hsl(233 60% 70% / .07)",
+  },
+  glow: {
+    light: "hsl(233 99% 65% / .10)",
+    dark: "hsl(233 99% 65% / .14)",
+  },
+} as const;
+
 export const SHADOWS: Record<ThemeMode, { card: string; hover: string }> = {
   light: {
     card: "0 1px 3px 0 rgb(0 0 0 / .04)",
@@ -168,6 +180,9 @@ export function applyCssVars(mode: ThemeMode, root: HTMLElement = document.docum
   root.style.setProperty("--vb-font-mono", FONT_MONO);
   root.style.setProperty("--vb-shadow-card", SHADOWS[mode].card);
   root.style.setProperty("--vb-shadow-card-hover", SHADOWS[mode].hover);
+  root.style.setProperty("--vb-brand", BRAND.to);
+  root.style.setProperty("--vb-canvas-grid", CANVAS.grid[mode]);
+  root.style.setProperty("--vb-canvas-glow", CANVAS.glow[mode]);
 }
 
 export const THEME_STORAGE_KEY = "vibe-bi.theme";
