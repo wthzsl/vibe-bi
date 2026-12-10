@@ -15,7 +15,6 @@ set -euo pipefail
 APP_DIR=${APP_DIR:-/opt/vibe-bi}
 REMOTE=gitlab
 BRANCH=main
-PORT=8080
 SERVICE=vibe-bi
 
 RESET=0
@@ -120,25 +119,37 @@ step "4/5 数据库迁移"
 step "5/5 重启服务并自检"
 sudo systemctl restart "$SERVICE"
 
-# 配置了 TLS 时自检走 https；127.0.0.1 与证书域名不一致，本机自检不校验证书链
-SCHEME=http
-CURL_TLS=()
-if grep -q '^TLS_CERT=' server/.env 2>/dev/null; then
-  SCHEME=https
-  CURL_TLS=(-k)
-fi
+# 端口以 server/.env 为准：PORT 明文 HTTP，HTTPS_PORT 加密（可只开其中一个）
+env_get() { grep -E "^$1=" server/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r'; }
+PORT=$(env_get PORT); PORT=${PORT:-8080}
+HTTPS_PORT=$(env_get HTTPS_PORT)
 
 HEALTH=""
 for _ in $(seq 1 20); do
-  HEALTH=$(curl "${CURL_TLS[@]}" -fsS "${SCHEME}://127.0.0.1:${PORT}/api/health" 2>/dev/null || true)
+  HEALTH=$(curl -fsS "http://127.0.0.1:${PORT}/api/health" 2>/dev/null || true)
   [ -n "$HEALTH" ] && break
   sleep 1
 done
-[ -n "$HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败，见上方服务日志"; }
+[ -n "$HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（HTTP ${PORT}），见上方服务日志"; }
+
+# 本机自检用 127.0.0.1 与证书域名不一致，不校验证书链
+TLS_HEALTH=""
+if [ -n "$HTTPS_PORT" ]; then
+  for _ in $(seq 1 20); do
+    TLS_HEALTH=$(curl -kfsS "https://127.0.0.1:${HTTPS_PORT}/api/health" 2>/dev/null || true)
+    [ -n "$TLS_HEALTH" ] && break
+    sleep 1
+  done
+  [ -n "$TLS_HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（HTTPS ${HTTPS_PORT}），见上方服务日志"; }
+fi
 
 echo
 echo "===== 更新完成 ====="
 echo "版本    ：$(git log --oneline -1)"
 echo "服务状态：$(systemctl is-active "$SERVICE")"
 echo "健康检查：$HEALTH"
-echo "页面    ：${SCHEME}://$(hostname -f 2>/dev/null || hostname):${PORT}"
+HOSTNAME_FQDN=$(hostname -f 2>/dev/null || hostname)
+echo "门户    ：http://${HOSTNAME_FQDN}:${PORT}"
+if [ -n "$HTTPS_PORT" ]; then
+  echo "分享页  ：https://${HOSTNAME_FQDN}:${HTTPS_PORT}"
+fi

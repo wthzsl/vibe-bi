@@ -62,7 +62,7 @@ export function ReportActions({
   const [shareHours, setShareHours] = useState(24 * 30);
   const [sharing, setSharing] = useState(false);
   const [revoking, setRevoking] = useState(false);
-  const shareUrl = share ? `${window.location.origin}/s/${share.token}` : "";
+  const shareUrl = share ? (share.url ?? `${window.location.origin}/s/${share.token}`) : "";
 
   /** 上线/下线/删除/回滚共用一套提示与刷新流程 */
   const run = useCallback(

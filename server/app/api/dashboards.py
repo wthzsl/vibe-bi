@@ -20,6 +20,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AuditLog, Dashboard, DashboardVersion, Share, User
 from app.schemas.dashboard import (
@@ -392,6 +393,12 @@ async def _current_share(db: AsyncSession, dashboard: Dashboard) -> Share | None
     )
 
 
+def _share_url(token: str) -> str | None:
+    """对外分享链接：门户与分享页分端口部署时，以 SHARE_BASE_URL 为准。"""
+    base = get_settings().share_base_url.strip().rstrip("/")
+    return f"{base}/s/{token}" if base else None
+
+
 @router.get("/{report_key}/share", response_model=ShareResponse | None)
 async def get_share_link(
     report_key: str,
@@ -408,6 +415,7 @@ async def get_share_link(
         mode=share.mode,
         expires_at=svc.iso(share.expires_at),
         view_count=dashboard.view_count or 0,
+        url=_share_url(share.token),
     )
 
 
@@ -463,6 +471,7 @@ async def save_share(
         mode=share.mode,
         expires_at=svc.iso(share.expires_at),
         view_count=dashboard.view_count or 0,
+        url=_share_url(share.token),
     )
 
 

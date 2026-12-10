@@ -182,7 +182,9 @@ export function TokensPage() {
           </Typography.Paragraph>
           <Typography.Paragraph style={{ marginBottom: 0 }}>
             <Typography.Text code>url</Typography.Text>
-            {" = 平台地址 + /mcp，如 http://平台地址:8080/mcp；"}
+            {" = 平台地址 + /mcp，即 "}
+            <Typography.Text code>{`${window.location.origin}/mcp`}</Typography.Text>
+            {"；"}
             <Typography.Text code>Authorization</Typography.Text>
             {" = Bearer + 上面生成的令牌。"}
           </Typography.Paragraph>

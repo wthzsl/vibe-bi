@@ -73,6 +73,8 @@ export interface ShareCreated {
   expires_at: string | null;
   // 报表累计访问次数（打开报表页或分享页都计入）
   view_count: number;
+  // 对外完整链接（后端配置 SHARE_BASE_URL 时给出，门户与分享页分端口部署用）
+  url: string | null;
 }
 
 export interface SharedReport {

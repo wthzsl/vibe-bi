@@ -1,14 +1,14 @@
 # 内测部署手册（单进程同源，Ubuntu 24.04）
 
 适用：一台 Linux 服务器（示例 4C16G，可与 DataX 共用），无 Docker、无 nginx。
-形态：一个 Python 进程（systemd 守护）同时提供前端页面与 API，只开 8080 端口。
+形态：一个 Python 进程（systemd 守护）同时提供前端页面与 API；门户走明文 HTTP（默认 8080），配置 `HTTPS_PORT` 后同一进程再开加密端口给分享链接用。
 
 ## 0. 前置条件
 
 - Ubuntu 22.04/24.04，Python 3.11+
 - 已安装 `python3-venv`（Ubuntu 默认不带：`sudo apt install -y python3.12-venv`）
 - 服务器可访问 Doris FE 的 9030 端口
-- 办公网可访问服务器的 8080 端口
+- 办公网可访问服务器端口：门户明文（默认 8080）、分享页加密（如启用，通常 443）
 - 部署账号有 sudo
 
 ## 1. 本机构建并打包（项目根目录）

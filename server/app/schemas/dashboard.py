@@ -248,3 +248,5 @@ class ShareResponse(BaseModel):
     expires_at: str | None = None
     # 报表累计访问次数（打开报表页或分享页都计入）
     view_count: int = 0
+    # 对外可复制的完整链接；未配置 SHARE_BASE_URL 时为空，由前端按当前来源拼
+    url: str | None = None

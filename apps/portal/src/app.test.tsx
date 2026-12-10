@@ -154,6 +154,7 @@ vi.mock("./api", () => {
       mode: "link",
       expires_at: "2026-12-03T09:00:00",
       view_count: 0,
+      url: null,
     })),
     getShare: vi.fn(async () => ({
       report_key: "sales_overview",
@@ -489,6 +490,7 @@ describe("portal 路由守卫与主流程", () => {
       mode: "link",
       expires_at: "2026-12-30T09:00:00",
       view_count: 3,
+      url: null,
     });
     renderAt("/");
 

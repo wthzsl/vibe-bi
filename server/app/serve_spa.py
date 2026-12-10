@@ -7,11 +7,14 @@
 
 环境变量：
     PORTAL_DIST  前端构建产物目录，默认 ../apps/portal/dist
-    HOST/PORT    监听地址与端口，默认 0.0.0.0:8080
-    TLS_CERT     PEM 证书链路径；与 TLS_KEY 同时配置时以 HTTPS 启动
+    HOST         监听地址，默认 0.0.0.0
+    PORT         明文 HTTP 端口，默认 8080
+    HTTPS_PORT   加密 HTTPS 端口（如 443）；需同时配置 TLS_CERT 与 TLS_KEY，留空只开 HTTP
+    TLS_CERT     PEM 证书链路径
     TLS_KEY      PEM 私钥路径
 """
 
+import asyncio
 import os
 from pathlib import Path
 
@@ -43,14 +46,56 @@ async def spa_fallback(full_path: str) -> FileResponse:
     return FileResponse(_PORTAL_DIST / "index.html")
 
 
-def main() -> None:
-    uvicorn.run(
+class _SharedExitServer(uvicorn.Server):
+    """多端口共用进程：收到退出信号时让所有端口一起优雅关闭。
+
+    uvicorn 每个实例都会注册信号处理器，后注册的会覆盖先注册的；
+    各实例共享 peers 列表后，谁收到信号都统一置 should_exit。
+    """
+
+    peers: "list[uvicorn.Server]"
+
+    def handle_exit(self, sig, frame):  # noqa: ARG002
+        for server in self.peers:
+            server.should_exit = True
+
+
+def _server(port: int, *, cert: str | None = None, key: str | None = None, lifespan: str = "auto"):
+    config = uvicorn.Config(
         app,
         host=os.environ.get("HOST", "0.0.0.0"),
-        port=int(os.environ.get("PORT", "8080")),
-        ssl_certfile=os.environ.get("TLS_CERT") or None,
-        ssl_keyfile=os.environ.get("TLS_KEY") or None,
+        port=port,
+        ssl_certfile=cert,
+        ssl_keyfile=key,
+        lifespan=lifespan,
     )
+    return _SharedExitServer(config)
+
+
+async def _serve() -> int:
+    http_port = int(os.environ.get("PORT", "8080"))
+    https_port = int(os.environ.get("HTTPS_PORT") or 0)
+    cert = os.environ.get("TLS_CERT") or None
+    key = os.environ.get("TLS_KEY") or None
+
+    servers = [_server(http_port)]
+    if https_port:
+        if cert and key:
+            # 同一个 app 只跑一次 lifespan（角色种子、MCP 会话管理器），第二个端口不再重复启动
+            servers.append(_server(https_port, cert=cert, key=key, lifespan="off"))
+        else:
+            print("[WARN] 配置了 HTTPS_PORT 但缺少 TLS_CERT/TLS_KEY，跳过 HTTPS 监听", flush=True)
+
+    for server in servers:
+        server.peers = servers
+
+    results = await asyncio.gather(*(server.serve() for server in servers), return_exceptions=True)
+    failed = any(isinstance(r, SystemExit) and r.code not in (0, None) for r in results)
+    return 1 if failed else 0
+
+
+def main() -> None:
+    raise SystemExit(asyncio.run(_serve()))
 
 
 if __name__ == "__main__":

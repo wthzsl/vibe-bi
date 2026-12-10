@@ -16,6 +16,9 @@ RestartSec=3
 # 与 DataX 共用 4C16G：限制本服务内存，避免跑批时互相抢
 MemoryMax=2G
 NoNewPrivileges=true
+# 门户走明文 80、分享页走 HTTPS 443：非 root 账号绑定特权端口
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target

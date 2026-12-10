@@ -29,6 +29,18 @@ chmod 600 .env        # 内含密钥，限制读写权限
 
 > 账号由管理员在「平台管理 → 新建用户」创建，不存在自注册。生产环境必须 `DEBUG=false`；届时先通过正式登录链路建档再分配角色。
 
+## 监听与 HTTPS
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PORT` | `8080` | 明文 HTTP 端口；`HOST` 默认 `0.0.0.0` |
+| `HTTPS_PORT` | 空 | 加密 HTTPS 端口（如 `443`）；须同时配置 `TLS_CERT` 与 `TLS_KEY`，同一进程与 HTTP 端口并行 |
+| `TLS_CERT` | 空 | PEM 证书链路径（含中间证书） |
+| `TLS_KEY` | 空 | PEM 私钥路径，权限建议 `600` |
+| `SHARE_BASE_URL` | 空 | 分享链接对外基地址。门户与分享页分端口（如门户 http、分享 https）时必须配置，否则复制出的链接跟随门户协议 |
+
+> 绑定 80/443 时 systemd 单元需 `AmbientCapabilities=CAP_NET_BIND_SERVICE`（仓库内 `deploy/vibe-bi.service` 已带）。
+
 ## 元数据库
 
 | 变量 | 默认 | 说明 |

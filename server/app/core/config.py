@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     # 默认空 = 关闭 DNS 重绑定校验，适合办公网直连；挂公网域名时建议显式填写
     mcp_allowed_hosts: str = ""
 
+    # 分享链接对外基地址（如 https://vibe-bi.example.com）；空 = 前端按门户当前来源拼。
+    # 门户走明文 HTTP、分享链接走 HTTPS 的部署必须配置，否则复制出的链接会跟着门户变 http。
+    share_base_url: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
