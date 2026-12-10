@@ -27,6 +27,7 @@ import {
 } from "../api";
 import { PageShell } from "../components/PageShell";
 import { StatusTag } from "../components/StatusTag";
+import { TimeText } from "../components/TimeText";
 
 // 角色层级：管理 > 开发 > 查看
 const ROLE_ORDER = ["admin", "developer", "viewer"];
@@ -41,7 +42,6 @@ function UsersTab() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [syncingDepts, setSyncingDepts] = useState(false);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
@@ -140,19 +140,6 @@ function UsersTab() {
     }
   };
 
-  const syncDepartments = async () => {
-    setSyncingDepts(true);
-    try {
-      const result = await api.adminSyncDepartments();
-      message.success(`已同步 ${result.synced} 个部门`);
-      await reload();
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSyncingDepts(false);
-    }
-  };
-
   const removeUser = async (user: AdminUser) => {
     try {
       await api.adminDeleteUser(user.id);
@@ -172,9 +159,6 @@ function UsersTab() {
       <Space style={{ marginBottom: 12 }}>
         <Button type="primary" onClick={() => setCreating(true)}>
           新建用户
-        </Button>
-        <Button onClick={() => void syncDepartments()} loading={syncingDepts}>
-          同步部门
         </Button>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
@@ -279,9 +263,7 @@ function UsersTab() {
               showSearch
               optionFilterProp="label"
               aria-label="部门"
-              placeholder={
-                departments.length ? "请选择部门" : "还没有部门数据，先在顶部点「同步部门」"
-              }
+              placeholder={departments.length ? "请选择部门" : "还没有部门数据"}
               options={departments.map((dept) => ({ value: dept.name, label: dept.name }))}
             />
           </Form.Item>
@@ -356,9 +338,7 @@ function UsersTab() {
               showSearch
               optionFilterProp="label"
               aria-label="部门"
-              placeholder={
-                departments.length ? "请选择部门" : "还没有部门数据，先在顶部点「同步部门」"
-              }
+              placeholder={departments.length ? "请选择部门" : "还没有部门数据"}
               options={departments.map((dept) => ({ value: dept.name, label: dept.name }))}
             />
           </Form.Item>
@@ -382,7 +362,7 @@ function AuditTab() {
       size="small"
       dataSource={rows}
       columns={[
-        { title: "时间", dataIndex: "created_at", width: 200 },
+        { title: "时间", dataIndex: "created_at", width: 200, render: (value: string | null) => <TimeText value={value} /> },
         { title: "动作", dataIndex: "action", render: (v: string) => <Tag>{v}</Tag> },
         { title: "对象", dataIndex: "target" },
         { title: "操作人 ID", dataIndex: "user_id", width: 100 },

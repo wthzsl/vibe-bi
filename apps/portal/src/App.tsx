@@ -2,11 +2,13 @@
  * 平台门户（M7）：登录 → 报表目录 → 报表渲染；管理页仅 admin；路由守卫含 403。
  * 另有一个免登录入口 /s/:token（分享链接，给帆软报表目录挂外部链接用）。
  */
-import { Button, Layout, Menu, Spin, Space, Typography } from "antd";
+import { Avatar, Button, Dropdown, Layout, Menu, Spin, Space, Typography } from "antd";
+import type { MenuProps } from "antd";
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { AuthProvider, useAuth } from "./auth";
 import { BrandLogo } from "./components/BrandLogo";
+import { EmptyState } from "./components/EmptyState";
 import { RoleTag } from "./components/RoleTag";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { AdminPage } from "./pages/AdminPage";
@@ -36,6 +38,31 @@ function PortalLayout() {
   ];
   const selected = location.pathname.startsWith("/dashboards") ? "/" : location.pathname;
 
+  // 姓名、角色、退出收进头像下拉：顶栏只留导航与一个账号入口，窄屏也不挤
+  const userMenu: MenuProps = {
+    items: [
+      {
+        key: "profile",
+        disabled: true,
+        label: (
+          <Space direction="vertical" size={4}>
+            <Typography.Text strong style={{ fontSize: 13 }}>
+              {profile?.name}
+            </Typography.Text>
+            <Space size={4} wrap>
+              {profile?.roles.map((role) => <RoleTag key={role} role={role} />)}
+            </Space>
+          </Space>
+        ),
+      },
+      { type: "divider" },
+      { key: "logout", label: "退出登录" },
+    ],
+    onClick: ({ key }) => {
+      if (key === "logout") void logout();
+    },
+  };
+
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Layout.Header
@@ -64,6 +91,7 @@ function PortalLayout() {
             </Typography.Text>
           </span>
           <Menu
+            className="vb-topnav"
             mode="horizontal"
             selectedKeys={[selected]}
             items={items}
@@ -71,15 +99,22 @@ function PortalLayout() {
             // 点「报表目录」一律回目录列表（不再跳到上次看的报表）
             onClick={({ key }) => void navigate(key)}
           />
-          <Space>
+          <Space size={SPACE.sm}>
             <ThemeToggle />
-            <Typography.Text type="secondary">{profile?.name}</Typography.Text>
-            {profile?.roles.map((role) => (
-              <RoleTag key={role} role={role} />
-            ))}
-            <Button size="small" type="text" onClick={() => void logout()}>
-              退出
-            </Button>
+            <Dropdown menu={userMenu} trigger={["click"]} placement="bottomRight">
+              <Button
+                type="text"
+                aria-label="账号菜单"
+                style={{ display: "inline-flex", alignItems: "center", gap: SPACE.sm, padding: "0 6px", height: 32 }}
+              >
+                <Avatar size={24} style={{ background: "var(--vb-brand)", fontSize: 12 }}>
+                  {profile?.name?.trim().slice(0, 1) ?? "?"}
+                </Avatar>
+                <span className="vb-user-name" style={{ fontSize: 13 }}>
+                  {profile?.name}
+                </span>
+              </Button>
+            </Dropdown>
           </Space>
         </div>
       </Layout.Header>
@@ -122,11 +157,21 @@ function RequireDeveloper() {
 }
 
 function NotFound() {
+  const navigate = useNavigate();
   return (
-    <div style={{ padding: 48, textAlign: "center" }}>
-      <Typography.Title level={4}>页面不存在</Typography.Title>
-      <Typography.Link onClick={() => window.history.back()}>返回上一页</Typography.Link>
-    </div>
+    <EmptyState
+      title="页面不存在"
+      description="地址可能输错了，或者页面已经被移除。"
+      minHeight="70vh"
+      actions={
+        <>
+          <Button onClick={() => window.history.back()}>返回上一页</Button>
+          <Button type="primary" onClick={() => void navigate("/")}>
+            返回报表目录
+          </Button>
+        </>
+      }
+    />
   );
 }
 

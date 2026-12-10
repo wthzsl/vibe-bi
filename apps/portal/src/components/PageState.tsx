@@ -2,10 +2,11 @@
  * 统一异步状态：error > loading > empty > 内容。
  * 替代散落在各页的 `<Alert>` / `<Skeleton>` / `<Spin margin>` / `<Empty>` 手写组合。
  */
-import { Alert, Empty, Skeleton, Spin } from "antd";
+import { Alert, Skeleton, Spin } from "antd";
 import type { ReactNode } from "react";
 
 import { SPACE } from "../theme/layout";
+import { EmptyHint } from "./EmptyState";
 
 interface PageStateProps {
   error?: string | null;
@@ -36,7 +37,7 @@ export function PageState({
     );
   }
   if (empty) {
-    return <Empty description={emptyText} />;
+    return <EmptyHint>{emptyText}</EmptyHint>;
   }
   return <>{children}</>;
 }

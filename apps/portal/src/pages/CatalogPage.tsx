@@ -2,10 +2,10 @@
  * 报表目录：只列当前用户可见且未删除的报表（viewer 只见已上线版本，已下线的只对开发者可见）。
  * 作者本人与 admin 在卡片右上角拿到一个「⋯」菜单：上线 / 下线 / 历史版本回滚 / 删除。
  * 状态文案只有两种：已上线 / 已下线（从未上线的保存版本也算下线）；archived 不进默认列表。
- * 状态放在卡片正文，标题区只留给标题和操作菜单，长标题不再被标签挤压。
+ * 工具条：数量 + 开发者状态筛选 + 排序 + 搜索同一行；卡片正文状态用圆点弱化，悬停才出现打开箭头。
  */
-import { Button, Card, Input, List, Space, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { Button, Card, Input, List, Segmented, Select, Space, Typography } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, type DashboardSummary } from "../api";
@@ -13,9 +13,13 @@ import { useAuth } from "../auth";
 import { PageShell } from "../components/PageShell";
 import { PageState } from "../components/PageState";
 import { ReportActions } from "../components/ReportActions";
-import { StatusTag } from "../components/StatusTag";
-import { formatUpdatedAt, reportStatusMeta } from "../reportStatus";
+import { TimeText } from "../components/TimeText";
+import { reportStatusMeta } from "../reportStatus";
+import { parseServerTime } from "../time";
 import { SPACE } from "../theme/layout";
+
+type StatusFilter = "all" | "active" | "offline";
+type SortMode = "recent" | "name";
 
 export function CatalogPage() {
   const navigate = useNavigate();
@@ -24,6 +28,8 @@ export function CatalogPage() {
   const [items, setItems] = useState<DashboardSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sort, setSort] = useState<SortMode>("recent");
 
   const isAdmin = profile?.roles.includes("admin") ?? false;
   const canDevelop = isAdmin || (profile?.roles.includes("developer") ?? false);
@@ -46,19 +52,43 @@ export function CatalogPage() {
   const canManage = (item: DashboardSummary) =>
     isAdmin || (item.owner_id != null && item.owner_id === profile?.id);
 
+  const all = useMemo(() => items ?? [], [items]);
+  const onlineCount = all.filter((item) => reportStatusMeta(item).tone === "success").length;
+  const offlineCount = all.length - onlineCount;
+
   const term = keyword.trim().toLowerCase();
-  const visibleItems = (items ?? []).filter(
+  const matched = all.filter(
     (item) =>
       !term ||
       item.name.toLowerCase().includes(term) ||
       (canDevelop && item.report_key.toLowerCase().includes(term)),
   );
+  const filtered =
+    canDevelop && statusFilter !== "all"
+      ? matched.filter(
+          (item) =>
+            (reportStatusMeta(item).tone === "success" ? "active" : "offline") === statusFilter,
+        )
+      : matched;
+  const visibleItems = [...filtered].sort((a, b) => {
+    if (sort === "name") return a.name.localeCompare(b.name, "zh-CN");
+    const left = parseServerTime(a.updated_at)?.getTime() ?? 0;
+    const right = parseServerTime(b.updated_at)?.getTime() ?? 0;
+    return right - left;
+  });
 
   const emptyText = term ? (
     <Space direction="vertical" size={SPACE.sm}>
       <span>没有匹配「{keyword.trim()}」的报表</span>
       <Button size="small" onClick={() => setKeyword("")}>
         清除搜索
+      </Button>
+    </Space>
+  ) : statusFilter !== "all" ? (
+    <Space direction="vertical" size={SPACE.sm}>
+      <span>「{statusFilter === "active" ? "已上线" : "已下线"}」下没有报表</span>
+      <Button size="small" onClick={() => setStatusFilter("all")}>
+        查看全部
       </Button>
     </Space>
   ) : (
@@ -76,28 +106,50 @@ export function CatalogPage() {
         <div
           style={{
             display: "flex",
-            flexWrap: "wrap",
-            alignItems: "flex-end",
+            alignItems: "center",
             justifyContent: "space-between",
-            gap: SPACE.lg,
+            gap: SPACE.md,
+            flexWrap: "wrap",
           }}
         >
-          <div>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              报表目录
-            </Typography.Title>
-            <Typography.Text type="secondary">
-              平台上的全部报表，点击卡片打开；需要新报表请联系平台开发者。
+          <Space size={SPACE.md} wrap>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              共 {visibleItems.length} 份
             </Typography.Text>
-          </div>
-          <Input.Search
-            allowClear
-            placeholder="搜索报表名称"
-            aria-label="搜索报表"
-            style={{ width: 320, maxWidth: "100%" }}
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-          />
+            {canDevelop ? (
+              <Segmented
+                size="small"
+                value={statusFilter}
+                onChange={(value) => setStatusFilter(value as StatusFilter)}
+                options={[
+                  { value: "all", label: `全部 ${all.length}` },
+                  { value: "active", label: `已上线 ${onlineCount}` },
+                  { value: "offline", label: `已下线 ${offlineCount}` },
+                ]}
+              />
+            ) : null}
+          </Space>
+          <Space size={SPACE.sm} wrap>
+            <Select<SortMode>
+              size="small"
+              value={sort}
+              onChange={setSort}
+              aria-label="排序方式"
+              style={{ width: 108 }}
+              options={[
+                { value: "recent", label: "最近更新" },
+                { value: "name", label: "名称排序" },
+              ]}
+            />
+            <Input.Search
+              allowClear
+              placeholder="搜索报表名称"
+              aria-label="搜索报表"
+              style={{ width: 280, maxWidth: "100%" }}
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
+          </Space>
         </div>
         <PageState
           loading={items === null}
@@ -114,10 +166,12 @@ export function CatalogPage() {
                 <List.Item>
                   <Card
                     hoverable
+                    className="vb-report-card"
                     onClick={() => navigate(`/dashboards/${item.report_key}`)}
                     style={{ cursor: "pointer", width: "100%", height: "100%" }}
                     title={
                       <span
+                        title={item.name}
                         style={{
                           display: "block",
                           overflow: "hidden",
@@ -152,7 +206,7 @@ export function CatalogPage() {
                         }}
                       >
                         {item.owner_name ?? "未指定负责人"} · 更新于{" "}
-                        {formatUpdatedAt(item.updated_at)}
+                        <TimeText value={item.updated_at} />
                       </Typography.Text>
                       <div
                         style={{
@@ -162,10 +216,26 @@ export function CatalogPage() {
                           gap: SPACE.sm,
                         }}
                       >
-                        <StatusTag tone={meta.tone}>{meta.text}</StatusTag>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          打开 →
-                        </Typography.Text>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: 3,
+                              background:
+                                meta.tone === "success"
+                                  ? "var(--vb-success)"
+                                  : "var(--vb-text-muted)",
+                            }}
+                          />
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {meta.text}
+                          </Typography.Text>
+                        </span>
+                        <span className="vb-card-arrow" aria-hidden="true">
+                          →
+                        </span>
                       </div>
                     </Space>
                   </Card>

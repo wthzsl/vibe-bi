@@ -3,11 +3,12 @@
  * 页面运行时通过 window.vibeQuery 桥接向父窗口请求数据，父窗口用已登录会话
  * 调 /api/query（行级权限/黑名单/LIMIT 全在平台侧），回传结果。浏览器永不提交 SQL。
  */
-import { Alert, App, Button, Skeleton } from "antd";
+import { App, Button, Skeleton } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type AssetPayload } from "../api";
+import { EmptyState } from "../components/EmptyState";
 import { buildSrcdoc } from "../reportBridge";
 import { LAYOUT, SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
@@ -25,6 +26,8 @@ export function DashboardPage() {
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
+  // 失败后「重试」只递增这个计数，交给同一个加载 effect 重新拉取
+  const [reload, setReload] = useState(0);
 
   const exportQueries = useMemo(() => {
     if (!asset) return [];
@@ -56,7 +59,7 @@ export function DashboardPage() {
     return () => {
       alive = false;
     };
-  }, [reportKey]);
+  }, [reportKey, reload]);
 
   // 桥接：只受理来自本页 iframe 的请求，用父会话调 /api/query 再回传；
   // 导出请求同理，父窗口用已登录会话调 /api/export 生成 CSV 并触发下载
@@ -97,7 +100,21 @@ export function DashboardPage() {
 
   if (error?.status === 403) return <ForbiddenPage />;
   if (error)
-    return <Alert type="error" showIcon message={error.message} style={{ margin: SPACE.xl }} />;
+    return (
+      <EmptyState
+        title="报表加载失败"
+        description="报表暂时打不开，可能是网络波动或报表正在更新。稍后重试即可。"
+        minHeight={`calc(100vh - ${LAYOUT.headerHeight}px)`}
+        actions={
+          <>
+            <Button onClick={() => setReload((current) => current + 1)}>重试</Button>
+            <Button type="primary" onClick={() => void navigate("/")}>
+              返回报表目录
+            </Button>
+          </>
+        }
+      />
+    );
   // 报表加载 3~5 秒很正常，骨架屏比空白页更像「正在加载」而不是坏了
   if (!asset)
     return (
@@ -155,15 +172,8 @@ export function DashboardPage() {
         background: "var(--vb-card)",
       }}
     >
-      <style>
-        {
-          // 工具键默认半透明常显：业务用户悬停前也能找到「返回目录 / 全屏」，
-          // 全屏后隐藏（按 Esc 退出）
-          ".vibe-report-tools{opacity:.65;transition:opacity .15s}" +
-            ".vibe-report-host:hover .vibe-report-tools{opacity:1}" +
-            ".vibe-report-host:fullscreen .vibe-report-tools{opacity:0 !important;pointer-events:none}"
-        }
-      </style>
+      {/* 工具默认半透明、悬停变清晰：返回在左上、全屏在右上，
+          不再用「≡」冒充返回键，也不把两个按钮堆在报表右缘挡内容 */}
       <iframe
         ref={frameRef}
         title={asset.entry}
@@ -177,79 +187,75 @@ export function DashboardPage() {
           background: "var(--vb-card)",
         }}
       />
-      <div
+      <Button
         className="vibe-report-tools"
+        size="small"
+        onClick={() => void navigate("/")}
+        title="返回报表目录"
+        aria-label="返回报表目录"
         style={{
           position: "absolute",
-          top: "50%",
-          right: 2,
-          transform: "translateY(-50%)",
+          top: 12,
+          left: 12,
           zIndex: 10,
-          display: "flex",
-          flexDirection: "column",
-          gap: SPACE.sm,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          height: 28,
+          padding: "0 10px",
         }}
       >
-        <Button
-          size="small"
-          onClick={() => void navigate("/")}
-          title="返回报表目录"
-          aria-label="返回报表目录"
-          style={{
-            padding: 0,
-            width: 26,
-            height: 26,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 6h16" />
-            <path d="M4 12h16" />
-            <path d="M4 18h16" />
-          </svg>
-        </Button>
-        <Button
-          size="small"
-          onClick={toggleFull}
-          title="全屏（Esc 退出）"
-          aria-label="全屏"
-          style={{
-            padding: 0,
-            width: 26,
-            height: 26,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+          <path d="M15 18l-6-6 6-6" />
+        </svg>
+        <span style={{ fontSize: 12 }}>返回目录</span>
+      </Button>
+      <Button
+        className="vibe-report-tools"
+        size="small"
+        onClick={toggleFull}
+        title="全屏（Esc 退出）"
+        aria-label="全屏"
+        style={{
+          position: "absolute",
+          top: 12,
+          right: 12,
+          zIndex: 10,
+          padding: 0,
+          width: 28,
+          height: 28,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
-            <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-            <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
-          </svg>
-        </Button>
-      </div>
+          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+          <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+          <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
+      </Button>
     </div>
   );
 }

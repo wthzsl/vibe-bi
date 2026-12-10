@@ -13,7 +13,8 @@ import { useAuth } from "../auth";
 import { PageShell } from "../components/PageShell";
 import { PageState } from "../components/PageState";
 import { StatusTag } from "../components/StatusTag";
-import { formatUpdatedAt, reportStatusMeta } from "../reportStatus";
+import { TimeText } from "../components/TimeText";
+import { reportStatusMeta } from "../reportStatus";
 import { SPACE } from "../theme/layout";
 
 const { Paragraph, Text } = Typography;
@@ -165,7 +166,7 @@ export function WorkbenchPage() {
       title: "最后更新",
       dataIndex: "updated_at",
       width: 160,
-      render: (value: string | null) => formatUpdatedAt(value),
+      render: (value: string | null) => <TimeText value={value} />,
     },
     {
       title: "操作",
@@ -198,23 +199,22 @@ export function WorkbenchPage() {
   return (
     <PageShell>
       <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            工作台
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            管理你做的报表：打开查看、上线，或按下方四步做第一张。
-          </Typography.Text>
-        </div>
-
         <Card
+          bordered={false}
+          style={{ boxShadow: "none" }}
           title="我的报表"
           extra={
             items === null ? undefined : (
               <Space size={SPACE.lg}>
-                <Text type="secondary">全部 {mine.length}</Text>
-                <Text type="secondary">已上线 {online}</Text>
-                <Text type="secondary">已下线 {offline}</Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  全部 {mine.length}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  已上线 {online}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  已下线 {offline}
+                </Text>
               </Space>
             )
           }
@@ -230,7 +230,7 @@ export function WorkbenchPage() {
               columns={columns}
               dataSource={mine}
               pagination={false}
-              size="middle"
+              size="small"
             />
           </PageState>
         </Card>

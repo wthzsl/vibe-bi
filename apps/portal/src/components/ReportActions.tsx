@@ -15,11 +15,7 @@ import { api, type DashboardSummary, type ShareCreated, type VersionItem } from 
 import { copyText } from "../clipboard";
 import { SPACE } from "../theme/layout";
 import { StatusTag } from "./StatusTag";
-
-/** 版本时间只显示到分钟，够用且不挤表格宽度 */
-function versionTime(value: string | null): string {
-  return value ? value.slice(0, 16).replace("T", " ") : "-";
-}
+import { TimeText } from "./TimeText";
 
 /** 阻止冒泡到卡片 onClick，避免点操作按钮时跳进报表页 */
 function stop(event: MouseEvent) {
@@ -214,7 +210,12 @@ export function ReportActions({
       ),
     },
     { title: "说明", dataIndex: "note", render: (value: string | null) => value ?? "-" },
-    { title: "时间", dataIndex: "created_at", width: 150, render: versionTime },
+    {
+      title: "时间",
+      dataIndex: "created_at",
+      width: 150,
+      render: (value: string | null) => <TimeText value={value} />,
+    },
     {
       title: "操作",
       key: "actions",

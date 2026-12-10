@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { api, ApiError } from "./api";
+import { formatRelative } from "./time";
 
 const TOKEN_KEY = "vibe_portal_token";
 
@@ -121,7 +122,6 @@ vi.mock("./api", () => {
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
-    adminSyncDepartments: vi.fn(async () => ({ synced: 1 })),
     adminDeleteUser: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
@@ -562,7 +562,10 @@ describe("portal 路由守卫与主流程", () => {
 
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(screen.getByText(/示例负责人/)).toBeInTheDocument();
-    expect(screen.getByText(/2026-12-01 09:30/)).toBeInTheDocument();
+    // 服务端裸时间按 UTC 解释、页面转本地时区展示；用同一个格式化函数算期望值，避免跟着运行机器时区变
+    expect(
+      screen.getAllByText(new RegExp(formatRelative("2026-12-01T09:30:00"))).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/sales_overview/)).toBeNull();
 
     fireEvent.change(screen.getByPlaceholderText("搜索报表名称"), {
@@ -674,16 +677,6 @@ describe("portal 路由守卫与主流程", () => {
         }),
       ),
     );
-  }, 60000);
-
-  it("管理页可点同步部门刷新部门字典", async () => {
-    localStorage.setItem(TOKEN_KEY, "tok-admin");
-    vi.mocked(api.me).mockResolvedValue(adminProfile);
-    vi.mocked(api.adminUsers).mockResolvedValue([]);
-    renderAt("/admin");
-
-    fireEvent.click(await screen.findByRole("button", { name: /同步部门/ }, { timeout: 15000 }));
-    await waitFor(() => expect(api.adminSyncDepartments).toHaveBeenCalled());
   }, 60000);
 
   it("已下线报表的菜单里点上线会调用状态接口", async () => {

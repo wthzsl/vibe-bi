@@ -3,16 +3,39 @@
  * 渲染当前上线版本的自包含 HTML；取数经 /api/shares/<token>/query，按生成人（开发者）的全量权限执行，
  * 页面不注入导出按钮（拿到链接的人不给下载）。
  */
-import { Alert, Button, Spin, Typography } from "antd";
+import { Button, Spin, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api, type SharedReport } from "../api";
 import { BrandLogo } from "../components/BrandLogo";
+import { EmptyState } from "../components/EmptyState";
 import { buildSrcdoc } from "../reportBridge";
+import { formatDate } from "../time";
 import { SPACE } from "../theme/layout";
 
 const BAR_HEIGHT = 36;
+
+function LinkOffIcon() {
+  return (
+    <svg
+      width="38"
+      height="38"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.3}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 17H7a5 5 0 0 1-.88-9.92" />
+      <path d="M15 7h2a5 5 0 0 1 3.54 8.54" />
+      <path d="M8 12h8" />
+      <path d="M3 3l18 18" />
+    </svg>
+  );
+}
 
 export function SharePage() {
   const { token = "" } = useParams();
@@ -86,7 +109,15 @@ export function SharePage() {
     return () => window.removeEventListener("message", onMessage);
   }, [token, report]);
 
-  if (error) return <Alert type="error" showIcon message={error} style={{ margin: SPACE.xl }} />;
+  if (error)
+    return (
+      <EmptyState
+        minHeight="100vh"
+        icon={<LinkOffIcon />}
+        title="分享链接打不开"
+        description="链接可能已失效、已过期，或地址不完整。如需查看，请联系报表负责人重新获取。"
+      />
+    );
   if (!report) return <Spin style={{ display: "block", margin: SPACE.xxl }} />;
 
   // 全屏只包 iframe（不含底部状态条）：浏览器 F11/Esc 仍然可用，与登录态体验一致
@@ -187,7 +218,7 @@ export function SharePage() {
         </span>
         <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
           分享链接 · 只读
-          {report.expires_at ? ` · ${report.expires_at.slice(0, 10)} 到期` : ""}
+          {report.expires_at ? ` · ${formatDate(report.expires_at)} 到期` : ""}
         </Typography.Text>
       </div>
     </div>

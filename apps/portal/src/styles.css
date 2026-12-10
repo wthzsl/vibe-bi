@@ -1,0 +1,45 @@
+/* 顶栏导航兼作页面标题：选中项放大加粗，未选中保持常规字号 */
+.vb-topnav .ant-menu-item {
+  font-size: 16px;
+}
+
+.vb-topnav .ant-menu-item-selected {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* 报表卡片：「打开」箭头默认隐藏，悬停才出现；卡片本身整块可点 */
+.vb-report-card .vb-card-arrow {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  color: var(--vb-text-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.vb-report-card:hover .vb-card-arrow {
+  opacity: 1;
+}
+
+/* 报表页悬浮工具：默认半透明，悬停变清晰；全屏时隐藏（Esc 退出） */
+.vibe-report-tools {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+.vibe-report-host:hover .vibe-report-tools {
+  opacity: 1;
+}
+
+.vibe-report-host:fullscreen .vibe-report-tools {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* 窄屏顶栏不再展示姓名文字，头像下拉里仍能看到 */
+@media (max-width: 640px) {
+  .vb-user-name {
+    display: none;
+  }
+}
+

@@ -12,8 +12,3 @@ export function reportStatusMeta(item: ReportStatusSource): { text: string; tone
   }
   return { text: "已下线", tone: "neutral" };
 }
-
-export function formatUpdatedAt(value: string | null): string {
-  if (!value) return "—";
-  return value.replace("T", " ").replace("Z", "").slice(0, 16);
-}

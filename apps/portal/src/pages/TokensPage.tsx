@@ -20,8 +20,10 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, ApiError, type ApiToken, type ApiTokenCreated } from "../api";
+import { EmptyHint } from "../components/EmptyState";
 import { PageShell } from "../components/PageShell";
 import { StatusTag, type Tone } from "../components/StatusTag";
+import { TimeText } from "../components/TimeText";
 import { SPACE } from "../theme/layout";
 
 const STATUS_META: Record<ApiToken["status"], { tone: Tone; text: string }> = {
@@ -29,11 +31,6 @@ const STATUS_META: Record<ApiToken["status"], { tone: Tone; text: string }> = {
   revoked: { tone: "neutral", text: "已撤销" },
   expired: { tone: "warning", text: "已过期" },
 };
-
-function formatTime(value: string | null): string {
-  if (!value) return "—";
-  return value.replace("T", " ").replace("Z", "").slice(0, 16);
-}
 
 export function TokensPage() {
   const { message } = App.useApp();
@@ -121,9 +118,15 @@ export function TokensPage() {
       title: "过期时间",
       dataIndex: "expires_at",
       width: 150,
-      render: (value: string | null) => (value ? formatTime(value) : "长期有效"),
+      render: (value: string | null) =>
+        value ? <TimeText value={value} mode="date" /> : "长期有效",
     },
-    { title: "最后使用", dataIndex: "last_used_at", width: 150, render: formatTime },
+    {
+      title: "最后使用",
+      dataIndex: "last_used_at",
+      width: 150,
+      render: (value: string | null) => <TimeText value={value} empty="从未使用" />,
+    },
     {
       title: "操作",
       key: "actions",
@@ -157,9 +160,8 @@ export function TokensPage() {
       <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
         <Card>
           <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-            远程开发（Qoder + MCP 插件）用这里的令牌代替登录态：令牌代表你本人，权限与你账号
-            的角色完全一致（查看 / 开发 / 管理），撤销后立即失效。令牌只在生成时显示一次，
-            请当场复制保存。
+            远程开发（Qoder + MCP 插件）用这里的令牌代替登录态：令牌代表你本人，权限与账号角色一致，
+            撤销后立即失效。明文只在生成时显示一次，请当场复制保存。
           </Typography.Paragraph>
           {error && (
             <Alert type="error" showIcon message={error} style={{ marginBottom: SPACE.md }} />
@@ -171,23 +173,10 @@ export function TokensPage() {
             columns={columns}
             dataSource={tokens}
             pagination={false}
-            locale={{ emptyText: "还没有令牌，点右上角「生成令牌」新建一个" }}
+            locale={{
+              emptyText: <EmptyHint>还没有令牌，点右上角「生成令牌」新建一个</EmptyHint>,
+            }}
           />
-        </Card>
-
-        <Card title="在 Qoder 里配置" size="small">
-          <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-            新增一个 MCP 服务器（类型 Streamable HTTP / http），填平台地址和令牌请求头。任何能访问
-            平台的电脑都不用安装 Python 或插件，生成令牌时会直接给出可复制的完整配置。
-          </Typography.Paragraph>
-          <Typography.Paragraph style={{ marginBottom: 0 }}>
-            <Typography.Text code>url</Typography.Text>
-            {" = 平台地址 + /mcp，即 "}
-            <Typography.Text code>{`${window.location.origin}/mcp`}</Typography.Text>
-            {"；"}
-            <Typography.Text code>Authorization</Typography.Text>
-            {" = Bearer + 上面生成的令牌。"}
-          </Typography.Paragraph>
         </Card>
       </Space>
 

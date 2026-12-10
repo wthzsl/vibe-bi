@@ -6,6 +6,7 @@ import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { EmptyHint } from "../components/EmptyState";
 import { buildAntdTheme } from "./antdTheme";
 import { applyCssVars, readStoredMode, storeMode, type ThemeMode } from "./tokens";
 
@@ -50,7 +51,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <ConfigProvider locale={zhCN} theme={themeConfig}>
+      <ConfigProvider
+        locale={zhCN}
+        theme={themeConfig}
+        renderEmpty={() => <EmptyHint />}
+      >
         <AntApp>{children}</AntApp>
       </ConfigProvider>
     </ThemeContext.Provider>
