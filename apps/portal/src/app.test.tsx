@@ -577,7 +577,7 @@ describe("portal 路由守卫与主流程", () => {
       target: { value: "不存在" },
     });
     expect(screen.queryByText("销售月度概览")).toBeNull();
-    expect(screen.getByText("没有匹配的报表")).toBeInTheDocument();
+    expect(screen.getByText("没有匹配「不存在」的报表")).toBeInTheDocument();
   }, 20000);
 
   it("viewer 看不到访问令牌菜单", async () => {

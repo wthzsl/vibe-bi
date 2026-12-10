@@ -8,53 +8,16 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { SESSION_EXPIRED_KEY, useAuth } from "../auth";
 import { BrandLogo } from "../components/BrandLogo";
 import { Starfield } from "../components/Starfield";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { LAYOUT, SPACE } from "../theme/layout";
-import { useTheme } from "../theme/ThemeProvider";
 
 /** 登录后落地页：开发者/管理员直接进工作台，业务用户进报表目录 */
 function homePath(roles: string[]): string {
   return roles.includes("developer") || roles.includes("admin") ? "/workbench" : "/";
 }
 
-function SunIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-    </svg>
-  );
-}
-
 export function LoginPage() {
   const { token, profile, login } = useAuth();
-  const { mode, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
@@ -125,15 +88,7 @@ export function LoginPage() {
       }}
     >
       <Starfield />
-      <Button
-        size="small"
-        type="text"
-        aria-label={mode === "dark" ? "切换到亮色" : "切换到暗色"}
-        onClick={toggle}
-        style={{ position: "absolute", top: SPACE.xl, right: SPACE.xl }}
-      >
-        {mode === "dark" ? <SunIcon /> : <MoonIcon />}
-      </Button>
+      <ThemeToggle style={{ position: "absolute", top: SPACE.xl, right: SPACE.xl }} />
       <Card
         style={{
           width: `min(${LAYOUT.authCardWidth}px, calc(100vw - ${LAYOUT.pagePadding * 2}px))`,

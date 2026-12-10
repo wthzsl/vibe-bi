@@ -8,6 +8,7 @@ import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react
 import { AuthProvider, useAuth } from "./auth";
 import { BrandLogo } from "./components/BrandLogo";
 import { RoleTag } from "./components/RoleTag";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { AdminPage } from "./pages/AdminPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -16,12 +17,10 @@ import { LoginPage } from "./pages/LoginPage";
 import { SharePage } from "./pages/SharePage";
 import { TokensPage } from "./pages/TokensPage";
 import { WorkbenchPage } from "./pages/WorkbenchPage";
-import { SPACE } from "./theme/layout";
-import { useTheme } from "./theme/ThemeProvider";
+import { LAYOUT, SPACE } from "./theme/layout";
 
 function PortalLayout() {
   const { profile, logout } = useAuth();
-  const { mode, toggle } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const isAdmin = profile?.roles.includes("admin") ?? false;
@@ -43,37 +42,55 @@ function PortalLayout() {
         style={{
           background: "var(--vb-card)",
           borderBottom: "1px solid var(--vb-border)",
-          display: "flex",
-          alignItems: "center",
-          gap: SPACE.xl,
+          padding: 0,
         }}
       >
-        <span style={{ display: "inline-flex", alignItems: "center", gap: SPACE.sm }}>
-          <BrandLogo size={20} />
-          <Typography.Text strong style={{ fontSize: 16 }}>
-            Vibe-BI 报表平台
-          </Typography.Text>
-        </span>
-        <Menu
-          mode="horizontal"
-          selectedKeys={[selected]}
-          items={items}
-          style={{ flex: 1, borderBottom: "none" }}
-          // 点「报表目录」一律回目录列表（不再跳到上次看的报表）
-          onClick={({ key }) => void navigate(key)}
-        />
-        <Space>
-          <Button size="small" type="text" onClick={toggle}>
-            {mode === "dark" ? "亮色" : "暗色"}
-          </Button>
-          <Typography.Text type="secondary">{profile?.name}</Typography.Text>
-          {profile?.roles.map((role) => (
-            <RoleTag key={role} role={role} />
-          ))}
-          <Typography.Link onClick={() => void logout()}>退出</Typography.Link>
-        </Space>
+        {/* 顶栏内容与 PageShell 同宽，保证品牌、导航与卡片同一条左对齐线 */}
+        <div
+          style={{
+            maxWidth: LAYOUT.contentMaxWidth,
+            margin: "0 auto",
+            padding: `0 ${LAYOUT.pagePadding}px`,
+            height: "100%",
+            display: "flex",
+            alignItems: "center",
+            gap: SPACE.xl,
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: SPACE.sm }}>
+            <BrandLogo size={20} />
+            <Typography.Text strong style={{ fontSize: 16 }}>
+              Vibe-BI 报表平台
+            </Typography.Text>
+          </span>
+          <Menu
+            mode="horizontal"
+            selectedKeys={[selected]}
+            items={items}
+            style={{ flex: 1, minWidth: 0, borderBottom: "none" }}
+            // 点「报表目录」一律回目录列表（不再跳到上次看的报表）
+            onClick={({ key }) => void navigate(key)}
+          />
+          <Space>
+            <ThemeToggle />
+            <Typography.Text type="secondary">{profile?.name}</Typography.Text>
+            {profile?.roles.map((role) => (
+              <RoleTag key={role} role={role} />
+            ))}
+            <Button size="small" type="text" onClick={() => void logout()}>
+              退出
+            </Button>
+          </Space>
+        </div>
       </Layout.Header>
-      <Layout.Content style={{ background: "var(--vb-background)" }}>
+      <Layout.Content
+        style={{
+          background: "var(--vb-background)",
+          // 极淡的品牌晕染，延续登录页的星空底色，避免进首页后像换了个产品
+          backgroundImage:
+            "radial-gradient(1200px 360px at 50% -120px, var(--vb-canvas-glow), transparent 70%)",
+        }}
+      >
         <Outlet />
       </Layout.Content>
     </Layout>
