@@ -119,28 +119,35 @@ step "4/5 数据库迁移"
 step "5/5 重启服务并自检"
 sudo systemctl restart "$SERVICE"
 
-# 端口以 server/.env 为准：PORT 明文 HTTP，HTTPS_PORT 加密（可只开其中一个）
+# 端口以 server/.env 为准：PORT 主端口；HTTPS_PORT 为空时 PORT 的协议由 TLS_CERT 决定
 env_get() { grep -E "^$1=" server/.env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r'; }
 PORT=$(env_get PORT); PORT=${PORT:-8080}
 HTTPS_PORT=$(env_get HTTPS_PORT)
-
-HEALTH=""
-for _ in $(seq 1 20); do
-  HEALTH=$(curl -fsS "http://127.0.0.1:${PORT}/api/health" 2>/dev/null || true)
-  [ -n "$HEALTH" ] && break
-  sleep 1
-done
-[ -n "$HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（HTTP ${PORT}），见上方服务日志"; }
+TLS_CERT=$(env_get TLS_CERT)
 
 # 本机自检用 127.0.0.1 与证书域名不一致，不校验证书链
-TLS_HEALTH=""
-if [ -n "$HTTPS_PORT" ]; then
+check_health() {
+  local scheme=$1 port=$2 out=""
+  local -a extra=()
+  [ "$scheme" = https ] && extra=(-k)
   for _ in $(seq 1 20); do
-    TLS_HEALTH=$(curl -kfsS "https://127.0.0.1:${HTTPS_PORT}/api/health" 2>/dev/null || true)
-    [ -n "$TLS_HEALTH" ] && break
+    out=$(curl "${extra[@]}" -fsS "${scheme}://127.0.0.1:${port}/api/health" 2>/dev/null || true)
+    [ -n "$out" ] && break
     sleep 1
   done
+  echo "$out"
+}
+
+if [ -n "$HTTPS_PORT" ]; then
+  HEALTH=$(check_health http "$PORT")
+  [ -n "$HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（HTTP ${PORT}），见上方服务日志"; }
+  TLS_HEALTH=$(check_health https "$HTTPS_PORT")
   [ -n "$TLS_HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（HTTPS ${HTTPS_PORT}），见上方服务日志"; }
+else
+  SCHEME=http
+  [ -n "$TLS_CERT" ] && SCHEME=https
+  HEALTH=$(check_health "$SCHEME" "$PORT")
+  [ -n "$HEALTH" ] || { sudo journalctl -u "$SERVICE" -n 30 --no-pager; fail "健康检查失败（${SCHEME} ${PORT}），见上方服务日志"; }
 fi
 
 echo
@@ -149,7 +156,15 @@ echo "版本    ：$(git log --oneline -1)"
 echo "服务状态：$(systemctl is-active "$SERVICE")"
 echo "健康检查：$HEALTH"
 HOSTNAME_FQDN=$(hostname -f 2>/dev/null || hostname)
-echo "门户    ：http://${HOSTNAME_FQDN}:${PORT}"
+PUBLIC_URL=$(env_get PUBLIC_URL)
 if [ -n "$HTTPS_PORT" ]; then
+  echo "门户    ：http://${HOSTNAME_FQDN}:${PORT}"
   echo "分享页  ：https://${HOSTNAME_FQDN}:${HTTPS_PORT}"
+elif [ -n "$PUBLIC_URL" ]; then
+  echo "对内    ：${SCHEME}://127.0.0.1:${PORT}"
+  echo "对外    ：${PUBLIC_URL}"
+elif [ "$SCHEME" = https ]; then
+  echo "门户    ：https://${HOSTNAME_FQDN}:${PORT}"
+else
+  echo "门户    ：http://${HOSTNAME_FQDN}:${PORT}"
 fi

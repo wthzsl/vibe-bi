@@ -1,14 +1,14 @@
 # 内测部署手册（单进程同源，Ubuntu 24.04）
 
 适用：一台 Linux 服务器（示例 4C16G，可与 DataX 共用），无 Docker、无 nginx。
-形态：一个 Python 进程（systemd 守护）同时提供前端页面与 API；门户走明文 HTTP（默认 8080），配置 `HTTPS_PORT` 后同一进程再开加密端口给分享链接用。
+形态：nginx 监听 443 终止 TLS 并反代到 `127.0.0.1:8081`；一个 Python 进程（systemd 守护）只在内网回环提供前端页面与 API，不直接对外。
 
 ## 0. 前置条件
 
 - Ubuntu 22.04/24.04，Python 3.11+
 - 已安装 `python3-venv`（Ubuntu 默认不带：`sudo apt install -y python3.12-venv`）
 - 服务器可访问 Doris FE 的 9030 端口
-- 办公网可访问服务器端口：门户明文（默认 8080）、分享页加密（如启用，通常 443）
+- 办公网可访问服务器 443 端口（nginx 唯一对外入口；应用端口不对内网开放）
 - 部署账号有 sudo
 
 ## 1. 本机构建并打包（项目根目录）
@@ -107,14 +107,28 @@ sudo systemctl enable --now vibe-bi
 systemctl status vibe-bi --no-pager
 ```
 
+## 6.1 安装 nginx（TLS 终止 + 反代）
+
+```bash
+sudo apt install -y nginx
+sudo install -d -m 755 /opt/vibe-bi/certs      # 证书与私钥放这里（key 权限 600）
+sudo cp /opt/vibe-bi/deploy/nginx-vibe-bi.conf /etc/nginx/conf.d/vibe-bi.conf
+# 按实际域名/证书文件名调整 conf 后再校验
+sudo nginx -t && sudo systemctl enable --now nginx && sudo systemctl reload nginx
+```
+
+`.env` 中应用改为只监听回环：`HOST=127.0.0.1`、`PORT=8081`，不要配 `TLS_CERT`/`TLS_KEY`（TLS 已由 nginx 终止）。
+
 ## 7. 验证
 
 ```bash
-curl -s http://127.0.0.1:8080/api/health
+curl -s http://127.0.0.1:8081/api/health
 # 期望：{"status":"ok","app":"vibe-bi"}
+curl -sk https://127.0.0.1/api/health
+# 期望同上：nginx 443 → 应用 8081 链路通
 ```
 
-浏览器打开 `http://<服务器IP>:8080`：
+浏览器打开 `https://<域名>`：
 
 1. 用 `DEV_ADMIN_USERNAME` 与 `DEV_ADMIN_PASSWORD` 登录（自动 admin）
 2. 打开一张示例报表，确认能查出数据

@@ -33,13 +33,13 @@ chmod 600 .env        # 内含密钥，限制读写权限
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PORT` | `8080` | 明文 HTTP 端口；`HOST` 默认 `0.0.0.0` |
-| `HTTPS_PORT` | 空 | 加密 HTTPS 端口（如 `443`）；须同时配置 `TLS_CERT` 与 `TLS_KEY`，同一进程与 HTTP 端口并行 |
+| `PORT` | `8080` | 主端口；未设 `HTTPS_PORT` 时由是否配置证书决定走 HTTP 还是 HTTPS（如 `PORT=443` 即全站加密） |
+| `HTTPS_PORT` | 空 | 双端口模式：`PORT` 明文 + 本端口加密（如 `80`/`443`）；须同时配置 `TLS_CERT` 与 `TLS_KEY` |
 | `TLS_CERT` | 空 | PEM 证书链路径（含中间证书） |
 | `TLS_KEY` | 空 | PEM 私钥路径，权限建议 `600` |
-| `SHARE_BASE_URL` | 空 | 分享链接对外基地址。门户与分享页分端口（如门户 http、分享 https）时必须配置，否则复制出的链接跟随门户协议 |
+| `SHARE_BASE_URL` | 空 | 分享链接对外基地址；仅在门户与分享页不同协议/端口时需要，否则跟随当前访问来源 |
 
-> 绑定 80/443 时 systemd 单元需 `AmbientCapabilities=CAP_NET_BIND_SERVICE`（仓库内 `deploy/vibe-bi.service` 已带）。
+> 生产推荐 nginx 终止 TLS 后反代到 `127.0.0.1` 上的应用（示例配置见 `deploy/nginx-vibe-bi.conf`），应用本身不绑特权端口、不直接对外。
 
 ## 元数据库
 

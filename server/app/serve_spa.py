@@ -8,8 +8,8 @@
 环境变量：
     PORTAL_DIST  前端构建产物目录，默认 ../apps/portal/dist
     HOST         监听地址，默认 0.0.0.0
-    PORT         明文 HTTP 端口，默认 8080
-    HTTPS_PORT   加密 HTTPS 端口（如 443）；需同时配置 TLS_CERT 与 TLS_KEY，留空只开 HTTP
+    PORT         主端口，默认 8080；单独配置 TLS_CERT/TLS_KEY 时该端口直接走 HTTPS
+    HTTPS_PORT   双端口模式：PORT 明文 + 本端口加密（如 PORT=80、HTTPS_PORT=443），留空不启用
     TLS_CERT     PEM 证书链路径
     TLS_KEY      PEM 私钥路径
 """
@@ -77,14 +77,21 @@ async def _serve() -> int:
     https_port = int(os.environ.get("HTTPS_PORT") or 0)
     cert = os.environ.get("TLS_CERT") or None
     key = os.environ.get("TLS_KEY") or None
+    tls_ready = bool(cert and key)
 
-    servers = [_server(http_port)]
     if https_port:
-        if cert and key:
+        # 双端口：PORT 明文 + HTTPS_PORT 加密
+        servers = [_server(http_port)]
+        if tls_ready:
             # 同一个 app 只跑一次 lifespan（角色种子、MCP 会话管理器），第二个端口不再重复启动
             servers.append(_server(https_port, cert=cert, key=key, lifespan="off"))
         else:
             print("[WARN] 配置了 HTTPS_PORT 但缺少 TLS_CERT/TLS_KEY，跳过 HTTPS 监听", flush=True)
+    elif tls_ready:
+        # 单端口加密（如 PORT=443）：门户与分享页同一地址
+        servers = [_server(http_port, cert=cert, key=key)]
+    else:
+        servers = [_server(http_port)]
 
     for server in servers:
         server.peers = servers
