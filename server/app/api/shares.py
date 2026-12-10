@@ -1,8 +1,8 @@
 """分享链接（免登录只读）：给帆软报表目录等外部系统挂外部链接用。
 
 链接形如 `<门户地址>/s/<token>`，打开即渲染发布版页面，不需要登录平台。
-权限口径：**取数按生成链接的那个人的行级权限执行**，所以拿到链接的人看到的是同一份
-数据；链接到期自动失效，页面不提供导出。真实数据按个人权限看，仍请登录平台。
+权限口径：**只有开发者（及管理员）能生成链接，其权限即全部数据**，链接查看者与生成人同权；
+行级过滤只作用于平台内查看者（按报表声明的用户属性）。链接到期自动失效，页面不提供导出。
 """
 
 from __future__ import annotations
@@ -106,4 +106,5 @@ async def query_by_share(
     if payload.report_id != dashboard.report_key:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="分享链接与报表不匹配")
     user = await _share_user(db, share)
-    return await run_query_core(payload, user, db, gateway, store)
+    # 只有开发者能生成链接，开发者权限即全部数据：行级过滤对分享页不生效
+    return await run_query_core(payload, user, db, gateway, store, bypass_row_filters=True)

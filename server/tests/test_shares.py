@@ -1,4 +1,4 @@
-"""分享链接验收：免登录可看、按创建人权限取数、到期/下线自动失效。"""
+"""分享链接验收：免登录可看、按生成人全量权限取数、到期/下线自动失效。"""
 
 from datetime import UTC, datetime, timedelta
 
@@ -87,11 +87,12 @@ async def test_share_link_serves_html_without_login(wired: AsyncClient, make_use
     assert "window.vibeQuery" in page.json()["html"]
 
 
-async def test_share_query_uses_creator_row_filter(
+async def test_share_query_uses_full_developer_permission(
     wired: AsyncClient, make_user, db_session, fake_gateway: FakeGateway
 ) -> None:
     token, key = await _published(wired, make_user, "share_b")
     creator = (await wired.get("/api/auth/me", headers=_h(token))).json()
+    # 生成人即使被配了具体数据范围，分享链接也按开发者全量权限取数
     db_session.add(UserAttribute(user_id=creator["id"], attr_key="dept_id", attr_value="D009"))
     await db_session.commit()
 
@@ -105,8 +106,9 @@ async def test_share_query_uses_creator_row_filter(
     )
     assert resp.status_code == 200
     sql, params = fake_gateway.calls[0]
-    assert "dept_id IN (%s)" in sql
-    assert params == ("D009", "2026-10-01")
+    assert "1=1" in sql
+    assert "dept_id IN" not in sql
+    assert params == ("2026-10-01",)
 
     # 分享链接不能拿去查别的报表
     other = await wired.post(

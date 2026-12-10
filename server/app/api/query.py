@@ -101,11 +101,13 @@ async def _prepare(
     limit: int | None = None,
     *,
     viewer_roles: set[str] | None = None,
+    bypass_row_filters: bool = False,
 ) -> tuple[dict, dict, object]:
     """加载 manifest → 定位 query → 行级过滤注入 + LIMIT 编译。
 
     查询与导出共用同一执行链路，权限只发生在这里（运行态）；
     limit 默认走交互查询护栅，导出时可放宽（export_limit）。
+    bypass_row_filters 只给分享链接用：生成人是开发者，权限即全部数据。
     """
     try:
         config = await store.load(
@@ -130,6 +132,7 @@ async def _prepare(
             row_filters=config.get("row_filters"),
             user_attrs=user_attrs,
             limit=limit if limit is not None else settings.query_limit,
+            bypass_row_filters=bypass_row_filters,
         )
     except QueryValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
@@ -144,14 +147,21 @@ async def run_query_core(
     store: DashboardStore,
     *,
     viewer_roles: set[str] | None = None,
+    bypass_row_filters: bool = False,
 ) -> QueryResponse:
     """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。
 
     viewer_roles 仅登录态传入，用于作者/管理员预览未发布草稿；分享链接不传。
+    bypass_row_filters 仅分享链接传入：按生成人（开发者）的全量权限取数。
     """
     settings = get_settings()
     config, query_def, compiled = await _prepare(
-        payload, user, db, store, viewer_roles=viewer_roles
+        payload,
+        user,
+        db,
+        store,
+        viewer_roles=viewer_roles,
+        bypass_row_filters=bypass_row_filters,
     )
 
     ttl = int(query_def.get("cache_ttl", settings.cache_ttl_seconds))

@@ -69,11 +69,13 @@ def _inject_row_filters(
     sql: str,
     row_filters: list[dict],
     user_attrs: dict[str, str],
+    bypass: bool = False,
 ) -> tuple[str, list]:
     """把 {{row_filter:field}} 替换为参数化 IN 条件。
 
     - 属性值 ALL 或缺省表示豁免（替换 1=1）；当前平台未启用数据权限
     - 支持逗号分隔多值
+    - bypass=True 时整体豁免：开发者/分享链接按全量数据取数
     """
     by_field = {rf["field"]: rf for rf in row_filters}
     bound: list = []
@@ -82,6 +84,8 @@ def _inject_row_filters(
         field = match.group(1)
         if not IDENTIFIER.match(field):
             raise QueryValidationError(f"非法过滤字段: {field}")
+        if bypass:
+            return "1=1"
         rule = by_field.get(field)
         if rule is None:
             raise QueryValidationError(f"SQL 使用了未声明的行级过滤字段: {field}")
@@ -120,16 +124,21 @@ def compile_query(
     row_filters: list[dict] | None,
     user_attrs: dict[str, str],
     limit: int = 5000,
+    *,
+    bypass_row_filters: bool = False,
 ) -> CompiledQuery:
     """把报表配置中的 SQL 模板编译为可执行 SQL + 参数。
 
     流程：去注释 → 行级过滤注入 → 参数绑定 → 关键字黑名单 → 单语句 → 强制 LIMIT。
+    bypass_row_filters 供分享链接使用：开发者权限即全部数据，行级占位符一律按 1=1 处理。
     """
     sql = strip_comments(sql_template).strip()
     if not sql:
         raise QueryValidationError("SQL 为空")
 
-    sql, row_params = _inject_row_filters(sql, row_filters or [], user_attrs)
+    sql, row_params = _inject_row_filters(
+        sql, row_filters or [], user_attrs, bypass=bypass_row_filters
+    )
     sql, bound_params = _bind_params(sql, params)
 
     _check_blocked_keywords(sql)

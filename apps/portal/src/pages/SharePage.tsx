@@ -1,6 +1,6 @@
 /**
  * 分享页（免登录只读）：给帆软报表目录等外部系统挂「外部链接」用，形如 /s/<token>。
- * 渲染发布版自包含 HTML；取数经 /api/shares/<token>/query，按链接生成人的行级权限执行，
+ * 渲染发布版自包含 HTML；取数经 /api/shares/<token>/query，按生成人（开发者）的全量权限执行，
  * 页面不注入导出按钮（拿到链接的人不给下载）。
  */
 import { Alert, Button, Spin, Typography } from "antd";

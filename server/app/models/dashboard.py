@@ -82,7 +82,7 @@ class Share(Base):
         ForeignKey("dashboards.id", ondelete="CASCADE"), index=True
     )
     token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    # 当前仅 link（免登录只读）；取数按创建人的行级权限执行
+    # 当前仅 link（免登录只读）；生成人为开发者/管理员，权限即全部数据
     mode: Mapped[str] = mapped_column(String(16), default="link")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)

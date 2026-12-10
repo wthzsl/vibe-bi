@@ -100,6 +100,19 @@ def test_missing_attr_treated_as_all() -> None:
     assert "1=1" in q.sql
 
 
+def test_bypass_row_filters_uses_full_data() -> None:
+    # 分享链接按生成人（开发者）全量权限取数：占位符一律豁免
+    q = compile_query(
+        sql_template="SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}",
+        params={},
+        row_filters=ROW_FILTERS,
+        user_attrs={"dept_id": "D001"},
+        bypass_row_filters=True,
+    )
+    assert "1=1" in q.sql
+    assert "dept_id IN" not in q.sql
+
+
 def test_undeclared_row_filter_denied() -> None:
     with pytest.raises(QueryValidationError, match="未声明"):
         _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:region}}")
