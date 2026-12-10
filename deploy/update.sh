@@ -120,9 +120,17 @@ step "4/5 数据库迁移"
 step "5/5 重启服务并自检"
 sudo systemctl restart "$SERVICE"
 
+# 配置了 TLS 时自检走 https；127.0.0.1 与证书域名不一致，本机自检不校验证书链
+SCHEME=http
+CURL_TLS=()
+if grep -q '^TLS_CERT=' server/.env 2>/dev/null; then
+  SCHEME=https
+  CURL_TLS=(-k)
+fi
+
 HEALTH=""
 for _ in $(seq 1 20); do
-  HEALTH=$(curl -fsS "http://127.0.0.1:${PORT}/api/health" 2>/dev/null || true)
+  HEALTH=$(curl "${CURL_TLS[@]}" -fsS "${SCHEME}://127.0.0.1:${PORT}/api/health" 2>/dev/null || true)
   [ -n "$HEALTH" ] && break
   sleep 1
 done
@@ -133,4 +141,4 @@ echo "===== 更新完成 ====="
 echo "版本    ：$(git log --oneline -1)"
 echo "服务状态：$(systemctl is-active "$SERVICE")"
 echo "健康检查：$HEALTH"
-echo "页面    ：http://$(hostname -f 2>/dev/null || hostname):${PORT}"
+echo "页面    ：${SCHEME}://$(hostname -f 2>/dev/null || hostname):${PORT}"

@@ -8,6 +8,8 @@
 环境变量：
     PORTAL_DIST  前端构建产物目录，默认 ../apps/portal/dist
     HOST/PORT    监听地址与端口，默认 0.0.0.0:8080
+    TLS_CERT     PEM 证书链路径；与 TLS_KEY 同时配置时以 HTTPS 启动
+    TLS_KEY      PEM 私钥路径
 """
 
 import os
@@ -46,6 +48,8 @@ def main() -> None:
         app,
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "8080")),
+        ssl_certfile=os.environ.get("TLS_CERT") or None,
+        ssl_keyfile=os.environ.get("TLS_KEY") or None,
     )
 
 
