@@ -7,6 +7,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { SESSION_EXPIRED_KEY, useAuth } from "../auth";
 import { BrandLogo } from "../components/BrandLogo";
+import { Starfield } from "../components/Starfield";
 import { LAYOUT, SPACE } from "../theme/layout";
 import { useTheme } from "../theme/ThemeProvider";
 
@@ -115,15 +116,15 @@ export function LoginPage() {
         alignItems: "center",
         justifyContent: "center",
         position: "relative",
+        overflow: "hidden",
         backgroundColor: "var(--vb-background)",
         backgroundImage: [
-          "linear-gradient(var(--vb-canvas-grid) 1px, transparent 1px)",
-          "linear-gradient(90deg, var(--vb-canvas-grid) 1px, transparent 1px)",
           "radial-gradient(60% 55% at 50% 42%, var(--vb-canvas-glow), transparent 70%)",
+          "linear-gradient(180deg, var(--vb-sky-from), var(--vb-sky-to))",
         ].join(", "),
-        backgroundSize: `${SPACE.xl}px ${SPACE.xl}px, ${SPACE.xl}px ${SPACE.xl}px, 100% 100%`,
       }}
     >
+      <Starfield />
       <Button
         size="small"
         type="text"

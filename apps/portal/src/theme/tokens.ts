@@ -109,15 +109,23 @@ export const BRAND = {
   to: "hsl(233 99% 65%)",
 } as const;
 
-/** 空白画布：极淡网格 + 品牌晕染，给登录浮层一个落点 */
+/** 空白画布：星空渐变 + 星点 + 品牌晕染，给登录浮层一个落点 */
 export const CANVAS = {
-  grid: {
-    light: "hsl(233 40% 45% / .07)",
-    dark: "hsl(233 60% 70% / .07)",
+  sky: {
+    light: { from: "hsl(220 50% 99.5%)", to: "hsl(228 65% 97%)" },
+    dark: { from: "hsl(231 48% 10%)", to: "hsl(238 32% 5%)" },
+  },
+  star: {
+    light: "hsl(222 32% 46% / .32)",
+    dark: "hsl(210 50% 92% / .9)",
+  },
+  starAccent: {
+    light: "hsl(233 99% 65% / .4)",
+    dark: "hsl(233 99% 78% / .95)",
   },
   glow: {
     light: "hsl(233 99% 65% / .10)",
-    dark: "hsl(233 99% 65% / .14)",
+    dark: "hsl(233 99% 65% / .16)",
   },
 } as const;
 
@@ -181,7 +189,10 @@ export function applyCssVars(mode: ThemeMode, root: HTMLElement = document.docum
   root.style.setProperty("--vb-shadow-card", SHADOWS[mode].card);
   root.style.setProperty("--vb-shadow-card-hover", SHADOWS[mode].hover);
   root.style.setProperty("--vb-brand", BRAND.to);
-  root.style.setProperty("--vb-canvas-grid", CANVAS.grid[mode]);
+  root.style.setProperty("--vb-sky-from", CANVAS.sky[mode].from);
+  root.style.setProperty("--vb-sky-to", CANVAS.sky[mode].to);
+  root.style.setProperty("--vb-star", CANVAS.star[mode]);
+  root.style.setProperty("--vb-star-accent", CANVAS.starAccent[mode]);
   root.style.setProperty("--vb-canvas-glow", CANVAS.glow[mode]);
 }
 
