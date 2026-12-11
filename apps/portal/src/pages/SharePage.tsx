@@ -5,12 +5,13 @@
  */
 import { Button, Spin, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { api, type SharedReport } from "../api";
+import { useAuth } from "../auth";
 import { BrandLogo } from "../components/BrandLogo";
 import { EmptyState } from "../components/EmptyState";
-import { buildSrcdoc } from "../reportBridge";
+import { buildSrcdoc, REPORT_KEY_PATTERN } from "../reportBridge";
 import { formatDate } from "../time";
 import { SPACE } from "../theme/layout";
 
@@ -39,6 +40,8 @@ function LinkOffIcon() {
 
 export function SharePage() {
   const { token = "" } = useParams();
+  const navigate = useNavigate();
+  const { token: authToken } = useAuth();
   const [report, setReport] = useState<SharedReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -82,11 +85,21 @@ export function SharePage() {
         type?: string;
         id?: string;
         queryId?: string;
+        reportKey?: string;
         params?: Record<string, unknown>;
       } | null;
       const frame = frameRef.current;
       if (!frame || !data || data.source !== "vibe-bridge" || !report) return;
-      if (event.source !== frame.contentWindow || data.type !== "query") return;
+      if (event.source !== frame.contentWindow) return;
+      if (data.type === "open-report") {
+        // 分享页免登录，但平台内报表必须凭本人账号查看：未登录先去登录页，登录后回跳
+        if (!REPORT_KEY_PATTERN.test(data.reportKey ?? "")) return;
+        const target = `/dashboards/${data.reportKey}`;
+        if (authToken) void navigate(target);
+        else void navigate("/login", { state: { from: target } });
+        return;
+      }
+      if (data.type !== "query") return;
       const reply = (payload: Record<string, unknown>) =>
         frame.contentWindow?.postMessage({ type: "vibe:query-result", ...payload }, "*");
       try {
@@ -107,7 +120,7 @@ export function SharePage() {
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [token, report]);
+  }, [token, report, navigate, authToken]);
 
   if (error)
     return (

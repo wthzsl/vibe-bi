@@ -192,6 +192,22 @@ function bootScript({ key, mode, sample }) {
   });
 
   window.vibeQuery = ${mode === "demo" ? demoImpl : liveImpl};
+  // 平台内报表跳转：本地预览不路由，只提示目标 key，避免点了没反应
+  window.vibeOpenReport = function (reportKey) {
+    banner("[vibeOpenReport] 平台内跳转：" + reportKey + "（本地预览不打开目标报表）");
+  };
+  document.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el !== document.body) {
+      var key = el.getAttribute && el.getAttribute("data-vibe-report");
+      if (key) {
+        e.preventDefault();
+        window.vibeOpenReport(key);
+        return;
+      }
+      el = el.parentElement;
+    }
+  }, true);
 })();
 </script>`;
 }

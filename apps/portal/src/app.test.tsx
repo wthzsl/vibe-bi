@@ -269,6 +269,9 @@ describe("portal 路由守卫与主流程", () => {
     );
     expect(frame.srcdoc).toContain("window.vibeQuery");
     expect(frame.srcdoc).toContain("q_kpi");
+    // 平台内报表跳转走独立约定，不把外链和跳转混在一起
+    expect(frame.srcdoc).toContain("window.vibeOpenReport");
+    expect(frame.srcdoc).toContain("open-report");
     // 导出按钮已注入报表（悬停可见），宿主容器挂 vibe-report-host 类供全屏/悬停显隐样式命中
     expect(frame.srcdoc).toContain("vibe-export-btn");
     expect(frame.closest(".vibe-report-host")).not.toBeNull();
@@ -330,6 +333,23 @@ describe("portal 路由守卫与主流程", () => {
         "*",
       ),
     );
+  });
+
+  it("报表内平台跳转经桥接由门户路由到目标报表，沿用当前登录会话", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/dashboards/sales_overview");
+
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow as Window,
+        data: { source: "vibe-bridge", type: "open-report", reportKey: "sales_detail" },
+      }),
+    );
+
+    await waitFor(() => expect(api.getAsset).toHaveBeenCalledWith("sales_detail"));
+    // 没有把访客送去登录页：沿用主报表的会话
+    expect(screen.queryByPlaceholderText("请输入工号")).toBeNull();
   });
 
   it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
@@ -537,6 +557,40 @@ describe("portal 路由守卫与主流程", () => {
       },
       { timeout: 8000 },
     );
+  }, 120000);
+
+  it("分享页里的平台内报表跳转要求访客先登录，登录后回跳目标报表", async () => {
+    renderAt("/s/share-token-1");
+
+    const frame = (await screen.findByTitle(
+      "index.html",
+      {},
+      { timeout: 8000 },
+    )) as HTMLIFrameElement;
+
+    // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息
+    await waitFor(
+      () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: frame.contentWindow as Window,
+            data: { source: "vibe-bridge", type: "open-report", reportKey: "sales_detail" },
+          }),
+        );
+        expect(screen.getByPlaceholderText("请输入工号")).toBeInTheDocument();
+      },
+      { timeout: 8000 },
+    );
+
+    // 登录成功后回到被拦截的目标报表，而不是停在目录页
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText("请输入工号"), "viewer1");
+    await user.type(screen.getByLabelText("密码"), "pass1234");
+    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+
+    await waitFor(() => expect(api.getAsset).toHaveBeenCalledWith("sales_detail"), {
+      timeout: 8000,
+    });
   }, 120000);
 
   it("非作者本人的普通用户看不到报表操作菜单", async () => {

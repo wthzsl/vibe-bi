@@ -7,6 +7,9 @@
  *  - 其次绑到触发该查询的图表卡片；都找不到则悬浮在报表右上角。
  *  - 记录每个 query 最近一次取数的 params，导出时带回父窗口 → 「按当前页面数据导出」。
  *  点击后经 postMessage 交回父窗口走平台 CSV 导出（sandbox iframe 内不能直接触发下载）。
+ *
+ * 平台内报表跳转：报表给链接标 data-vibe-report="report_key"（或调 window.vibeOpenReport），
+ * 桥接拦下点击、交给父窗口用平台路由打开目标报表；普通链接不受影响，仍按外链白名单开新标签。
  */
 export const BRIDGE_SCRIPT = `
 <style>
@@ -88,6 +91,24 @@ export const BRIDGE_SCRIPT = `
   }
   if (document.readyState === "complete") setTimeout(bindAll, 400);
   else window.addEventListener("load", function () { setTimeout(bindAll, 400); });
+  window.vibeOpenReport = function (reportKey) {
+    if (!reportKey) return;
+    parent.postMessage({ source: "vibe-bridge", type: "open-report", reportKey: String(reportKey) }, "*");
+  };
+  // 平台内报表链接：拦截默认导航，交由父窗口路由；外链与报表内部链接不走这里
+  document.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el !== document.body) {
+      var key = el.getAttribute && el.getAttribute("data-vibe-report");
+      if (key) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.vibeOpenReport(key);
+        return;
+      }
+      el = el.parentElement;
+    }
+  }, true);
   window.vibeQuery = function (queryId, params) {
     LAST_PARAMS[queryId] = params || {};
     try { bindExport(queryId); } catch (e) { /* 按钮绑定失败不影响取数 */ }
@@ -113,6 +134,9 @@ export const BRIDGE_SCRIPT = `
   });
 })();
 </script>`;
+
+/** 平台内报表标识：只允许字母数字与 . _ -，避免拼出站外路径。 */
+export const REPORT_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /** 拼出 iframe srcdoc：桥接脚本 + 自包含 HTML（报表内相对链接一律开新窗口） */
 export function buildSrcdoc(html: string, exportQueries: string[]): string {

@@ -9,7 +9,7 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type AssetPayload } from "../api";
 import { EmptyState } from "../components/EmptyState";
-import { buildSrcdoc } from "../reportBridge";
+import { buildSrcdoc, REPORT_KEY_PATTERN } from "../reportBridge";
 import { LAYOUT, SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
 
@@ -70,12 +70,20 @@ export function DashboardPage() {
         type?: string;
         id?: string;
         queryId?: string;
+        reportKey?: string;
         params?: Record<string, unknown>;
       } | null;
       const frame = frameRef.current;
       if (!frame || !data || data.source !== "vibe-bridge") return;
       // 安全：仅回给发起请求的那个 iframe
       if (event.source !== frame.contentWindow) return;
+      if (data.type === "open-report") {
+        // 平台内跳转：沿用当前登录会话，目标报表的可见性由平台自己校验
+        if (REPORT_KEY_PATTERN.test(data.reportKey ?? "")) {
+          void navigate(`/dashboards/${data.reportKey}`);
+        }
+        return;
+      }
       if (data.type === "export") {
         await handleExport(data.queryId ?? "", data.params ?? {});
         return;
@@ -96,7 +104,7 @@ export function DashboardPage() {
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [reportKey]);
+  }, [reportKey, navigate]);
 
   if (error?.status === 403) return <ForbiddenPage />;
   if (error)

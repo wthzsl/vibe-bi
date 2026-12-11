@@ -41,7 +41,7 @@
 
 ## 页面如何取数（window.vibeQuery 桥接）
 
-平台把当前上线版本的 HTML 放进 `sandbox="allow-scripts"` 的 iframe，并向页面注入 `window.vibeQuery`：
+平台把当前上线版本的 HTML 放进 `sandbox="allow-scripts allow-popups"` 的 iframe，并向页面注入 `window.vibeQuery`：
 
 ```js
 // queryId 对应 manifest.queries 的键；params 对应 query.params 声明的变量
@@ -59,6 +59,12 @@ const rows = await window.vibeQuery("q_kpi", { month: "2026-10" });
 - 导出参数钩子（可选）：报表定义 `window.__vibeExportParams__(queryId, params)`，
   导出前回调，返回补齐了纯前端筛选状态（如页面过滤的部门）的参数，
   让服务端 SQL 谓词（`{{seg}}` 等）在导出时生效；不定义则用最近取数参数。
+- 跳转与弹窗是两回事：报表内部的钻取弹窗、抽屉自己实现即可，平台不参与。
+  **跳到平台内另一张报表**用约定标记，由门户接管路由（目标报表的可见性、访问统计按目标报表走）：
+  `<a data-vibe-report="report_key">` 或 `window.vibeOpenReport("report_key")`。
+  登录态下沿用当前会话直接打开；分享页（免登录）里点击会先要求访客登录，登录后回跳目标报表。
+  普通 `<a href="https://...">` 仍是外链：受 `asset_external_allowlist` 约束、在新标签页打开。
+  不要把平台内报表写成普通外链，否则会丢掉平台路由、目标报表权限与访问统计。
 
 ## 报表开发工作流
 
