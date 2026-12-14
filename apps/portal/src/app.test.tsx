@@ -683,7 +683,7 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText("403")).toBeInTheDocument();
   }, 20000);
 
-  it("令牌页默认隐藏已撤销、不显示令牌列，打开开关后可见", async () => {
+  it("令牌页不显示已撤销令牌，也没有令牌前缀列", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     renderAt("/tokens");
@@ -691,9 +691,6 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText("笔记本")).toBeInTheDocument();
     expect(screen.queryByText("旧笔记本")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "令牌" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("switch", { name: "显示已撤销" }));
-    expect(await screen.findByText("旧笔记本")).toBeInTheDocument();
   }, 20000);
 
   const adminProfile = {
