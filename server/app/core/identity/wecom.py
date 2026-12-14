@@ -25,6 +25,16 @@ class WeComError(RuntimeError):
     """企微接口或返回内容异常。"""
 
 
+def _custom_department(profile: dict) -> str | None:
+    """从自定义属性（extattr）里取名为 Dept 的文本值。"""
+    for attr in (profile.get("extattr") or {}).get("attrs") or []:
+        if str(attr.get("name", "")).lower() == "dept":
+            text = (attr.get("text") or {}).get("value") or attr.get("value")
+            value = str(text or "").strip()
+            return value or None
+    return None
+
+
 class WeComProvider:
     code = "wecom"
     label = "企业微信"
@@ -63,6 +73,10 @@ class WeComProvider:
         departments = profile.get("department") or []
         dept_id = str(departments[0]) if departments else ""
         dept_name = await self._department_name(dept_id) if dept_id else None
+        # 应用没有通讯录权限时 department 为空、department/list 也返回 0 条，
+        # 退回企微自定义属性 Dept（组织内维护的部门文本）
+        if not dept_name:
+            dept_name = _custom_department(profile)
         return ExternalIdentity(
             provider=self.code,
             external_id=str(userid),
