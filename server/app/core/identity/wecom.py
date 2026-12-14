@@ -72,20 +72,19 @@ class WeComProvider:
 
         departments = profile.get("department") or []
         dept_id = str(departments[0]) if departments else ""
-        dept_name = await self._department_name(dept_id) if dept_id else None
-        # 应用没有通讯录权限时 department 为空、department/list 也返回 0 条，
-        # 退回企微自定义属性 Dept（组织内维护的部门文本）
-        if not dept_name:
-            dept_name = _custom_department(profile)
+        # 组织在自定义属性 Dept 里维护最细一级部门，优先用它；
+        # 应用没有通讯录权限时 department 为空、department/list 也返回 0 条
+        dept_name = _custom_department(profile)
+        if not dept_name and dept_id:
+            dept_name = await self._department_name(dept_id)
         return ExternalIdentity(
             provider=self.code,
             external_id=str(userid),
             name=profile.get("name") or str(userid),
             department=dept_name,
             attributes={
+                # 企微账号即工号
                 "employee_id": str(userid),
-                # 别名常被配置成工号；userid 不一定等于工号，匹配时两个都试
-                "alias": str(profile.get("alias") or ""),
                 "email": str(profile.get("email") or profile.get("biz_mail") or ""),
                 "wecom_department_id": dept_id,
             },

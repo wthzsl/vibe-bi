@@ -59,9 +59,9 @@ async def _find_user(db: AsyncSession, identity: ExternalIdentity) -> User | Non
 
 
 def _employee_id_candidates(identity: ExternalIdentity) -> list[str]:
-    """工号候选：userid 与别名都试一次，避免假设 userid 就是工号。"""
-    values = [identity.attributes.get("employee_id"), identity.attributes.get("alias")]
-    return [value.strip() for value in values if value and value.strip()]
+    """企微账号即工号，只按 userid 匹配。"""
+    value = (identity.attributes.get("employee_id") or identity.external_id).strip()
+    return [value] if value else []
 
 
 async def _create_user(db: AsyncSession, identity: ExternalIdentity, settings: Settings) -> User:
@@ -102,9 +102,8 @@ async def _create_user(db: AsyncSession, identity: ExternalIdentity, settings: S
 
 
 def _preferred_employee_id(identity: ExternalIdentity) -> str:
-    """工号优先取别名（常被配置成工号），没有再退回企微 userid。"""
-    alias = (identity.attributes.get("alias") or "").strip()
-    return alias or (identity.attributes.get("employee_id") or identity.external_id).strip()
+    """企微账号即工号，直接用 userid。"""
+    return (identity.attributes.get("employee_id") or identity.external_id).strip()
 
 
 async def _sync_profile(db: AsyncSession, user: User, identity: ExternalIdentity) -> None:

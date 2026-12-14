@@ -47,7 +47,6 @@ def fake_wecom(monkeypatch):
         "userid": "EMP100",
         "name": "示例用户",
         "department": [2],
-        "alias": "",
         "email": "sample.user@example.com",
         "extattr": {"attrs": []},
     }
@@ -61,7 +60,6 @@ def fake_wecom(monkeypatch):
             return {
                 "errcode": 0,
                 "name": state["name"],
-                "alias": state["alias"],
                 "email": state["email"],
                 "department": state["department"],
                 "extattr": state["extattr"],
@@ -156,23 +154,6 @@ async def test_wecom_maps_department_to_org_code(
     assert me.json()["attributes"]["org_code"] == "D001"
 
 
-async def test_wecom_matches_by_alias_when_userid_differs(
-    client: AsyncClient, sso_settings, fake_wecom, make_user, db_session
-) -> None:
-    sso_settings()
-    fake_wecom["userid"] = "wx_abc"
-    fake_wecom["alias"] = "EMP300"
-    user = await make_user("EMP300", "viewer", password="pw123456")
-    db_session.add(UserAttribute(user_id=user.id, attr_key="employee_id", attr_value="EMP300"))
-    await db_session.commit()
-
-    state = await _state(client)
-    resp = await _callback(client, state)
-    token = _token_from(resp.headers["location"])
-    me = await client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.json()["id"] == user.id
-
-
 async def test_wecom_matches_precreated_user_by_employee_id(
     client: AsyncClient, sso_settings, fake_wecom, make_user, db_session
 ) -> None:
@@ -226,26 +207,27 @@ async def test_wecom_role_map_applied_on_create(
     assert me.json()["roles"] == ["developer"]
 
 
-async def test_wecom_department_falls_back_to_extattr(
+async def test_wecom_department_prefers_extattr_dept(
     client: AsyncClient, sso_settings, fake_wecom, make_user, db_session
 ) -> None:
-    """应用没有通讯录权限时 department 为空，用自定义属性 Dept 兜底。"""
+    """部门直接取自定义属性 Dept（最细一级），优先于通讯录部门名。"""
     sso_settings()
     user = await make_user("EMP200", "developer", password="pw123456")
     db_session.add(UserAttribute(user_id=user.id, attr_key="employee_id", attr_value="EMP200"))
     await db_session.commit()
 
     fake_wecom["userid"] = "EMP200"
-    fake_wecom["department"] = []
     fake_wecom["extattr"] = {
-        "attrs": [{"name": "Dept", "value": "示例部门", "text": {"value": "示例部门"}}]
+        "attrs": [
+            {"name": "Dept", "value": "示例部门.示例组", "text": {"value": "示例部门.示例组"}}
+        ]
     }
 
     state = await _state(client)
     resp = await _callback(client, state)
     token = _token_from(resp.headers["location"])
     body = (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})).json()
-    assert body["department"] == "示例部门"
+    assert body["department"] == "示例部门.示例组"
 
 
 async def test_wecom_jit_disabled_rejects(
