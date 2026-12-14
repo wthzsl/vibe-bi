@@ -179,7 +179,7 @@ async def update_user(
         elif await db.scalar(select(Department.id).limit(1)) is not None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"部门不存在：{name}，请先在管理页同步部门",
+                detail=f"部门不存在：{name}，请先同步部门数据",
             )
 
     for field, value in changed.items():
