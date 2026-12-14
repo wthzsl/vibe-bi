@@ -1,7 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// 子路径部署时由 VITE_BASE_PATH 注入（如 /vibe-bi/）；默认根路径
+const base = process.env.VITE_BASE_PATH || "/";
+
 export default defineConfig({
+  base: base.endsWith("/") ? base : `${base}/`,
   plugins: [react()],
   server: {
     port: 5173,

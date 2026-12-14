@@ -2,10 +2,13 @@
  * 平台 API 封装：统一带 token、统一错误类型。
  * 浏览器只发 report_id/query_id/params，SQL 永远在服务端。
  */
-// 未显式配置时：开发态连本地后端，构建产物走同源相对路径（/api/...）
+// 未显式配置时：开发态连本地后端；构建产物走同源相对路径，
+// 子路径部署时带上 build base（/vibe-bi -> /vibe-bi/api/...）
 const BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ??
-  (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
+  (import.meta.env.DEV
+    ? "http://127.0.0.1:8000"
+    : import.meta.env.BASE_URL.replace(/\/$/, ""));
 
 export class ApiError extends Error {
   constructor(
