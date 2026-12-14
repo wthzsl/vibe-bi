@@ -88,7 +88,7 @@ vi.mock("./api", () => {
       localStorage.removeItem("vibe_portal_token");
     }),
     authProviders: vi.fn(async () => [
-      { code: "local", label: "工号密码", kind: "password" },
+      { code: "local", label: "账号密码", kind: "password" },
       { code: "wecom", label: "企业微信", kind: "redirect" },
     ]),
     oauthAuthorize: vi.fn(async () => ({ authorize_url: "https://wecom.example/authorize" })),
@@ -230,7 +230,7 @@ beforeEach(() => {
 describe("portal 路由守卫与主流程", () => {
   it("未登录访问首页会跳到登录页", async () => {
     renderAt("/");
-    expect(await screen.findByPlaceholderText("请输入工号")).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText("请输入账号")).toBeInTheDocument();
     expect(screen.queryByText("报表目录")).not.toBeInTheDocument();
     expect(api.listDashboards).not.toHaveBeenCalled();
   });
@@ -238,7 +238,7 @@ describe("portal 路由守卫与主流程", () => {
   it("账号密码登录成功后进入报表目录", async () => {
     renderAt("/login");
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
+    await user.type(await screen.findByPlaceholderText("请输入账号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
@@ -250,7 +250,7 @@ describe("portal 路由守卫与主流程", () => {
   it("登录后回到被拦截前的页面", async () => {
     renderAt({ pathname: "/login", state: { from: "/dashboards/sales_overview" } });
     const user = userEvent.setup();
-    await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
+    await user.type(await screen.findByPlaceholderText("请输入账号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
@@ -354,7 +354,7 @@ describe("portal 路由守卫与主流程", () => {
 
     await waitFor(() => expect(api.getAsset).toHaveBeenCalledWith("sales_detail"));
     // 没有把访客送去登录页：沿用主报表的会话
-    expect(screen.queryByPlaceholderText("请输入工号")).toBeNull();
+    expect(screen.queryByPlaceholderText("请输入账号")).toBeNull();
   });
 
   it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
@@ -546,7 +546,7 @@ describe("portal 路由守卫与主流程", () => {
     )) as HTMLIFrameElement;
     expect(frame.srcdoc).toContain("window.vibeQuery");
     // 不需要登录：没有跳去登录页，也不拉用户画像
-    expect(screen.queryByPlaceholderText("请输入工号")).toBeNull();
+    expect(screen.queryByPlaceholderText("请输入账号")).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
 
     // 分享页的监听在拿到报表后才注册，这里等 effect 生效后再派发桥接消息
@@ -582,14 +582,14 @@ describe("portal 路由守卫与主流程", () => {
             data: { source: "vibe-bridge", type: "open-report", reportKey: "sales_detail" },
           }),
         );
-        expect(screen.getByPlaceholderText("请输入工号")).toBeInTheDocument();
+        expect(screen.getByPlaceholderText("请输入账号")).toBeInTheDocument();
       },
       { timeout: 8000 },
     );
 
     // 登录成功后回到被拦截的目标报表，而不是停在目录页
     const user = userEvent.setup();
-    await user.type(screen.getByPlaceholderText("请输入工号"), "viewer1");
+    await user.type(screen.getByPlaceholderText("请输入账号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
     await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
@@ -656,7 +656,7 @@ describe("portal 路由守卫与主流程", () => {
     attributes: {},
   };
 
-  it("管理页属性表单一起改工号/姓名/部门，其他属性保留", async () => {
+  it("管理页属性表单一起改账号/姓名/部门，其他属性保留", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([
@@ -675,7 +675,7 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("button", { name: /属\s*性/ }, { timeout: 15000 }));
     const nameInput = await screen.findByRole("textbox", { name: "姓名" }, { timeout: 5000 });
     fireEvent.change(nameInput, { target: { value: "新名字" } });
-    fireEvent.change(await screen.findByLabelText("工号"), { target: { value: "EMP010" } });
+    fireEvent.change(await screen.findByLabelText("账号"), { target: { value: "EMP010" } });
     fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() =>
@@ -715,7 +715,7 @@ describe("portal 路由守卫与主流程", () => {
     await waitFor(() => expect(api.adminDeleteUser).toHaveBeenCalledWith(9));
   }, 60000);
 
-  it("管理页新建用户提交工号与角色", async () => {
+  it("管理页新建用户提交账号与角色", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminUsers).mockResolvedValue([]);
@@ -725,7 +725,7 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.change(await screen.findByLabelText("初始密码"), {
       target: { value: "init-pass-123" },
     });
-    fireEvent.change(await screen.findByLabelText("工号"), { target: { value: "EMP001" } });
+    fireEvent.change(await screen.findByLabelText("账号"), { target: { value: "EMP001" } });
     fireEvent.click(await screen.findByRole("button", { name: /创\s*建/ }));
 
     await waitFor(() =>

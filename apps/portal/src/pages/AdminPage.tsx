@@ -85,7 +85,7 @@ function UsersTab() {
     }
   };
 
-  /** 属性表单保存：工号/姓名/部门走 PATCH，属性里只更新工号，其余键原样保留 */
+  /** 属性表单保存：账号/姓名/部门走 PATCH，属性里只更新账号，其余键原样保留 */
   const saveAttributes = async () => {
     if (!editing) return;
     try {
@@ -176,7 +176,7 @@ function UsersTab() {
         pagination={false}
         columns={[
           {
-            title: "工号",
+            title: "账号",
             key: "employee_id",
             render: (_: unknown, row) => row.attributes?.employee_id ?? "-",
           },
@@ -244,15 +244,15 @@ function UsersTab() {
           preserve={false}
         >
           <Form.Item
-            label="工号"
+            label="账号"
             name="employee_id"
             rules={[
-              { required: true, message: "请输入工号" },
+              { required: true, message: "请输入账号" },
               { max: 64, message: "最多 64 字" },
             ]}
-            extra="工号即登录名，也用于按人做行级过滤"
+            extra="账号即登录名，也用于按人做行级过滤"
           >
-            <Input aria-label="工号" placeholder="如 EMP001" autoComplete="off" />
+            <Input aria-label="账号" placeholder="如 EMP001" autoComplete="off" />
           </Form.Item>
           <Form.Item
             label="初始密码"
@@ -265,7 +265,7 @@ function UsersTab() {
             <Input.Password aria-label="初始密码" autoComplete="new-password" />
           </Form.Item>
           <Form.Item label="姓名" name="name">
-            <Input aria-label="姓名" placeholder="默认与工号相同" />
+            <Input aria-label="姓名" placeholder="默认与账号相同" />
           </Form.Item>
           <Form.Item label="部门" name="department">
             <Select
@@ -323,15 +323,15 @@ function UsersTab() {
           }}
         >
           <Form.Item
-            label="工号"
+            label="账号"
             name="employee_id"
             rules={[
-              { required: true, message: "请输入工号" },
+              { required: true, message: "请输入账号" },
               { max: 64, message: "最多 64 字" },
             ]}
-            extra="工号即登录名，改动后需用新工号登录；也用于按人做行级过滤"
+            extra="账号即登录名，改动后需用新账号登录；也用于按人做行级过滤"
           >
-            <Input aria-label="工号" placeholder="如 EMP001" autoComplete="off" />
+            <Input aria-label="账号" placeholder="如 EMP001" autoComplete="off" />
           </Form.Item>
           <Form.Item
             label="姓名"
@@ -477,7 +477,7 @@ function VisibilityTab() {
         okText="保存"
       >
         <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          可见范围按用户属性判定（角色、部门、工号、姓名）。姓名可能重名，给具体人员授权请优先用工号。
+          可见范围按用户属性判定（角色、部门、账号、姓名）。姓名可能重名，给具体人员授权请优先用账号。
         </Typography.Paragraph>
         <Space direction="vertical" style={{ width: "100%" }}>
           <Select
@@ -489,7 +489,7 @@ function VisibilityTab() {
               { value: "all", label: "全员可见" },
               { value: "roles", label: "指定角色" },
               { value: "departments", label: "指定部门" },
-              { value: "employee_ids", label: "指定工号" },
+              { value: "employee_ids", label: "指定账号" },
               { value: "names", label: "指定姓名" },
             ]}
           />

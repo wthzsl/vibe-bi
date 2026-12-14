@@ -28,7 +28,7 @@ export interface Profile {
   attributes: Record<string, string>;
 }
 
-// 登录方式：password = 工号密码表单；redirect = 跳转式 SSO（企微等）
+// 登录方式：password = 账号密码表单；redirect = 跳转式 SSO（企微等）
 export interface AuthProviderInfo {
   code: string;
   label: string;

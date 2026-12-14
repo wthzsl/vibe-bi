@@ -1,4 +1,4 @@
-"""认证：工号密码登录 + 可插拔 SSO（企微等）。
+"""认证：账号密码登录 + 可插拔 SSO（企微等）。
 
 所有登录方式最终都签发同一种 JWT；角色与权限判定与登录方式无关。
 """
@@ -33,7 +33,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 def _bad_credentials() -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="工号或密码错误",
+        detail="账号或密码错误",
     )
 
 
@@ -45,9 +45,9 @@ async def list_providers() -> list[dict[str, str]]:
 
 @router.post("/login", response_model=LoginResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> LoginResponse:
-    """工号密码登录：工号由管理员预先创建，不存在自注册。"""
+    """账号密码登录：账号由管理员预先创建，不存在自注册。"""
     if not local_login_enabled(get_settings()):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="工号密码登录未启用")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="账号密码登录未启用")
 
     external_id = f"mock:{payload.employee_id.strip()}"
     user = await db.scalar(select(User).where(User.external_id == external_id))

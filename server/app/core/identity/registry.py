@@ -8,7 +8,7 @@ from __future__ import annotations
 from app.core.config import Settings
 from app.core.identity.wecom import WeComProvider
 
-_PASSWORD_PROVIDER = {"code": "local", "label": "工号密码", "kind": "password"}
+_PASSWORD_PROVIDER = {"code": "local", "label": "账号密码", "kind": "password"}
 
 
 def _enabled(settings: Settings) -> set[str]:

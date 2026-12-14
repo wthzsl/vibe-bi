@@ -1,5 +1,5 @@
 /**
- * 登录页：工号密码登录（工号由管理员创建），生产替换为企微 OAuth 回调。
+ * 登录页：账号密码登录（账号由管理员创建），生产替换为企微 OAuth 回调。
  */
 import { Alert, Button, Card, Divider, Form, Input, Spin, Typography } from "antd";
 import { useEffect, useState } from "react";
@@ -68,7 +68,7 @@ export function LoginPage() {
         if (!cancelled) setProviders(list);
       })
       .catch(() => {
-        // 拿不到时退回工号密码表单，不让登录页整体不可用
+        // 拿不到时退回账号密码表单，不让登录页整体不可用
       });
 
     return () => {
@@ -175,12 +175,12 @@ export function LoginPage() {
         {passwordEnabled && (
           <Form layout="vertical" requiredMark={false} onFinish={onFinish}>
             <Form.Item
-              label="工号"
+              label="账号"
               name="employee_id"
               style={{ marginBottom: SPACE.lg }}
-              rules={[{ required: true, message: "请输入工号" }]}
+              rules={[{ required: true, message: "请输入账号" }]}
             >
-              <Input aria-label="工号" placeholder="请输入工号" autoComplete="username" autoFocus />
+              <Input aria-label="账号" placeholder="请输入账号" autoComplete="username" autoFocus />
             </Form.Item>
             <Form.Item
               label="密码"
