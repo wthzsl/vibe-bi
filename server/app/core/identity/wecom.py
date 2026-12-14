@@ -36,12 +36,13 @@ class WeComProvider:
         s = self.settings
         redirect = quote(s.wecom_redirect_uri, safe="")
         if s.wecom_login_mode == "qr":
+            # urlencode 会自行编码 redirect_uri，不能再传 quote 过的值（会双重编码）
             query = urlencode(
                 {
                     "login_type": "CorpApp",
                     "appid": s.wecom_corp_id,
                     "agentid": s.wecom_agent_id,
-                    "redirect_uri": redirect,
+                    "redirect_uri": s.wecom_redirect_uri,
                     "state": state,
                 }
             )

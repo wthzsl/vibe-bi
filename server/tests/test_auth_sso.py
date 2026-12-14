@@ -212,3 +212,13 @@ async def test_callback_rejects_bad_state(client: AsyncClient, sso_settings, fak
     )
     assert resp.status_code == 307
     assert "#token=" not in resp.headers["location"]
+
+
+async def test_qr_authorize_url_encodes_redirect_uri_once(sso_settings) -> None:
+    settings = sso_settings(wecom_login_mode="qr")
+    url = await WeComProvider(settings).authorize_url("st")
+    query = parse_qs(urlparse(url).query)
+    assert query["login_type"] == ["CorpApp"]
+    assert query["agentid"] == ["1000002"]
+    assert query["redirect_uri"] == [settings.wecom_redirect_uri]
+    assert query["state"] == ["st"]
