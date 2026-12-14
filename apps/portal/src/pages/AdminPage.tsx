@@ -49,6 +49,7 @@ function UsersTab() {
     employee_id: string;
     name: string;
     department?: string;
+    email?: string;
   }>();
   const [createForm] = Form.useForm<{
     employee_id: string;
@@ -95,10 +96,14 @@ function UsersTab() {
         department: (values.department ?? "").trim(),
         employee_id,
       });
-      await api.adminUpdateAttributes(editing.id, {
-        ...(editing.attributes ?? {}),
-        employee_id,
-      });
+      const attrs: Record<string, string> = { ...(editing.attributes ?? {}), employee_id };
+      const email = (values.email ?? "").trim();
+      if (email) {
+        attrs.email = email;
+      } else {
+        delete attrs.email;
+      }
+      await api.adminUpdateAttributes(editing.id, attrs);
       message.success(`已保存 ${values.name} 的资料与属性`);
       setEditing(null);
       await reload();
@@ -314,6 +319,7 @@ function UsersTab() {
             employee_id: editing?.attributes?.employee_id ?? "",
             name: editing?.name ?? "",
             department: editing?.department ?? "",
+            email: editing?.attributes?.email ?? "",
           }}
         >
           <Form.Item
@@ -346,6 +352,17 @@ function UsersTab() {
               placeholder={departments.length ? "请选择部门" : "还没有部门数据"}
               options={departments.map((dept) => ({ value: dept.name, label: dept.name }))}
             />
+          </Form.Item>
+          <Form.Item
+            label="邮箱"
+            name="email"
+            rules={[
+              { type: "email", message: "邮箱格式不正确" },
+              { max: 128, message: "最多 128 字" },
+            ]}
+            extra="企微不返回邮箱时留空；也可手工填写"
+          >
+            <Input aria-label="邮箱" placeholder="可留空" autoComplete="off" />
           </Form.Item>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             角色不在此改，在表格内直接调整；密码用「重置密码」。
