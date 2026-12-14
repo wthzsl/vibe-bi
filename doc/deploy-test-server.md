@@ -80,15 +80,15 @@ DORIS_PASSWORD=<只读账号密码>
 REPORTS_ROOT=../reports
 WHITELIST_PATH=../reports/metadata/whitelist.json
 MODELS_PATH=../reports/metadata/models.json
-DEBUG=true
+SEED_DEV_ADMIN=true
 DEV_ADMIN_PASSWORD=<管理员初始密码，至少 8 位>
 ```
 
 说明：
 - `DORIS_HOSTS` 逗号分隔，代码取第一个节点连接。
 - `DBT_PROJECT_PATH` 不参与启动，内测阶段可留空；需要刷新 dbt 元数据时再指向真实项目。
-- `DEBUG=true` 是内测必需：`DEV_ADMIN_USERNAME`（默认 `dev-admin`）自动获得 admin 角色。`DEV_ADMIN_PASSWORD` 只在首次启动、该账号尚无密码时写入；登录平台后可在「平台管理」给同事建号并重置密码。
-- 正式推广前必须接企微 OAuth 或保留密码体系并关闭 `DEBUG`。
+- `SEED_DEV_ADMIN=true` 时：`DEV_ADMIN_USERNAME`（默认 `dev-admin`）自动获得 admin 角色；关闭后启动不再补建该账号。`DEV_ADMIN_PASSWORD` 只在首次启动、该账号尚无密码时写入；登录平台后可在「平台管理」给同事建号并重置密码。
+- 正式推广前必须接企微 OAuth 或保留密码体系，并关闭 `SEED_DEV_ADMIN`（否则删掉的开发管理员会被重建）。
 
 ## 5. 初始化数据库
 
@@ -184,4 +184,4 @@ chmod 600 ~/.git-credentials
 
 - 仅内网访问，不要映射公网
 - Mock 登录：任何人输入任意用户名都能进入并自动建档，`dev-admin` 是管理员
-- 正式推广前必须完成：企微 OAuth 替换登录、`DEBUG=false`、`JWT_SECRET` 轮换
+- 正式推广前必须完成：企微 OAuth 替换登录、`SEED_DEV_ADMIN=false`、`JWT_SECRET` 轮换

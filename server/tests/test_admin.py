@@ -3,9 +3,16 @@
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.core.config import Settings
 from app.core.security import create_access_token
 from app.core.seed import ensure_dev_admin, ensure_single_role
 from app.models import Role, User, UserAttribute, UserRole, UserToken
+
+
+def test_seed_dev_admin_disabled_by_default(monkeypatch) -> None:
+    """启动补建开发管理员必须显式开启，避免删掉的账号每次重启又回来。"""
+    monkeypatch.delenv("SEED_DEV_ADMIN", raising=False)
+    assert Settings(_env_file=None).seed_dev_admin is False
 
 
 async def test_viewer_cannot_access_admin_api(client: AsyncClient, make_user) -> None:

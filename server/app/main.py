@@ -19,11 +19,11 @@ async def lifespan(app: FastAPI):
         settings = get_settings()
         async with SessionLocal() as db:
             await ensure_seed_roles(db)
-            if settings.debug:
+            if settings.seed_dev_admin:
                 await ensure_dev_admin(db, settings.dev_admin_username, settings.dev_admin_password)
                 if not settings.dev_admin_password:
                     print(
-                        "[WARN] DEBUG 模式下 DEV_ADMIN_PASSWORD 为空，"
+                        "[WARN] SEED_DEV_ADMIN 已开启但 DEV_ADMIN_PASSWORD 为空，"
                         f"开发管理员 {settings.dev_admin_username} 尚未设置密码，无法登录"
                     )
             await ensure_single_role(db)

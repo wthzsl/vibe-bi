@@ -13,8 +13,10 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "vibe-bi"
-    debug: bool = True
-    # debug 模式下自动授予 admin 的开发账号（工号即登录名）及其初始密码；密码为空则不设密码
+    # 启动时自动创建/提权开发管理员。仅本地开发显式开启；
+    # 生产保持关闭，否则每次重启都会把已删除的账号重新建回来
+    seed_dev_admin: bool = False
+    # 自动授予 admin 的开发账号（工号即登录名）及其初始密码；密码为空则不设密码
     dev_admin_username: str = "dev-admin"
     dev_admin_password: str = ""
 

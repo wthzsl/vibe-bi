@@ -23,11 +23,11 @@ chmod 600 .env        # 内含密钥，限制读写权限
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `APP_NAME` | `vibe-bi` | 服务名，出现在健康检查与 OpenAPI 中 |
-| `DEBUG` | `true` | 开发模式。为 `true` 时自动把 `DEV_ADMIN_USERNAME` 提升为管理员 |
-| `DEV_ADMIN_USERNAME` | `dev-admin` | 开发便利账号，仅 `DEBUG=true` 生效 |
+| `SEED_DEV_ADMIN` | `false` | 启动时自动创建/提权开发管理员。仅本地开发显式开启；生产保持 `false`，否则已删除的账号会被重新建回来 |
+| `DEV_ADMIN_USERNAME` | `dev-admin` | 开发便利账号，仅 `SEED_DEV_ADMIN=true` 生效 |
 | `DEV_ADMIN_PASSWORD` | 空 | 开发管理员初始密码。仅在该账号尚无密码时写入，重启不会覆盖已改密码；为空则该账号无法登录 |
 
-> 账号由管理员在「平台管理 → 新建用户」创建，不存在自注册。生产环境必须 `DEBUG=false`；届时先通过正式登录链路建档再分配角色。
+> 账号由管理员在「平台管理 → 新建用户」创建，不存在自注册。生产环境必须保持 `SEED_DEV_ADMIN=false`；届时先通过正式登录链路建档再分配角色。
 
 ## 监听与 HTTPS
 
@@ -113,4 +113,4 @@ AI 编辑器（Qoder / Claude 等）连平台内置的 MCP 端点 `POST /mcp`，
 - `JWT_SECRET` 用 `openssl rand -hex 32` 生成，定期轮换（轮换会让所有已登录用户失效）。
 - `.env` 权限 600，绝不入库；仓库只保留 `.env.example`。
 - Doris 网关只用只读账号；dbt 等写操作使用独立账号。
-- 正式推广前：接入企业 OAuth 或保留账号密码体系并关闭 `DEBUG`、`CORS_ORIGINS` 收敛到正式域名。
+- 正式推广前：接入企业 OAuth 或保留账号密码体系并保持 `SEED_DEV_ADMIN=false`、`CORS_ORIGINS` 收敛到正式域名。
