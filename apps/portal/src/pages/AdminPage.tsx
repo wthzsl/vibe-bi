@@ -178,6 +178,11 @@ function UsersTab() {
           { title: "姓名", dataIndex: "name" },
           { title: "部门", dataIndex: "department", render: (v: string | null) => v ?? "-" },
           {
+            title: "邮箱",
+            key: "email",
+            render: (_: unknown, row) => row.attributes?.email ?? "-",
+          },
+          {
             title: "角色",
             dataIndex: "roles",
             render: (value: string[], row) => (

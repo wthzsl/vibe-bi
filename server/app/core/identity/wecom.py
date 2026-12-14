@@ -72,6 +72,7 @@ class WeComProvider:
                 "employee_id": str(userid),
                 # 别名常被配置成工号；userid 不一定等于工号，匹配时两个都试
                 "alias": str(profile.get("alias") or ""),
+                "email": str(profile.get("email") or profile.get("biz_mail") or ""),
                 "wecom_department_id": dept_id,
             },
             raw={"userinfo": info, "profile": profile},

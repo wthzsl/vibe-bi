@@ -41,7 +41,13 @@ def sso_settings(monkeypatch):
 @pytest.fixture()
 def fake_wecom(monkeypatch):
     """替换企微 HTTP 出口：返回固定的 userid / 姓名 / 部门。"""
-    state = {"userid": "EMP100", "name": "示例用户", "department": [2], "alias": ""}
+    state = {
+        "userid": "EMP100",
+        "name": "示例用户",
+        "department": [2],
+        "alias": "",
+        "email": "sample.user@example.com",
+    }
 
     async def fake_get_json(self, path, params, *, with_token):
         if path == "/cgi-bin/gettoken":
@@ -53,6 +59,7 @@ def fake_wecom(monkeypatch):
                 "errcode": 0,
                 "name": state["name"],
                 "alias": state["alias"],
+                "email": state["email"],
                 "department": state["department"],
             }
         if path == "/cgi-bin/department/list":
@@ -179,6 +186,29 @@ async def test_wecom_matches_precreated_user_by_employee_id(
     assert body["id"] == user.id
     # 角色归平台管理：沿用原 developer，不被默认 viewer 覆盖
     assert body["roles"] == ["developer"]
+
+
+async def test_wecom_refreshes_existing_user_profile(
+    client: AsyncClient, sso_settings, fake_wecom, make_user, db_session
+) -> None:
+    sso_settings()
+    user = await make_user("EMP200", "developer", password="pw123456")
+    db_session.add(UserAttribute(user_id=user.id, attr_key="employee_id", attr_value="EMP200"))
+    await db_session.commit()
+
+    # 企微侧改名、部门同步过来；管理员设置的工号不被覆盖
+    fake_wecom["userid"] = "EMP200"
+    fake_wecom["name"] = "新姓名"
+    state = await _state(client)
+    resp = await _callback(client, state)
+    token = _token_from(resp.headers["location"])
+    body = (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})).json()
+
+    assert body["id"] == user.id
+    assert body["name"] == "新姓名"
+    assert body["department"] == "示例部门"
+    assert body["attributes"]["email"] == "sample.user@example.com"
+    assert body["attributes"]["employee_id"] == "EMP200"
 
 
 async def test_wecom_role_map_applied_on_create(
