@@ -25,6 +25,13 @@ export interface Profile {
   attributes: Record<string, string>;
 }
 
+// 登录方式：password = 工号密码表单；redirect = 跳转式 SSO（企微等）
+export interface AuthProviderInfo {
+  code: string;
+  label: string;
+  kind: "password" | "redirect";
+}
+
 // 对外状态只有两种：active = 已上线；其余（offline、archived）一律显示已下线
 export type DashboardStatus = "active" | "offline" | "archived";
 
@@ -188,6 +195,11 @@ export const api = {
     return body.access_token;
   },
 
+  authProviders: () => request<AuthProviderInfo[]>("/api/auth/providers"),
+
+  oauthAuthorize: (provider: string) =>
+    request<{ authorize_url: string }>(`/api/auth/oauth/${provider}/authorize`),
+
   me: () => request<Profile>("/api/auth/me"),
 
   async logout(): Promise<void> {
@@ -275,8 +287,6 @@ export const api = {
       { method: "PUT", body: JSON.stringify({ attributes }) },
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
-  adminSyncDepartments: () =>
-    request<{ synced: number }>("/api/admin/departments/sync", { method: "POST" }),
   adminAudit: (limit = 50) => request<AuditItem[]>(`/api/admin/audit?limit=${limit}`),
 
   listTokens: () => request<ApiToken[]>("/api/tokens"),

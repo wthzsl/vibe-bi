@@ -87,6 +87,11 @@ vi.mock("./api", () => {
     logout: vi.fn(async () => {
       localStorage.removeItem("vibe_portal_token");
     }),
+    authProviders: vi.fn(async () => [
+      { code: "local", label: "工号密码", kind: "password" },
+      { code: "wecom", label: "企业微信", kind: "redirect" },
+    ]),
+    oauthAuthorize: vi.fn(async () => ({ authorize_url: "https://wecom.example/authorize" })),
     listDashboards: vi.fn(async () => [
       {
         report_key: "sales_overview",
@@ -235,7 +240,7 @@ describe("portal 路由守卫与主流程", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
-    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+    await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
     expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBe("tok-viewer1");
@@ -247,7 +252,7 @@ describe("portal 路由守卫与主流程", () => {
     const user = userEvent.setup();
     await user.type(await screen.findByPlaceholderText("请输入工号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
-    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+    await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
     expect(await screen.findByTitle("index.html", {}, { timeout: 8000 })).toBeInTheDocument();
   });
@@ -586,7 +591,7 @@ describe("portal 路由守卫与主流程", () => {
     const user = userEvent.setup();
     await user.type(screen.getByPlaceholderText("请输入工号"), "viewer1");
     await user.type(screen.getByLabelText("密码"), "pass1234");
-    await user.click(screen.getByRole("button", { name: /登\s*录/ }));
+    await user.click(screen.getByRole("button", { name: /^登\s*录$/ }));
 
     await waitFor(() => expect(api.getAsset).toHaveBeenCalledWith("sales_detail"), {
       timeout: 8000,

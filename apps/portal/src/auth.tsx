@@ -11,13 +11,14 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, ApiError, getToken, type Profile } from "./api";
+import { api, ApiError, getToken, setToken, type Profile } from "./api";
 
 interface AuthState {
   token: string | null;
   profile: Profile | null;
   loading: boolean;
   login: (employeeId: string, password: string) => Promise<Profile>;
+  loginWithToken: (token: string) => Promise<Profile>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -69,6 +70,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return me;
   }, []);
 
+  // SSO 回调已由后端签发 token，这里只负责落库并拉取画像
+  const loginWithToken = useCallback(async (nextToken: string): Promise<Profile> => {
+    setToken(nextToken);
+    setTokenState(nextToken);
+    const me = await api.me();
+    setProfile(me);
+    return me;
+  }, []);
+
   const logout = useCallback(async () => {
     await api.logout();
     setTokenState(null);
@@ -76,8 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ token, profile, loading, login, logout, refresh }),
-    [token, profile, loading, login, logout, refresh],
+    () => ({ token, profile, loading, login, loginWithToken, logout, refresh }),
+    [token, profile, loading, login, loginWithToken, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

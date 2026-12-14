@@ -14,8 +14,10 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # 企微 union_id（生产）；开发期 Mock 登录为 "mock:<username>"
+    # 身份锚点：本地登录为 "mock:<工号>"，SSO 自动建号为 "<provider>:<外部ID>"
     external_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    # 账号来源：local / wecom / 后续其它 IdP
+    auth_provider: Mapped[str] = mapped_column(String(16), default="local", server_default="local")
     name: Mapped[str] = mapped_column(String(64))
     department: Mapped[str | None] = mapped_column(String(128), default=None)
     # PBKDF2 编码串；空值表示该账号尚未设置密码（无法登录）

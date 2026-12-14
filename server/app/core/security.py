@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -14,6 +15,10 @@ from app.core.config import get_settings
 PREVIEW_SCOPE = "preview"
 # 预览票据有效期：够看一次效果，过期即失效
 PREVIEW_TICKET_SECONDS = 300
+
+OAUTH_STATE_SCOPE = "oauth_state"
+# 登录跳转 state 有效期：够完成一次授权往返即可
+OAUTH_STATE_SECONDS = 300
 
 
 def create_access_token(user_id: int, expires_minutes: int | None = None) -> str:
@@ -64,4 +69,29 @@ def decode_preview_ticket(ticket: str) -> tuple[int, str] | None:
             return None
         return int(payload["sub"]), str(payload["rk"])
     except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+
+
+def create_oauth_state(provider: str, expires_seconds: int = OAUTH_STATE_SECONDS) -> str:
+    """签发登录跳转 state：无状态防伪，绑定 provider 与短有效期。"""
+    settings = get_settings()
+    payload = {
+        "scope": OAUTH_STATE_SCOPE,
+        "provider": provider,
+        "jti": secrets.token_urlsafe(8),
+        "exp": datetime.now(UTC) + timedelta(seconds=expires_seconds),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_oauth_state(state: str) -> str | None:
+    """校验 state 并返回其绑定的 provider；无效、过期或类型不符返回 None。"""
+    settings = get_settings()
+    try:
+        payload = jwt.decode(state, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        if payload.get("scope") != OAUTH_STATE_SCOPE:
+            return None
+        provider = payload.get("provider")
+        return str(provider) if provider else None
+    except (jwt.PyJWTError, ValueError):
         return None
