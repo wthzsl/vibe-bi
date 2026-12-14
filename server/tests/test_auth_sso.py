@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import Settings
 from app.core.identity import wecom as wecom_module
 from app.core.identity.wecom import WeComProvider
+from app.core.security import create_access_token
 from app.models import Department, User, UserAttribute
 
 AUTH_BASE = {
@@ -31,6 +32,7 @@ def sso_settings(monkeypatch):
         values = {**AUTH_BASE, **overrides}
         settings = Settings(_env_file=None, **values)
         monkeypatch.setattr("app.api.auth.get_settings", lambda: settings)
+        monkeypatch.setattr("app.api.sso_diag.get_settings", lambda: settings)
         wecom_module._token_cache.clear()
         wecom_module._dept_cache.clear()
         return settings
@@ -252,3 +254,28 @@ async def test_qr_authorize_url_encodes_redirect_uri_once(sso_settings) -> None:
     assert query["agentid"] == ["1000002"]
     assert query["redirect_uri"] == [settings.wecom_redirect_uri]
     assert query["state"] == ["st"]
+
+
+async def test_sso_diag_reports_raw_wecom_fields(
+    client: AsyncClient, sso_settings, fake_wecom, make_user
+) -> None:
+    sso_settings()
+    admin = await make_user("boss", "admin")
+    headers = {"Authorization": f"Bearer {create_access_token(admin.id)}"}
+
+    resp = await client.get("/api/admin/sso/wecom/profile?userid=EMP100", headers=headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["profile"]["department"] == [2]
+    assert body["department_match"] == {"id": 2, "name": "示例部门"}
+    assert body["department_total"] == 1
+
+
+async def test_sso_diag_requires_admin(
+    client: AsyncClient, sso_settings, fake_wecom, make_user
+) -> None:
+    sso_settings()
+    viewer = await make_user("viewer1", "viewer")
+    headers = {"Authorization": f"Bearer {create_access_token(viewer.id)}"}
+    resp = await client.get("/api/admin/sso/wecom/profile?userid=EMP100", headers=headers)
+    assert resp.status_code == 403

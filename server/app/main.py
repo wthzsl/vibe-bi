@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, assets, auth, dashboards, dev, query, shares, tokens, workspace
+from app.api import admin, assets, auth, dashboards, dev, query, shares, sso_diag, tokens, workspace
 from app.core.config import cors_origin_list, get_settings
 from app.core.db import SessionLocal
 from app.core.seed import ensure_dev_admin, ensure_seed_roles, ensure_single_role
@@ -55,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(tokens.router)
     app.include_router(admin.router)
+    app.include_router(sso_diag.router)
     app.include_router(dashboards.router)
     app.include_router(shares.router)
     app.include_router(assets.router)
