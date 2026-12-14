@@ -13,6 +13,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Switch,
   Table,
   Typography,
 } from "antd";
@@ -40,6 +41,7 @@ export function TokensPage() {
   const [creating, setCreating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<ApiTokenCreated | null>(null);
+  const [showRevoked, setShowRevoked] = useState(false);
   const [form] = Form.useForm<{
     name: string;
     expires_days: number | null;
@@ -101,12 +103,6 @@ export function TokensPage() {
   const columns: ColumnsType<ApiToken> = [
     { title: "名称", dataIndex: "name", width: 160 },
     {
-      title: "令牌",
-      dataIndex: "display_prefix",
-      width: 150,
-      render: (value: string) => <Typography.Text code>{value}…</Typography.Text>,
-    },
-    {
       title: "状态",
       dataIndex: "status",
       width: 90,
@@ -149,12 +145,23 @@ export function TokensPage() {
     },
   ];
 
+  const visibleTokens = showRevoked ? tokens : tokens.filter((item) => item.status !== "revoked");
+
   return (
     <PageShell
       actions={
-        <Button type="primary" onClick={() => setCreating(true)}>
-          生成令牌
-        </Button>
+        <Space size={SPACE.sm}>
+          <Typography.Text type="secondary">显示已撤销</Typography.Text>
+          <Switch
+            size="small"
+            checked={showRevoked}
+            onChange={setShowRevoked}
+            aria-label="显示已撤销"
+          />
+          <Button type="primary" onClick={() => setCreating(true)}>
+            生成令牌
+          </Button>
+        </Space>
       }
     >
       <Space direction="vertical" size={SPACE.lg} style={{ width: "100%" }}>
@@ -171,10 +178,16 @@ export function TokensPage() {
             size="small"
             loading={loading}
             columns={columns}
-            dataSource={tokens}
+            dataSource={visibleTokens}
             pagination={false}
             locale={{
-              emptyText: <EmptyHint>还没有令牌，点右上角「生成令牌」新建一个</EmptyHint>,
+              emptyText: (
+                <EmptyHint>
+                  {tokens.length > 0
+                    ? "没有可用令牌，打开「显示已撤销」查看历史"
+                    : "还没有令牌，点右上角「生成令牌」新建一个"}
+                </EmptyHint>
+              ),
             }}
           />
         </Card>

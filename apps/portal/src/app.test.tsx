@@ -131,6 +131,42 @@ vi.mock("./api", () => {
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
     adminResetPassword: vi.fn(async () => undefined),
+    listTokens: vi.fn(async () => [
+      {
+        id: 1,
+        name: "笔记本",
+        display_prefix: "vbt_active1",
+        status: "active",
+        expires_at: null,
+        last_used_at: null,
+        created_at: "2026-12-01T09:00:00",
+      },
+      {
+        id: 2,
+        name: "旧笔记本",
+        display_prefix: "vbt_revoked",
+        status: "revoked",
+        expires_at: null,
+        last_used_at: null,
+        created_at: "2026-11-01T09:00:00",
+      },
+    ]),
+    createToken: vi.fn(async () => ({
+      id: 3,
+      name: "新令牌",
+      display_prefix: "vbt_newtoken",
+      status: "active",
+      expires_at: null,
+      last_used_at: null,
+      created_at: null,
+      token: "vbt_newtoken-plain",
+      mcp_config: {
+        type: "http",
+        url: "http://api.test/mcp",
+        headers: { Authorization: "Bearer vbt_newtoken-plain" },
+      },
+    })),
+    revokeToken: vi.fn(async () => undefined),
     updateVisibility: vi.fn(async () => undefined),
     updateStatus: vi.fn(async () => undefined),
     listVersions: vi.fn(async () => [
@@ -645,6 +681,19 @@ describe("portal 路由守卫与主流程", () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     renderAt("/tokens");
     expect(await screen.findByText("403")).toBeInTheDocument();
+  }, 20000);
+
+  it("令牌页默认隐藏已撤销、不显示令牌列，打开开关后可见", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    renderAt("/tokens");
+
+    expect(await screen.findByText("笔记本")).toBeInTheDocument();
+    expect(screen.queryByText("旧笔记本")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "令牌" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示已撤销" }));
+    expect(await screen.findByText("旧笔记本")).toBeInTheDocument();
   }, 20000);
 
   const adminProfile = {
