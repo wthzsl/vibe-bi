@@ -1,8 +1,10 @@
-"""管理接口：用户列表、角色分配、用户属性维护、审计查询（仅 admin）。"""
+"""管理接口：用户列表、角色分配、用户属性维护、审计查询与统计（仅 admin）。"""
+
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
@@ -45,6 +47,50 @@ class AuditItem(BaseModel):
     target: str | None = None
     detail: str | None = None
     created_at: str | None = None
+
+
+class AuditPage(BaseModel):
+    items: list[AuditItem]
+    total: int
+
+
+class AuditCategoryCount(BaseModel):
+    category: str
+    count: int
+
+
+class AuditActionCount(BaseModel):
+    action: str
+    count: int
+
+
+class AuditUserCount(BaseModel):
+    user_id: int | None = None
+    name: str
+    count: int
+
+
+class AuditDayCount(BaseModel):
+    date: str
+    count: int
+
+
+class AuditStats(BaseModel):
+    total: int
+    by_category: list[AuditCategoryCount]
+    top_actions: list[AuditActionCount]
+    by_user: list[AuditUserCount]
+    by_day: list[AuditDayCount]
+
+
+# 审计类别 → action 前缀，用于界面上的大类筛选与统计
+AUDIT_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "report": ("dashboard.", "asset."),
+    "account": ("user.", "department."),
+    "login": ("login",),
+    "token": ("token.",),
+    "dev": ("workspace.", "dev."),
+}
 
 
 class DepartmentItem(BaseModel):
@@ -399,29 +445,185 @@ async def update_role(
     return _to_item(user, [role.code])
 
 
-@router.get("/audit", response_model=list[AuditItem])
+def _parse_audit_time(value: str | None) -> datetime | None:
+    """解析 ISO 时间（含日期）；带时区一律换算成 UTC 去时区存储口径。"""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="时间格式不正确，应为 ISO 时间"
+        ) from None
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(UTC).replace(tzinfo=None)
+    return parsed
+
+
+def _audit_conditions(
+    category: str | None,
+    action: str | None,
+    user_id: int | None,
+    target: str | None,
+    q: str | None,
+    start: str | None,
+    end: str | None,
+) -> list:
+    """把审计查询条件拼成 SQL 条件列表，查询与统计共用同一套筛选口径。"""
+    conditions = []
+    if category:
+        prefixes = AUDIT_CATEGORIES.get(category)
+        if prefixes is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"未知的审计类别: {category}"
+            )
+        conditions.append(or_(*[AuditLog.action.like(f"{prefix}%") for prefix in prefixes]))
+    if action:
+        conditions.append(AuditLog.action.like(f"{action}%"))
+    if user_id is not None:
+        conditions.append(AuditLog.user_id == user_id)
+    if target:
+        conditions.append(AuditLog.target == target)
+    if q:
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{escaped}%"
+        conditions.append(
+            or_(
+                AuditLog.action.like(like, escape="\\"),
+                AuditLog.target.like(like, escape="\\"),
+                AuditLog.detail.like(like, escape="\\"),
+            )
+        )
+    start_at = _parse_audit_time(start)
+    if start_at is not None:
+        conditions.append(AuditLog.created_at >= start_at)
+    end_at = _parse_audit_time(end)
+    if end_at is not None:
+        conditions.append(AuditLog.created_at < end_at)
+    return conditions
+
+
+def _audit_item(row: AuditLog) -> AuditItem:
+    return AuditItem(
+        id=row.id,
+        user_id=row.user_id,
+        action=row.action,
+        target=row.target,
+        detail=row.detail,
+        created_at=row.created_at.isoformat() if row.created_at else None,
+    )
+
+
+@router.get("/audit", response_model=AuditPage)
 async def list_audit(
     limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    category: str | None = Query(default=None, max_length=32),
     action: str | None = Query(default=None, max_length=64),
+    user_id: int | None = Query(default=None),
+    target: str | None = Query(default=None, max_length=255),
+    q: str | None = Query(default=None, max_length=128),
+    start: str | None = Query(default=None, max_length=40),
+    end: str | None = Query(default=None, max_length=40),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_only),
-) -> list[AuditItem]:
-    """审计流水：按 id 倒序，可按 action 前缀过滤。"""
-    stmt = select(AuditLog).order_by(AuditLog.id.desc()).limit(limit)
-    if action:
-        stmt = stmt.where(AuditLog.action.like(f"{action}%"))
-    rows = (await db.scalars(stmt)).all()
-    return [
-        AuditItem(
-            id=row.id,
-            user_id=row.user_id,
-            action=row.action,
-            target=row.target,
-            detail=row.detail,
-            created_at=row.created_at.isoformat() if row.created_at else None,
+) -> AuditPage:
+    """审计流水按需查询：类别/动作前缀/操作人/对象/关键字/时间（[start, end)），按 id 倒序分页。"""
+    conditions = _audit_conditions(category, action, user_id, target, q, start, end)
+    total = await db.scalar(select(func.count()).select_from(AuditLog).where(*conditions)) or 0
+    rows = (
+        await db.scalars(
+            select(AuditLog)
+            .where(*conditions)
+            .order_by(AuditLog.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
-        for row in rows
-    ]
+    ).all()
+    return AuditPage(items=[_audit_item(row) for row in rows], total=total)
+
+
+@router.get("/audit/stats", response_model=AuditStats)
+async def audit_stats(
+    category: str | None = Query(default=None, max_length=32),
+    action: str | None = Query(default=None, max_length=64),
+    user_id: int | None = Query(default=None),
+    target: str | None = Query(default=None, max_length=255),
+    q: str | None = Query(default=None, max_length=128),
+    start: str | None = Query(default=None, max_length=40),
+    end: str | None = Query(default=None, max_length=40),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> AuditStats:
+    """审计统计：同一套筛选条件下的总数、类别分布、高频动作、活跃操作人 Top10、按天分布。"""
+    conditions = _audit_conditions(category, action, user_id, target, q, start, end)
+    total = await db.scalar(select(func.count()).select_from(AuditLog).where(*conditions)) or 0
+
+    action_rows = (
+        await db.execute(
+            select(AuditLog.action, func.count()).where(*conditions).group_by(AuditLog.action)
+        )
+    ).all()
+    action_counts = sorted(action_rows, key=lambda row: row[1], reverse=True)
+    category_totals: dict[str, int] = {}
+    for action_code, count in action_counts:
+        matched = next(
+            (
+                name
+                for name, prefixes in AUDIT_CATEGORIES.items()
+                if action_code.startswith(prefixes)
+            ),
+            "other",
+        )
+        category_totals[matched] = category_totals.get(matched, 0) + count
+
+    user_rows = (
+        await db.execute(
+            select(AuditLog.user_id, func.count())
+            .where(*conditions)
+            .group_by(AuditLog.user_id)
+            .order_by(func.count().desc())
+            .limit(10)
+        )
+    ).all()
+    user_ids = [uid for uid, _ in user_rows if uid is not None]
+    names = (
+        dict((await db.execute(select(User.id, User.name).where(User.id.in_(user_ids)))).all())
+        if user_ids
+        else {}
+    )
+
+    day_expr = func.date(AuditLog.created_at)
+    day_rows = (
+        await db.execute(
+            select(day_expr, func.count()).where(*conditions).group_by(day_expr).order_by(day_expr)
+        )
+    ).all()
+
+    return AuditStats(
+        total=total,
+        by_category=[
+            AuditCategoryCount(category=name, count=count)
+            for name, count in sorted(
+                category_totals.items(), key=lambda item: item[1], reverse=True
+            )
+        ],
+        top_actions=[
+            AuditActionCount(action=action_code, count=count)
+            for action_code, count in action_counts[:10]
+        ],
+        by_user=[
+            AuditUserCount(
+                user_id=uid,
+                name="系统" if uid is None else names.get(uid, "已删除账号"),
+                count=count,
+            )
+            for uid, count in user_rows
+        ],
+        by_day=[
+            AuditDayCount(date=str(day), count=count) for day, count in day_rows if day is not None
+        ],
+    )
 
 
 @router.put("/users/{user_id}/attributes", response_model=dict)

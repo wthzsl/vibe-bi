@@ -97,11 +97,11 @@ async def test_admin_audit_list(client: AsyncClient, make_user) -> None:
 
     resp = await client.get("/api/admin/audit", headers=headers)
     assert resp.status_code == 200
-    actions = [item["action"] for item in resp.json()]
+    actions = [item["action"] for item in resp.json()["items"]]
     assert "user.update_roles" in actions
 
     filtered = await client.get("/api/admin/audit?action=user.update_roles", headers=headers)
-    assert {item["action"] for item in filtered.json()} == {"user.update_roles"}
+    assert {item["action"] for item in filtered.json()["items"]} == {"user.update_roles"}
 
 
 async def test_viewer_cannot_read_audit(client: AsyncClient, make_user) -> None:
@@ -317,7 +317,7 @@ async def test_admin_delete_user_revokes_login(client: AsyncClient, make_user) -
     assert stale.status_code == 401
 
     audit = await client.get("/api/admin/audit?action=user.delete", headers=headers)
-    assert audit.json()[0]["target"] == str(target.id)
+    assert audit.json()["items"][0]["target"] == str(target.id)
 
 
 async def test_admin_delete_user_clears_relations(

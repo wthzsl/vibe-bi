@@ -125,7 +125,14 @@ vi.mock("./api", () => {
     exportCsv: vi.fn(async () => new Blob(["\ufeff部门,金额\nD001,1286\n"], { type: "text/csv" })),
     adminUsers: vi.fn(async () => []),
     adminRoles: vi.fn(async () => []),
-    adminAudit: vi.fn(async () => []),
+    adminAudit: vi.fn(async () => ({ items: [], total: 0 })),
+    adminAuditStats: vi.fn(async () => ({
+      total: 0,
+      by_category: [],
+      top_actions: [],
+      by_user: [],
+      by_day: [],
+    })),
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
@@ -818,6 +825,47 @@ describe("portal 路由守卫与主流程", () => {
         }),
       ),
     );
+  }, 60000);
+
+  it("审计日志页按条件查询并展示统计汇总", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    vi.mocked(api.adminAudit).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          user_id: 9,
+          action: "dashboard.update_status",
+          target: "sales_overview",
+          detail: "status=active",
+          created_at: "2026-12-01T09:30:00",
+        },
+      ],
+      total: 1,
+    });
+    vi.mocked(api.adminAuditStats).mockResolvedValue({
+      total: 1,
+      by_category: [{ category: "report", count: 1 }],
+      top_actions: [{ action: "dashboard.update_status", count: 1 }],
+      by_user: [{ user_id: 9, name: "示例用户", count: 1 }],
+      by_day: [{ date: "2026-12-01", count: 1 }],
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "审计日志" }, { timeout: 15000 }));
+    expect(
+      (await screen.findAllByText(/dashboard\.update_status/, undefined, { timeout: 5000 })).length,
+    ).toBeGreaterThan(0);
+    await waitFor(() =>
+      expect(api.adminAudit).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 20, offset: 0 }),
+      ),
+    );
+    const firstQuery = vi.mocked(api.adminAudit).mock.calls[0]?.[0];
+    expect(typeof firstQuery?.start).toBe("string");
+    expect(screen.getByText(/报表 1/)).toBeInTheDocument();
+    expect(screen.getByText("示例用户")).toBeInTheDocument();
   }, 60000);
 
   it("已下线报表的菜单里点上线会调用状态接口", async () => {

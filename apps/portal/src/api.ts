@@ -126,6 +126,50 @@ export interface AuditItem {
   created_at: string | null;
 }
 
+export interface AuditFilters {
+  category?: string;
+  action?: string;
+  user_id?: number;
+  target?: string;
+  q?: string;
+  start?: string;
+  end?: string;
+}
+
+export interface AuditPage {
+  items: AuditItem[];
+  total: number;
+}
+
+export interface AuditCategoryCount {
+  category: string;
+  count: number;
+}
+
+export interface AuditActionCount {
+  action: string;
+  count: number;
+}
+
+export interface AuditUserCount {
+  user_id: number | null;
+  name: string;
+  count: number;
+}
+
+export interface AuditDayCount {
+  date: string;
+  count: number;
+}
+
+export interface AuditStats {
+  total: number;
+  by_category: AuditCategoryCount[];
+  top_actions: AuditActionCount[];
+  by_user: AuditUserCount[];
+  by_day: AuditDayCount[];
+}
+
 export interface ApiToken {
   id: number;
   name: string;
@@ -185,6 +229,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+function auditQueryString(params: object): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string" || typeof value === "number") query.set(key, String(value));
+  }
+  return query.toString();
 }
 
 export const api = {
@@ -295,7 +347,10 @@ export const api = {
       { method: "PUT", body: JSON.stringify({ attributes }) },
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
-  adminAudit: (limit = 50) => request<AuditItem[]>(`/api/admin/audit?limit=${limit}`),
+  adminAudit: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>
+    request<AuditPage>(`/api/admin/audit?${auditQueryString(params)}`),
+  adminAuditStats: (filters: AuditFilters = {}) =>
+    request<AuditStats>(`/api/admin/audit/stats?${auditQueryString(filters)}`),
 
   listTokens: () => request<ApiToken[]>("/api/tokens"),
 

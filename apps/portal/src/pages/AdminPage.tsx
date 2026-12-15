@@ -15,12 +15,14 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   api,
   type AdminUser,
+  type AuditFilters,
   type AuditItem,
+  type AuditStats,
   type DashboardSummary,
   type DepartmentItem,
   type RoleItem,
@@ -373,24 +375,273 @@ function UsersTab() {
   );
 }
 
-function AuditTab() {
-  const [rows, setRows] = useState<AuditItem[]>([]);
-  useEffect(() => {
-    void api.adminAudit(100).then(setRows);
-  }, []);
+const AUDIT_CATEGORY_LABELS: Record<string, string> = {
+  report: "报表",
+  account: "账号与部门",
+  login: "登录",
+  token: "令牌",
+  dev: "开发工具",
+  other: "其他",
+};
+
+const AUDIT_CATEGORY_OPTIONS = [
+  { value: "all", label: "全部类别" },
+  { value: "report", label: "报表" },
+  { value: "account", label: "账号与部门" },
+  { value: "login", label: "登录" },
+  { value: "token", label: "令牌" },
+  { value: "dev", label: "开发工具" },
+];
+
+const AUDIT_RANGE_OPTIONS = [
+  { value: 7, label: "近 7 天" },
+  { value: 30, label: "近 30 天" },
+  { value: 90, label: "近 90 天" },
+  { value: 0, label: "全部时间" },
+];
+
+const AUDIT_PAGE_SIZE = 20;
+
+function AuditStatsPanel({ stats }: { stats: AuditStats }) {
+  const maxDay = Math.max(1, ...stats.by_day.map((day) => day.count));
   return (
-    <Table<AuditItem>
-      rowKey="id"
-      size="small"
-      dataSource={rows}
-      columns={[
-        { title: "时间", dataIndex: "created_at", width: 200, render: (value: string | null) => <TimeText value={value} /> },
-        { title: "动作", dataIndex: "action", render: (v: string) => <Tag>{v}</Tag> },
-        { title: "对象", dataIndex: "target" },
-        { title: "操作人 ID", dataIndex: "user_id", width: 100 },
-        { title: "详情", dataIndex: "detail" },
-      ]}
-    />
+    <Space direction="vertical" size={12} style={{ width: "100%" }}>
+      <Space size={8} align="baseline">
+        <Typography.Text strong style={{ fontSize: 20 }}>
+          {stats.total}
+        </Typography.Text>
+        <Typography.Text type="secondary">条记录（按当前筛选条件统计）</Typography.Text>
+      </Space>
+      <Space size={[24, 12]} wrap align="start">
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            按类别
+          </Typography.Text>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+            {stats.by_category.length === 0 ? (
+              <Typography.Text type="secondary">暂无</Typography.Text>
+            ) : (
+              stats.by_category.map((item) => (
+                <Tag key={item.category}>
+                  {AUDIT_CATEGORY_LABELS[item.category] ?? item.category} {item.count}
+                </Tag>
+              ))
+            )}
+          </div>
+        </div>
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            操作人 Top
+          </Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            {stats.by_user.length === 0 ? (
+              <Typography.Text type="secondary">暂无</Typography.Text>
+            ) : (
+              stats.by_user.map((item) => (
+                <span key={item.user_id ?? "system"} style={{ marginRight: 12, fontSize: 13 }}>
+                  {item.name} <Typography.Text type="secondary">{item.count}</Typography.Text>
+                </span>
+              ))
+            )}
+          </div>
+        </div>
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            高频动作 Top
+          </Typography.Text>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+            {stats.top_actions.length === 0 ? (
+              <Typography.Text type="secondary">暂无</Typography.Text>
+            ) : (
+              stats.top_actions.map((item) => (
+                <Tag key={item.action}>
+                  {item.action} {item.count}
+                </Tag>
+              ))
+            )}
+          </div>
+        </div>
+      </Space>
+      {stats.by_day.length > 0 ? (
+        <div>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            按天分布（悬停看具体日期与条数）
+          </Typography.Text>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "flex-end",
+              gap: 2,
+              height: 48,
+              marginTop: 4,
+            }}
+          >
+            {stats.by_day.map((day) => (
+              <div
+                key={day.date}
+                title={`${day.date}：${day.count} 条`}
+                style={{
+                  flex: 1,
+                  minWidth: 2,
+                  maxWidth: 24,
+                  height: `${Math.max(6, (day.count / maxDay) * 48)}px`,
+                  background: "var(--vb-brand)",
+                  borderRadius: 2,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </Space>
+  );
+}
+
+function AuditTab() {
+  const { message } = App.useApp();
+  const [rows, setRows] = useState<AuditItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [stats, setStats] = useState<AuditStats | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [rangeDays, setRangeDays] = useState(30);
+  const [category, setCategory] = useState("all");
+  const [userId, setUserId] = useState<number | undefined>(undefined);
+  const [keywordInput, setKeywordInput] = useState("");
+  const [keyword, setKeyword] = useState("");
+  const [page, setPage] = useState(1);
+
+  const filters = useMemo<AuditFilters>(() => {
+    const next: AuditFilters = {};
+    if (rangeDays > 0) {
+      next.start = new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000).toISOString();
+    }
+    if (category !== "all") next.category = category;
+    if (userId !== undefined) next.user_id = userId;
+    if (keyword) next.q = keyword;
+    return next;
+  }, [rangeDays, category, userId, keyword]);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [listed, nextStats] = await Promise.all([
+        api.adminAudit({
+          ...filters,
+          limit: AUDIT_PAGE_SIZE,
+          offset: (page - 1) * AUDIT_PAGE_SIZE,
+        }),
+        api.adminAuditStats(filters),
+      ]);
+      setRows(listed.items);
+      setTotal(listed.total);
+      setStats(nextStats);
+    } catch {
+      message.error("审计日志加载失败，请稍后重试");
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page, message]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    void api
+      .adminUsers()
+      .then(setUsers)
+      .catch(() => undefined);
+  }, []);
+
+  return (
+    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+      <Space wrap>
+        <Select<number>
+          size="small"
+          value={rangeDays}
+          onChange={(value) => {
+            setRangeDays(value);
+            setPage(1);
+          }}
+          options={AUDIT_RANGE_OPTIONS}
+          style={{ width: 116 }}
+          aria-label="时间范围"
+        />
+        <Select<string>
+          size="small"
+          value={category}
+          onChange={(value) => {
+            setCategory(value);
+            setPage(1);
+          }}
+          options={AUDIT_CATEGORY_OPTIONS}
+          style={{ width: 132 }}
+          aria-label="动作类别"
+        />
+        <Select<number>
+          size="small"
+          value={userId}
+          onChange={(value) => {
+            setUserId(value);
+            setPage(1);
+          }}
+          options={users.map((user) => ({
+            value: user.id,
+            label: `${user.name}（${user.external_id}）`,
+          }))}
+          allowClear
+          placeholder="全部操作人"
+          style={{ width: 200 }}
+          aria-label="操作人"
+        />
+        <Input.Search
+          size="small"
+          allowClear
+          value={keywordInput}
+          placeholder="搜索动作/对象/详情"
+          aria-label="搜索审计日志"
+          style={{ width: 240 }}
+          onChange={(event) => {
+            setKeywordInput(event.target.value);
+            if (!event.target.value) {
+              setKeyword("");
+              setPage(1);
+            }
+          }}
+          onSearch={(value) => {
+            setKeyword(value.trim());
+            setPage(1);
+          }}
+        />
+      </Space>
+      {stats ? <AuditStatsPanel stats={stats} /> : null}
+      <Table<AuditItem>
+        rowKey="id"
+        size="small"
+        loading={loading}
+        dataSource={rows}
+        pagination={{
+          current: page,
+          pageSize: AUDIT_PAGE_SIZE,
+          total,
+          showSizeChanger: false,
+          onChange: setPage,
+        }}
+        columns={[
+          {
+            title: "时间",
+            dataIndex: "created_at",
+            width: 200,
+            render: (value: string | null) => <TimeText value={value} />,
+          },
+          { title: "动作", dataIndex: "action", render: (v: string) => <Tag>{v}</Tag> },
+          { title: "对象", dataIndex: "target" },
+          { title: "操作人 ID", dataIndex: "user_id", width: 100 },
+          { title: "详情", dataIndex: "detail" },
+        ]}
+      />
+    </Space>
   );
 }
 
