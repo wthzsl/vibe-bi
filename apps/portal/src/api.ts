@@ -351,6 +351,25 @@ export const api = {
     request<AuditPage>(`/api/admin/audit?${auditQueryString(params)}`),
   adminAuditStats: (filters: AuditFilters = {}) =>
     request<AuditStats>(`/api/admin/audit/stats?${auditQueryString(filters)}`),
+  adminAuditExport: async (filters: AuditFilters = {}): Promise<Blob> => {
+    const headers: Record<string, string> = {};
+    const token = getToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${BASE}/api/admin/audit/export?${auditQueryString(filters)}`, {
+      headers,
+    });
+    if (!response.ok) {
+      let detail = `导出失败（HTTP ${response.status}）`;
+      try {
+        const body = await response.json();
+        if (typeof body?.detail === "string") detail = body.detail;
+      } catch {
+        /* 非 JSON 错误体，保留默认文案 */
+      }
+      throw new ApiError(response.status, detail);
+    }
+    return await response.blob();
+  },
 
   listTokens: () => request<ApiToken[]>("/api/tokens"),
 

@@ -137,3 +137,25 @@ async def test_viewer_cannot_read_audit_stats(client: AsyncClient, make_user) ->
     viewer = await make_user("viewer_stats", "viewer")
     resp = await client.get("/api/admin/audit/stats", headers=_h(viewer))
     assert resp.status_code == 403
+
+
+async def test_audit_export_csv(client: AsyncClient, make_user, db_session) -> None:
+    admin = await make_user("admin_exp", "admin")
+    alice = await make_user("alice_exp", "developer")
+    bob = await make_user("bob_exp", "viewer")
+    await _seed(db_session, admin, alice, bob)
+
+    resp = await client.get("/api/admin/audit/export?category=report", headers=_h(admin))
+    assert resp.status_code == 200
+    assert "text/csv" in resp.headers["content-type"]
+    assert 'filename="audit_logs.csv"' in resp.headers["content-disposition"]
+    assert resp.content.startswith(b"\xef\xbb\xbf")
+    lines = resp.content.decode("utf-8-sig").strip().splitlines()
+    assert lines[0] == "时间,操作人ID,动作,对象,详情"
+    assert len(lines) == 3
+    assert "dashboard.save_version" in lines[1]
+    assert "dashboard.update_status" in lines[2]
+
+    viewer = await make_user("viewer_exp", "viewer")
+    denied = await client.get("/api/admin/audit/export", headers=_h(viewer))
+    assert denied.status_code == 403

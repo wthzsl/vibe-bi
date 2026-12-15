@@ -133,6 +133,9 @@ vi.mock("./api", () => {
       by_user: [],
       by_day: [],
     })),
+    adminAuditExport: vi.fn(
+      async () => new Blob(["时间,操作人ID,动作,对象,详情\n"], { type: "text/csv" }),
+    ),
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
@@ -866,6 +869,25 @@ describe("portal 路由守卫与主流程", () => {
     expect(typeof firstQuery?.start).toBe("string");
     expect(screen.getByText(/报表 1/)).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
+
+    Object.defineProperty(window.URL, "createObjectURL", {
+      value: vi.fn(() => "blob:mock"),
+      configurable: true,
+    });
+    Object.defineProperty(window.URL, "revokeObjectURL", {
+      value: vi.fn(),
+      configurable: true,
+    });
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "导出 CSV" }));
+    await waitFor(() => expect(api.adminAuditExport).toHaveBeenCalled());
+    const exportFilters = vi.mocked(api.adminAuditExport).mock.calls[0]?.[0];
+    expect(exportFilters?.start).toBe(firstQuery?.start);
+    expect(exportFilters).not.toHaveProperty("limit");
+    expect(clickSpy).toHaveBeenCalled();
+    clickSpy.mockRestore();
   }, 60000);
 
   it("已下线报表的菜单里点上线会调用状态接口", async () => {

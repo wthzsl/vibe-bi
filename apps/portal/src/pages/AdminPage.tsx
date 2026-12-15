@@ -510,6 +510,7 @@ function AuditTab() {
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
 
   const filters = useMemo<AuditFilters>(() => {
     const next: AuditFilters = {};
@@ -553,6 +554,23 @@ function AuditTab() {
       .then(setUsers)
       .catch(() => undefined);
   }, []);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const blob = await api.adminAuditExport(filters);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      message.error("审计日志导出失败，请稍后重试");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -614,6 +632,14 @@ function AuditTab() {
             setPage(1);
           }}
         />
+        <Button
+          size="small"
+          onClick={() => void exportCsv()}
+          loading={exporting}
+          disabled={loading || total === 0}
+        >
+          导出 CSV
+        </Button>
       </Space>
       {stats ? <AuditStatsPanel stats={stats} /> : null}
       <Table<AuditItem>

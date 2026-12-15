@@ -1,8 +1,11 @@
 """管理接口：用户列表、角色分配、用户属性维护、审计查询与统计（仅 admin）。"""
 
+import csv
+import io
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -623,6 +626,43 @@ async def audit_stats(
         by_day=[
             AuditDayCount(date=str(day), count=count) for day, count in day_rows if day is not None
         ],
+    )
+
+
+@router.get("/audit/export")
+async def export_audit_csv(
+    category: str | None = Query(default=None, max_length=32),
+    action: str | None = Query(default=None, max_length=64),
+    user_id: int | None = Query(default=None),
+    target: str | None = Query(default=None, max_length=255),
+    q: str | None = Query(default=None, max_length=128),
+    start: str | None = Query(default=None, max_length=40),
+    end: str | None = Query(default=None, max_length=40),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> Response:
+    """按当前筛选条件导出全部审计记录为 CSV（不分页，UTF-8 BOM 便于 Excel 直接打开）。"""
+    conditions = _audit_conditions(category, action, user_id, target, q, start, end)
+    rows = (
+        await db.scalars(select(AuditLog).where(*conditions).order_by(AuditLog.id.desc()))
+    ).all()
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["时间", "操作人ID", "动作", "对象", "详情"])
+    for row in rows:
+        writer.writerow(
+            [
+                row.created_at.isoformat() if row.created_at else "",
+                "" if row.user_id is None else row.user_id,
+                row.action,
+                row.target or "",
+                row.detail or "",
+            ]
+        )
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="audit_logs.csv"'},
     )
 
 
