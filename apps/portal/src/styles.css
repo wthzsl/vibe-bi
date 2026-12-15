@@ -21,6 +21,24 @@
   opacity: 1;
 }
 
+/* 收藏星标：未收藏弱化，已收藏用品牌色，避免和卡片标题抢视觉 */
+.vb-fav-btn {
+  border: none;
+  background: transparent;
+  padding: 0 4px;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--vb-text-muted);
+  transition: color 0.15s ease;
+}
+
+.vb-fav-btn:hover,
+.vb-fav-btn:focus-visible,
+.vb-fav-btn[data-favorite="true"] {
+  color: var(--vb-brand);
+}
+
 /* 报表页悬浮工具：默认半透明，悬停变清晰；全屏时隐藏（Esc 退出） */
 .vb-float-tools {
   opacity: 0.45;
@@ -44,4 +62,3 @@
     display: none;
   }
 }
-

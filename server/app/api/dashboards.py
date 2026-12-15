@@ -17,13 +17,13 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models import AuditLog, Dashboard, DashboardVersion, Share, User
+from app.models import AuditLog, Dashboard, DashboardVersion, Favorite, Share, User
 from app.schemas.dashboard import (
     DashboardConfig,
     DashboardCreate,
@@ -146,6 +146,9 @@ async def list_dashboards(
     dashboards = (await db.scalars(select(Dashboard).order_by(Dashboard.id))).all()
     # 目录卡片要显示负责人姓名，一次取出全部用户避免逐条查询
     owner_names = dict((await db.execute(select(User.id, User.name))).all())
+    favorite_ids = set(
+        (await db.scalars(select(Favorite.dashboard_id).where(Favorite.user_id == user.id))).all()
+    )
     items: list[DashboardSummary] = []
     for dashboard in dashboards:
         # 默认列表藏掉归档；带 include_archived 时只看归档（便于捞回误删的报表）
@@ -167,9 +170,45 @@ async def list_dashboards(
                 visibility_scope=dashboard.visibility_scope,
                 current_version=version.version if version else None,
                 updated_at=svc.iso(dashboard.updated_at),
+                is_favorite=dashboard.id in favorite_ids,
             )
         )
     return items
+
+
+@router.put("/{report_key}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def add_favorite(
+    report_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """收藏报表：只能收藏当前可见的报表，重复收藏幂等。"""
+    dashboard = await _get_or_404(db, report_key)
+    roles = await get_user_role_codes(db, user.id)
+    if not await svc.can_view(db, dashboard, user, roles):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该报表")
+    exists = await db.scalar(
+        select(Favorite.id).where(
+            Favorite.user_id == user.id, Favorite.dashboard_id == dashboard.id
+        )
+    )
+    if exists is None:
+        db.add(Favorite(user_id=user.id, dashboard_id=dashboard.id))
+        await db.commit()
+
+
+@router.delete("/{report_key}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_favorite(
+    report_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """取消收藏：报表下线或无权后仍可取消，重复取消幂等。"""
+    dashboard = await _get_or_404(db, report_key)
+    await db.execute(
+        delete(Favorite).where(Favorite.user_id == user.id, Favorite.dashboard_id == dashboard.id)
+    )
+    await db.commit()
 
 
 @router.get("/{report_key}", response_model=DashboardDetail)

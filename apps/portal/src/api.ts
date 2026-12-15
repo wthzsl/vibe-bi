@@ -6,9 +6,7 @@
 // 子路径部署时带上 build base（/vibe-bi -> /vibe-bi/api/...）
 const BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ??
-  (import.meta.env.DEV
-    ? "http://127.0.0.1:8000"
-    : import.meta.env.BASE_URL.replace(/\/$/, ""));
+  (import.meta.env.DEV ? "http://127.0.0.1:8000" : import.meta.env.BASE_URL.replace(/\/$/, ""));
 
 export class ApiError extends Error {
   constructor(
@@ -47,6 +45,7 @@ export interface DashboardSummary {
   visibility_scope: string;
   current_version: number | null;
   updated_at: string | null;
+  is_favorite?: boolean;
 }
 
 // 版本快照：后端只保留最近几个（平台留存策略），is_current 标记的是当前线上版本
@@ -213,6 +212,12 @@ export const api = {
   listDashboards: () => request<DashboardSummary[]>("/api/dashboards"),
 
   getDashboard: (key: string) => request<DashboardDetail>(`/api/dashboards/${key}`),
+
+  favoriteReport: (key: string) =>
+    request<void>(`/api/dashboards/${key}/favorite`, { method: "PUT" }),
+
+  unfavoriteReport: (key: string) =>
+    request<void>(`/api/dashboards/${key}/favorite`, { method: "DELETE" }),
 
   getAsset: (key: string) => request<AssetPayload>(`/api/dashboards/${key}/asset`),
 

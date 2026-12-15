@@ -111,6 +111,8 @@ vi.mock("./api", () => {
       visibility_scope: "all",
       config: CONFIG,
     })),
+    favoriteReport: vi.fn(async () => undefined),
+    unfavoriteReport: vi.fn(async () => undefined),
     getAsset: vi.fn(async () => ({
       report_key: "sales_overview",
       entry: "index.html",
@@ -306,7 +308,7 @@ describe("portal 路由守卫与主流程", () => {
     const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
     expect(frame.tagName).toBe("IFRAME");
     expect(frame.getAttribute("sandbox")).toBe(
-      "allow-scripts allow-popups allow-popups-to-escape-sandbox"
+      "allow-scripts allow-popups allow-popups-to-escape-sandbox",
     );
     expect(frame.srcdoc).toContain("window.vibeQuery");
     expect(frame.srcdoc).toContain("q_kpi");
@@ -668,6 +670,40 @@ describe("portal 路由守卫与主流程", () => {
     });
     expect(screen.queryByText("销售月度概览")).toBeNull();
     expect(screen.getByText("没有匹配「不存在」的报表")).toBeInTheDocument();
+  }, 20000);
+
+  it("业务用户可以点星标收藏，并切到「我的收藏」只看已收藏报表", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    renderAt("/");
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    const star = screen.getByRole("button", { name: "收藏 销售月度概览" });
+    fireEvent.click(star);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "取消收藏 销售月度概览" })).toBeInTheDocument(),
+    );
+    expect(api.favoriteReport).toHaveBeenCalledWith("sales_overview");
+    // 点星标不触发卡片跳转
+    expect(screen.getByText("销售月度概览")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /我的收藏/ }));
+    expect(screen.getByText("销售月度概览")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "取消收藏 销售月度概览" }));
+    await waitFor(() => expect(screen.getByText("还没有收藏的报表")).toBeInTheDocument());
+    expect(api.unfavoriteReport).toHaveBeenCalledWith("sales_overview");
+  }, 20000);
+
+  it("收藏请求失败时提示错误且星标不变", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.favoriteReport).mockRejectedValueOnce(new Error("boom"));
+    renderAt("/");
+
+    expect(await screen.findByText("销售月度概览")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "收藏 销售月度概览" }));
+    await waitFor(() => expect(screen.getByText("收藏失败，请稍后重试")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "收藏 销售月度概览" })).toBeInTheDocument();
   }, 20000);
 
   it("viewer 看不到访问令牌菜单", async () => {

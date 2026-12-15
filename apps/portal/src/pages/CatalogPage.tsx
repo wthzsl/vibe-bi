@@ -3,8 +3,9 @@
  * 作者本人与 admin 在卡片右上角拿到一个「⋯」菜单：上线 / 下线 / 历史版本回滚 / 删除。
  * 状态文案只有两种：已上线 / 已下线（从未上线的保存版本也算下线）；archived 不进默认列表。
  * 工具条：数量 + 开发者状态筛选 + 排序 + 搜索同一行；卡片正文状态用圆点弱化，悬停才出现打开箭头。
+ * 收藏：每张卡片右上角有星标（viewer 也可点），工具条可切到「我的收藏」只看已收藏报表。
  */
-import { Button, Card, Input, List, Segmented, Select, Space, Typography } from "antd";
+import { App, Button, Card, Input, List, Segmented, Select, Space, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -25,11 +26,13 @@ export function CatalogPage() {
   const navigate = useNavigate();
   // message 由 main.tsx 的 antd <App> 提供（与 Token 页一致）
   const { profile } = useAuth();
+  const { message } = App.useApp();
   const [items, setItems] = useState<DashboardSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [keyword, setKeyword] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sort, setSort] = useState<SortMode>("recent");
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
 
   const isAdmin = profile?.roles.includes("admin") ?? false;
   const canDevelop = isAdmin || (profile?.roles.includes("developer") ?? false);
@@ -53,15 +56,32 @@ export function CatalogPage() {
     isAdmin || (item.owner_id != null && item.owner_id === profile?.id);
 
   const all = useMemo(() => items ?? [], [items]);
+  const favoriteCount = all.filter((item) => item.is_favorite).length;
   const onlineCount = all.filter((item) => reportStatusMeta(item).tone === "success").length;
   const offlineCount = all.length - onlineCount;
+
+  const toggleFavorite = async (item: DashboardSummary) => {
+    const next = !item.is_favorite;
+    try {
+      if (next) await api.favoriteReport(item.report_key);
+      else await api.unfavoriteReport(item.report_key);
+      setItems((prev) =>
+        (prev ?? []).map((row) =>
+          row.report_key === item.report_key ? { ...row, is_favorite: next } : row,
+        ),
+      );
+    } catch {
+      message.error(next ? "收藏失败，请稍后重试" : "取消收藏失败，请稍后重试");
+    }
+  };
 
   const term = keyword.trim().toLowerCase();
   const matched = all.filter(
     (item) =>
-      !term ||
-      item.name.toLowerCase().includes(term) ||
-      (canDevelop && item.report_key.toLowerCase().includes(term)),
+      (!onlyFavorites || item.is_favorite) &&
+      (!term ||
+        item.name.toLowerCase().includes(term) ||
+        (canDevelop && item.report_key.toLowerCase().includes(term))),
   );
   const filtered =
     canDevelop && statusFilter !== "all"
@@ -82,6 +102,16 @@ export function CatalogPage() {
       <span>没有匹配「{keyword.trim()}」的报表</span>
       <Button size="small" onClick={() => setKeyword("")}>
         清除搜索
+      </Button>
+    </Space>
+  ) : onlyFavorites ? (
+    <Space direction="vertical" size={SPACE.sm}>
+      <span>还没有收藏的报表</span>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        点卡片右上角的星标，把常用报表收进这里
+      </Typography.Text>
+      <Button size="small" onClick={() => setOnlyFavorites(false)}>
+        查看全部
       </Button>
     </Space>
   ) : statusFilter !== "all" ? (
@@ -128,6 +158,14 @@ export function CatalogPage() {
                 ]}
               />
             ) : null}
+            <Button
+              size="small"
+              type={onlyFavorites ? "primary" : "default"}
+              aria-pressed={onlyFavorites}
+              onClick={() => setOnlyFavorites((value) => !value)}
+            >
+              我的收藏 {favoriteCount}
+            </Button>
           </Space>
           <Space size={SPACE.sm} wrap>
             <Select<SortMode>
@@ -182,16 +220,27 @@ export function CatalogPage() {
                         {item.name}
                       </span>
                     }
-                    /* 右上角只留操作菜单；菜单弹层自己拦下冒泡，避免点开就跳走 */
+                    /* 右上角留收藏星标；作者/管理员再带操作菜单，菜单弹层自己拦下冒泡，避免点开就跳走 */
                     extra={
-                      canManage(item) ? (
-                        <span
-                          onClick={(event) => event.stopPropagation()}
-                          style={{ display: "inline-flex" }}
+                      <span
+                        onClick={(event) => event.stopPropagation()}
+                        style={{ display: "inline-flex", alignItems: "center", gap: 2 }}
+                      >
+                        <button
+                          type="button"
+                          className="vb-fav-btn"
+                          aria-label={
+                            item.is_favorite ? `取消收藏 ${item.name}` : `收藏 ${item.name}`
+                          }
+                          aria-pressed={Boolean(item.is_favorite)}
+                          title={item.is_favorite ? "取消收藏" : "收藏"}
+                          data-favorite={item.is_favorite ? "true" : "false"}
+                          onClick={() => void toggleFavorite(item)}
                         >
-                          <ReportActions item={item} onChanged={load} />
-                        </span>
-                      ) : undefined
+                          {item.is_favorite ? "★" : "☆"}
+                        </button>
+                        {canManage(item) ? <ReportActions item={item} onChanged={load} /> : null}
+                      </span>
                     }
                   >
                     <Space direction="vertical" size={SPACE.sm} style={{ width: "100%" }}>

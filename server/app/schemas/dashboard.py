@@ -213,6 +213,7 @@ class DashboardSummary(BaseModel):
     visibility_scope: str
     current_version: int | None = None
     updated_at: str | None = None
+    is_favorite: bool = False
 
 
 class VersionItem(BaseModel):
