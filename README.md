@@ -1,106 +1,142 @@
-# vibe-bi
+# Vibe-BI
 
-AI 原生的内部报表平台：报表工程师用 AI 生成「自包含 HTML + 数据契约」，平台负责校验、托管、上线，并按行级权限给业务用户供数。
+**AI-native BI for the data warehouse.** AI agents author dashboards as self-contained HTML assets. The platform governs SQL, row-level access, versioning and audit.
 
-> 当前状态：内测。登录为账号密码（管理员预先建号）；正式推广前建议接入企业 OAuth。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-## 解决什么问题
+[![License: MIT](https://img.shields.io/badge/License-MIT-0a6cf5.svg)](LICENSE)
+[![Status: Beta](https://img.shields.io/badge/Status-Beta-f59e0b.svg)](#status)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](https://www.python.org/)
+[![React 19](https://img.shields.io/badge/React-19-087ea4.svg)](https://react.dev/)
+[![MCP native](https://img.shields.io/badge/MCP-native-0a6cf5.svg)](packages/vibe_mcp/README.md)
 
-- **报表开发不再依赖本地环境**：报表工程师在 Qoder / Claude 里通过 MCP 直接读写云端工作区，不用连 Doris、不用装 dbt、不用传文件；MCP 端点内置在平台 `/mcp`，其他电脑配一个地址 + 令牌请求头即可，不用装 Python 环境。
-- **SQL 不出服务端**：浏览器只提交报表 ID、查询 ID 和参数；SQL 保存在平台侧，由网关执行，表级权限由 Doris 只读账号兜底。
-- **权限落实到行**：报表按角色与用户属性（如部门 `org_code`）做行级过滤，业务用户只能看到自己该看的数据。
+![Vibe-BI overview](doc/assets/cover.svg)
 
-## 核心能力
+## Why Vibe-BI
 
-- 报表即资产：一份 `asset.json`（取数契约）+ 一份自包含 `index.html`，运行在 sandbox iframe 中，通过 `window.vibeQuery` 向平台取数。
-- 版本与状态：保存即替换当前版本（已上线无间隙换版）、上线/下线、回滚、软删除；保留最近 N 个版本。
-- 行级权限：`viewer` / `developer` / `admin` 三类角色，叠加用户属性过滤。
-- 开发通道：MCP 可列出 Doris 表、查看字段、试跑只读 SQL（单语句 + 强制 LIMIT + 审计）。
-- 导出：流式 CSV（服务端分批读取，不随行数暴涨内存）。
-- 分享：已上线报表可生成免登录只读链接，便于挂到外部目录。
-- 审计：登录、查询、权限变更、保存与上下线等关键操作入库。
-- 个人令牌：给 MCP 用，权限随持有人账号角色（查看 / 开发 / 管理），可随时撤销。
+BI teams spend most of their time on the same loop: take a requirement, write SQL, assemble a chart, hand it over, then repeat for every tweak. Vibe-BI changes who does the building — and keeps the guardrails where they matter.
 
-## 架构
+- **AI builds, the platform governs.** A developer describes a dashboard to an AI agent (Qoder, Claude, or any MCP client). The agent writes two files — a data contract (`asset.json`) and a self-contained `index.html` — straight into the platform workspace. The platform validates, previews, publishes and serves it.
+- **SQL never leaves the server.** The browser only sends a dashboard ID, query ID and parameters. SQL lives on the platform side and is executed by the gateway. Table-level access is bounded by a read-only warehouse account.
+- **Access control down to the row.** Dashboards filter every query by the viewer's role and attributes (e.g. department), so each business user sees only the slice they are entitled to.
+- **Dashboards are assets, not screenshots.** Every dashboard is versioned, can be published, rolled back, shared by link and audited like any other production artifact.
 
-```
-AI 编辑器(Qoder/Claude) --MCP /mcp--> 平台 FastAPI --+--> 工作区 API
-                                                    |
-浏览器 --> 门户(React SPA) --> FastAPI 网关 ---------+--> Doris(只读, MySQL 协议)
-                                                    |
-                                     元数据库(SQLite / MySQL)
-```
+## How it works
 
-| 模块 | 技术 |
+![Vibe-BI architecture](doc/assets/architecture.svg)
+
+1. **Author** — An AI agent connects to the built-in `/mcp` endpoint with a personal token, explores the warehouse schema, tests read-only SQL and writes the dashboard asset into the workspace. Developers can also upload and preview in the browser portal.
+2. **Publish** — The platform validates the asset, previews it in a sandboxed iframe and swaps the live version without downtime. Previous versions remain available for rollback.
+3. **Consume** — Business users open dashboards from the portal catalog, apply filters and export CSV. Every query passes through the gateway, where row-level filters are applied and the action is audited.
+
+## Preview
+
+![Vibe-BI portal](doc/assets/preview.svg)
+
+*Illustrative UI — all figures are synthetic sample data.*
+
+## Features
+
+- **Dashboard as an asset** — one `asset.json` (data contract) + one self-contained `index.html`, rendered in a sandboxed iframe and querying data via `window.vibeQuery`.
+- **MCP-native authoring** — the platform ships an MCP endpoint at `/mcp`. List tables, inspect columns and run read-only trial SQL (single statement, enforced `LIMIT`, fully audited) from any MCP-compatible client. No local Python, warehouse credentials or file transfers needed.
+- **Secure SQL gateway** — parameterized queries executed server-side; the browser never receives SQL text.
+- **Row-level permissions** — `viewer` / `developer` / `admin` roles combined with user attribute filters.
+- **Versioning & lifecycle** — save-to-publish with seamless replacement, publish / unpublish, rollback, soft delete; the last N versions are retained.
+- **Streaming CSV export** — batch-read on the server so memory stays flat regardless of row count.
+- **Read-only share links** — publish-ready dashboards can generate no-login links for embedding in other catalogs.
+- **Audit log** — logins, queries, permission changes, saves, publish actions and more are recorded and queryable.
+- **Personal tokens** — scoped by the holder's account role, revocable at any time.
+- **Portal** — catalog with favorites, usage history, and search for business users.
+
+## Tech stack
+
+| Layer | Technology |
 |---|---|
-| 后端 | Python 3.11+ / FastAPI / SQLAlchemy async / aiomysql |
-| 前端 | React 19 / TypeScript / Ant Design 5 / Vite |
-| 数据仓库 | Doris（外部既有集群，只读账号） |
-| 元数据库 | 开发期 SQLite，生产建议 MySQL 8 |
+| Backend | Python 3.11+ / FastAPI / SQLAlchemy async / aiomysql |
+| Frontend | React 19 / TypeScript / Ant Design 5 / Vite |
+| Data warehouse | Apache Doris (existing cluster, read-only account) |
+| Metadata | SQLite for development, MySQL 8 recommended for production |
 
-## 快速开始
+## Quick start
 
-前置：Python 3.11+、Node 20+、pnpm；Linux 需先装 `python3-venv`。
+Prerequisites: Python 3.11+, Node 20+, pnpm. On Linux, install `python3-venv` first.
 
 ```bash
-# 后端（项目根目录）
+# Backend (from the repository root)
 cd server
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ../packages/vibe_mcp -e ".[dev]"
-cp .env.example .env             # 按 doc/configuration.md 填写，含 DEV_ADMIN_PASSWORD
+cp .env.example .env             # fill in per doc/configuration.md, including DEV_ADMIN_PASSWORD
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
 ```bash
-# 前端（另开终端，项目根目录）
+# Frontend (new terminal, from the repository root)
 pnpm install
-pnpm --filter @vibe/portal dev   # 门户 http://localhost:5173
+pnpm --filter @vibe/portal dev   # portal at http://localhost:5173
 ```
 
 ```bash
-# 测试
+# Tests
 cd server && python -m pytest -q
 pnpm --filter @vibe/portal test
 pnpm --filter @vibe/portal build
 ```
 
-## 角色与权限
+## Roles
 
-| 角色 | 能做什么 |
+| Role | Capabilities |
 |---|---|
-| viewer | 查看已上线且有权限的报表、筛选、导出 CSV、使用分享链接 |
-| developer | 以上全部；新建报表、上传文件、预览、上线/下线/回滚自己的报表；生成 MCP 令牌 |
-| admin | 以上全部；用户与角色分配、报表可见范围、审计查询 |
+| viewer | View published dashboards they have access to, filter, export CSV, open share links |
+| developer | Everything above, plus create dashboards, upload files, preview, publish / unpublish / roll back their own dashboards, and issue MCP tokens |
+| admin | Everything above, plus user and role management, dashboard visibility scope, and audit log queries |
 
-## 文档
+## Commercial & Enterprise
 
-| 文档 | 内容 |
+Vibe-BI's core is open source under [MIT](LICENSE) — free to self-host, modify and use commercially, including internal business use. For organizations that need more than the community edition, the following are available through commercial engagement with the maintainers:
+
+| Need | Engagement scope |
 |---|---|
-| [doc/configuration.md](doc/configuration.md) | 全部环境变量、必填项、MySQL 切换、安全注意 |
-| [doc/deploy-test-server.md](doc/deploy-test-server.md) | 单进程同源部署（无 Docker / 无 Nginx） |
-| [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | 设计文档（部分内容可能滞后于实现，以代码为准） |
-| [doc/portal_ui_guidelines.md](doc/portal_ui_guidelines.md) | 门户 UI 规范 |
-| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | MCP 远程接入配置与开发流程 |
+| Enterprise identity | SSO integration with your IdP (OAuth2 / OIDC, WeCom, etc.) |
+| Warehouse adapters | Connectors for warehouses beyond Apache Doris (MySQL, PostgreSQL, and others) |
+| Production deployment | Architecture review, HA setup, upgrade and migration assistance |
+| Managed support | SLA-backed support, custom development, feature sponsorship, training |
 
-## 目录结构
+Have a commercial question, enterprise licensing inquiry, or partnership proposal? Open an issue or discussion on GitHub, or reach out to the maintainer through the GitHub profile.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [doc/configuration.md](doc/configuration.md) | All environment variables, required settings, MySQL switch, security notes |
+| [doc/deploy-test-server.md](doc/deploy-test-server.md) | Single-process same-origin deployment (no Docker / no Nginx) |
+| [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | Design document (may lag behind implementation; code is the source of truth) |
+| [doc/portal_ui_guidelines.md](doc/portal_ui_guidelines.md) | Portal UI guidelines |
+| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | Remote MCP setup and development workflow |
+
+## Repository layout
 
 ```
-server/                  FastAPI 服务端（网关、权限、导出、审计）
-packages/dbt_connector/  dbt 连接器（可选工具：把 dbt manifest 索引成文档，不参与运行时）
-packages/vibe_mcp/       MCP 工具实现（平台内置 /mcp 端点与 stdio 共用）
-apps/portal/             平台门户（React + AntD，报表走 sandbox iframe）
-apps/devpreview/         本地草稿预览器（读 workspace，自动重载）
-reports/                 示例报表与元数据
-skill/                   给 AI 的操作手册
-private/                 本地业务数据（gitignore，不入库）
+server/                  FastAPI backend (gateway, permissions, export, audit)
+packages/dbt_connector/  dbt connector (optional tooling; not part of runtime)
+packages/vibe_mcp/       MCP tool implementation (shared by /mcp and stdio)
+apps/portal/             Portal SPA (React + AntD; dashboards run in sandboxed iframes)
+apps/devpreview/         Local draft previewer (watches the workspace)
+reports/                 Example dashboards and metadata
+skill/                   Operating guide for AI agents
+private/                 Local business data (gitignored)
 ```
 
-## 部署
+## Deployment
 
-内测推荐单进程同源部署：一个 Python 进程同时托管前端与 API，只开一个端口，无需 Docker 与 Nginx。完整步骤见 [doc/deploy-test-server.md](doc/deploy-test-server.md)。
+For beta deployments, a single-process, same-origin setup is recommended: one Python process serves both the frontend and the API on a single port, with no Docker or Nginx required. See [doc/deploy-test-server.md](doc/deploy-test-server.md) for the full walkthrough.
 
-## 许可证
+## Status
+
+Beta. Local account login works out of the box. Connecting an enterprise OAuth / SSO provider is recommended before a company-wide rollout, and is available as part of commercial engagement.
+
+## License
 
 [MIT](LICENSE)
