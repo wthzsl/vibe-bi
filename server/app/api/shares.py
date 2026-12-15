@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.query import QueryRequest, QueryResponse, get_dashboard_store, run_query_core
 from app.core.db import get_db
-from app.models import Dashboard, Share, User
+from app.models import Dashboard, ReportEvent, Share, User
 from app.services import dashboard_service as svc
 from app.services.dashboard_store import DashboardStore
 from app.services.gateway import QueryExecutor, get_gateway
@@ -80,6 +80,12 @@ async def get_share(
 
     # 分享页打开计入报表累计访问数（不记明细）
     dashboard.view_count = (dashboard.view_count or 0) + 1
+    # 分享页没有登录身份，使用记录里只记来源为 share
+    db.add(
+        ReportEvent(
+            user_id=None, report_key=dashboard.report_key, event_type="open", source="share"
+        )
+    )
     await db.commit()
 
     manifest = json.loads(version.config_json)

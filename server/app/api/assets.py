@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
 from app.core.db import get_db
-from app.models import AuditLog, Dashboard, User
+from app.models import AuditLog, Dashboard, ReportEvent, User
 from app.schemas.dashboard import DashboardConfig
 from app.services import dashboard_service as svc
 from app.services.scanner import scan_asset_html
@@ -100,6 +100,10 @@ async def get_asset(
     version = await svc.current_version(db, dashboard)
     if version is None or not version.asset_html:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该报表还没有保存版本")
+
+    # 门户打开报表的实际入口，计一条使用记录
+    db.add(ReportEvent(user_id=user.id, report_key=report_key, event_type="open", source="portal"))
+    await db.commit()
 
     manifest = json.loads(version.config_json)
     return {

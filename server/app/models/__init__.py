@@ -12,6 +12,7 @@ from app.models.department import Department
 from app.models.favorite import Favorite
 from app.models.folder import Folder
 from app.models.query_log import QueryLog
+from app.models.report_event import ReportEvent
 from app.models.token import UserToken
 from app.models.user import (
     GroupAttribute,
@@ -37,6 +38,7 @@ __all__ = [
     "Folder",
     "AuditLog",
     "QueryLog",
+    "ReportEvent",
     "UserToken",
     "Dashboard",
     "DashboardVersion",
