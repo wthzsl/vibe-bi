@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -19,6 +20,7 @@ from app.models import (
     AuditLog,
     Dashboard,
     DashboardVersion,
+    DataAsset,
     Department,
     Role,
     Share,
@@ -36,6 +38,7 @@ from app.schemas.user import (
     UpdateUserRequest,
     UserListItem,
 )
+from app.services import data_assets
 from app.services.gateway import QueryExecutor, get_gateway
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -676,6 +679,14 @@ async def update_attributes(
     """全量替换用户属性：行级权限注入的依据。"""
     await _get_user_or_404(db, user_id)
 
+    if data_assets.DATA_DOMAINS_ATTR in payload.attributes:
+        try:
+            payload.attributes[data_assets.DATA_DOMAINS_ATTR] = data_assets.normalize_user_domains(
+                payload.attributes[data_assets.DATA_DOMAINS_ATTR]
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
     await db.execute(delete(UserAttribute).where(UserAttribute.user_id == user_id))
     for key, value in payload.attributes.items():
         db.add(UserAttribute(user_id=user_id, attr_key=key, attr_value=value))
@@ -689,3 +700,149 @@ async def update_attributes(
     )
     await db.commit()
     return {"user_id": user_id, "attributes": payload.attributes}
+
+
+class DomainItem(BaseModel):
+    code: str
+    name: str
+
+
+class AssetTableRef(BaseModel):
+    database: str
+    table: str
+
+
+class AssetTagsUpdate(BaseModel):
+    tables: list[AssetTableRef]
+    tags: list[str] = []
+
+
+def _asset_item(asset: DataAsset) -> dict:
+    return {
+        "id": asset.id,
+        "datasource": asset.datasource,
+        "database": asset.database_name,
+        "table": asset.table_name,
+        "comment": asset.comment or "",
+        "tags": data_assets.parse_tags(asset.tags),
+        "active": asset.active,
+        "synced_at": asset.synced_at.isoformat() if asset.synced_at else None,
+    }
+
+
+@router.get("/data-domains", response_model=list[DomainItem])
+async def list_data_domains(_: User = Depends(admin_only)) -> list[DomainItem]:
+    """业务域字典：数据资产标签第一位可选的业务域。"""
+    return [DomainItem(**item) for item in data_assets.BUSINESS_DOMAINS]
+
+
+@router.get("/data-assets")
+async def list_data_assets(
+    domain: str | None = Query(default=None, max_length=32),
+    keyword: str | None = Query(default=None, max_length=128),
+    include_inactive: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> dict:
+    """数据资产清单：按业务域 / 关键字筛选；domain=_untagged 只看未打标签的表。"""
+    assets = (
+        await db.scalars(select(DataAsset).order_by(DataAsset.database_name, DataAsset.table_name))
+    ).all()
+    kw = (keyword or "").strip().lower()
+    items: list[dict] = []
+    for asset in assets:
+        if not include_inactive and not asset.active:
+            continue
+        item = _asset_item(asset)
+        domain_value = item["tags"][0] if item["tags"] else ""
+        if domain == "_untagged":
+            if domain_value in data_assets.DOMAIN_CODES:
+                continue
+        elif domain and domain_value != domain:
+            continue
+        if kw and not any(
+            kw in text.lower()
+            for text in (asset.database_name, asset.table_name, asset.comment or "")
+        ):
+            continue
+        items.append(item)
+    return {"items": items, "total": len(items), "domains": data_assets.BUSINESS_DOMAINS}
+
+
+@router.post("/data-assets/sync")
+async def sync_data_assets(
+    db: AsyncSession = Depends(get_db),
+    gateway: QueryExecutor = Depends(get_gateway),
+    operator: User = Depends(admin_only),
+) -> dict:
+    """从 Doris 同步表清单：只增改表信息，不动已有标签；消失的表标失效。"""
+    try:
+        result = await data_assets.sync_assets(db, gateway)
+    except TimeoutError:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="元数据查询超时"
+        ) from None
+    except Exception as exc:  # noqa: BLE001 - Doris 错误统一转 502
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=f"同步表清单失败：{exc}"
+        ) from None
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="data_asset.sync",
+            target="doris",
+            detail=json.dumps(result, ensure_ascii=False),
+        )
+    )
+    await db.commit()
+    return result
+
+
+@router.put("/data-assets/tags")
+async def update_asset_tags(
+    payload: AssetTagsUpdate,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> dict:
+    """批量设置数据资产标签：tags 第 0 位必须是业务域 code；空数组清除标签。"""
+    try:
+        tags = data_assets.normalize_tags(payload.tags)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    if not payload.tables:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请先选择数据表")
+
+    mapped: list[DataAsset] = []
+    for ref in payload.tables:
+        asset = await db.scalar(
+            select(DataAsset).where(
+                func.lower(DataAsset.database_name) == ref.database.strip().lower(),
+                func.lower(DataAsset.table_name) == ref.table.strip().lower(),
+            )
+        )
+        if asset is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"数据资产不存在：{ref.database}.{ref.table}",
+            )
+        mapped.append(asset)
+
+    serialized = json.dumps(tags, ensure_ascii=False)
+    for asset in mapped:
+        asset.tags = serialized
+    db.add(
+        AuditLog(
+            user_id=operator.id,
+            action="data_asset.update_tags",
+            target=f"{len(mapped)} tables",
+            detail=json.dumps(
+                {
+                    "tags": tags,
+                    "tables": [f"{a.database_name}.{a.table_name}" for a in mapped][:20],
+                },
+                ensure_ascii=False,
+            ),
+        )
+    )
+    await db.commit()
+    return {"updated": len(mapped), "tags": tags}

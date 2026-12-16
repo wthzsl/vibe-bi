@@ -117,6 +117,31 @@ export interface DepartmentItem {
   name: string;
 }
 
+// 业务域字典：数据资产标签第一位可选的业务域
+export interface DomainOption {
+  code: string;
+  name: string;
+}
+
+// 数据资产：一张表一条资产，tags[0] 为业务域 code
+export interface DataAssetItem {
+  id: number;
+  datasource: string;
+  database: string;
+  table: string;
+  comment: string;
+  tags: string[];
+  active: boolean;
+  synced_at: string | null;
+}
+
+export interface DataAssetSyncResult {
+  total: number;
+  added: number;
+  updated: number;
+  inactive: number;
+}
+
 export interface AuditItem {
   id: number;
   user_id: number | null;
@@ -347,6 +372,18 @@ export const api = {
       { method: "PUT", body: JSON.stringify({ attributes }) },
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
+  adminDomains: () => request<DomainOption[]>("/api/admin/data-domains"),
+  adminDataAssets: (params: { domain?: string; keyword?: string } = {}) =>
+    request<{ items: DataAssetItem[]; total: number; domains: DomainOption[] }>(
+      `/api/admin/data-assets?${auditQueryString(params)}`,
+    ),
+  adminSyncDataAssets: () =>
+    request<DataAssetSyncResult>("/api/admin/data-assets/sync", { method: "POST" }),
+  adminUpdateAssetTags: (tables: { database: string; table: string }[], tags: string[]) =>
+    request<{ updated: number; tags: string[] }>("/api/admin/data-assets/tags", {
+      method: "PUT",
+      body: JSON.stringify({ tables, tags }),
+    }),
   adminAudit: (params: AuditFilters & { limit?: number; offset?: number } = {}) =>
     request<AuditPage>(`/api/admin/audit?${auditQueryString(params)}`),
   adminAuditStats: (filters: AuditFilters = {}) =>

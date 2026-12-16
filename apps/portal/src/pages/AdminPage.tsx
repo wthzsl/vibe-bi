@@ -4,6 +4,7 @@
 import {
   App,
   Button,
+  Checkbox,
   Form,
   Input,
   Modal,
@@ -24,7 +25,9 @@ import {
   type AuditItem,
   type AuditStats,
   type DashboardSummary,
+  type DataAssetItem,
   type DepartmentItem,
+  type DomainOption,
   type RoleItem,
 } from "../api";
 import { PageShell } from "../components/PageShell";
@@ -39,11 +42,21 @@ function roleRank(code: string): number {
   return index === -1 ? ROLE_ORDER.length : index;
 }
 
+/** 数据权限属性值 → 选中的业务域列表；缺省 / 空 / ALL 视为全选 */
+function parseDataDomains(raw: string | undefined, allCodes: string[]): string[] {
+  if (!raw || raw.trim() === "" || raw.trim().toUpperCase() === "ALL") return [...allCodes];
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function UsersTab() {
   const { message } = App.useApp();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [domains, setDomains] = useState<DomainOption[]>([]);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
@@ -52,6 +65,7 @@ function UsersTab() {
     name: string;
     department?: string;
     email?: string;
+    data_domains?: string[];
   }>();
   const [createForm] = Form.useForm<{
     employee_id: string;
@@ -61,16 +75,19 @@ function UsersTab() {
     role: string;
   }>();
   const [resetForm] = Form.useForm<{ password: string }>();
+  const watchedDomains = Form.useWatch("data_domains", form);
 
   const reload = useCallback(async () => {
-    const [nextUsers, nextRoles, nextDepartments] = await Promise.all([
+    const [nextUsers, nextRoles, nextDepartments, nextDomains] = await Promise.all([
       api.adminUsers(),
       api.adminRoles(),
       api.adminDepartments(),
+      api.adminDomains(),
     ]);
     setUsers(nextUsers);
     setRoles(nextRoles);
     setDepartments(nextDepartments);
+    setDomains(nextDomains);
   }, []);
 
   useEffect(() => {
@@ -87,11 +104,16 @@ function UsersTab() {
     }
   };
 
-  /** 属性表单保存：账号/姓名/部门走 PATCH，属性里只更新账号，其余键原样保留 */
+  /** 属性表单保存：账号/姓名/部门走 PATCH，属性里只更新账号/邮箱/数据权限，其余键原样保留 */
   const saveAttributes = async () => {
     if (!editing) return;
     try {
       const values = await form.validateFields();
+      const selectedDomains = values.data_domains ?? [];
+      if (selectedDomains.length === 0) {
+        message.error("数据权限至少选择一个业务域");
+        return;
+      }
       const employee_id = values.employee_id.trim();
       await api.adminUpdateUser(editing.id, {
         name: values.name.trim(),
@@ -105,6 +127,8 @@ function UsersTab() {
       } else {
         delete attrs.email;
       }
+      attrs.data_domains =
+        selectedDomains.length === domains.length ? "ALL" : selectedDomains.join(",");
       await api.adminUpdateAttributes(editing.id, attrs);
       message.success(`已保存 ${values.name} 的资料与属性`);
       setEditing(null);
@@ -160,6 +184,8 @@ function UsersTab() {
   const roleOptions = [...roles]
     .sort((a, b) => roleRank(a.code) - roleRank(b.code))
     .map((role) => ({ value: role.code, label: role.name }));
+  const allDomainCodes = domains.map((domain) => domain.code);
+  const allDomainsSelected = domains.length > 0 && (watchedDomains?.length ?? 0) === domains.length;
 
   return (
     <>
@@ -322,6 +348,7 @@ function UsersTab() {
             name: editing?.name ?? "",
             department: editing?.department ?? "",
             email: editing?.attributes?.email ?? "",
+            data_domains: parseDataDomains(editing?.attributes?.data_domains, allDomainCodes),
           }}
         >
           <Form.Item
@@ -366,6 +393,30 @@ function UsersTab() {
           >
             <Input aria-label="邮箱" placeholder="可留空" autoComplete="off" />
           </Form.Item>
+          <Form.Item
+            label="数据权限"
+            name="data_domains"
+            rules={[{ required: true, message: "请至少选择一个业务域" }]}
+            extra="可访问这些业务域下的数据资产；未打标签的表仅管理员可用，查看者不受此限制"
+          >
+            <Select
+              mode="multiple"
+              aria-label="数据权限"
+              placeholder="选择业务域"
+              optionFilterProp="label"
+              options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
+            />
+          </Form.Item>
+          <div style={{ marginTop: -16, marginBottom: 16 }}>
+            <Checkbox
+              checked={allDomainsSelected}
+              onChange={(event) =>
+                form.setFieldValue("data_domains", event.target.checked ? allDomainCodes : [])
+              }
+            >
+              全选
+            </Checkbox>
+          </div>
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
             角色不在此改，在表格内直接调整；密码用「重置密码」。
           </Typography.Paragraph>
@@ -787,12 +838,222 @@ function VisibilityTab() {
   );
 }
 
+/** 数据资产：表清单同步、按业务域筛选、批量打标签；tags[0] 是业务域 code */
+function DataAssetsTab() {
+  const { message } = App.useApp();
+  const [domains, setDomains] = useState<DomainOption[]>([]);
+  const [items, setItems] = useState<DataAssetItem[]>([]);
+  const [keyword, setKeyword] = useState("");
+  const [domainFilter, setDomainFilter] = useState("all");
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [tagTargets, setTagTargets] = useState<DataAssetItem[] | null>(null);
+  const [tagDomain, setTagDomain] = useState<string | undefined>(undefined);
+  const [extraTags, setExtraTags] = useState<string[]>([]);
+
+  const load = useCallback(
+    async (domain: string, kw: string) => {
+      setLoading(true);
+      try {
+        const data = await api.adminDataAssets({
+          domain: domain === "all" ? undefined : domain,
+          keyword: kw.trim() || undefined,
+        });
+        setItems(data.items);
+        setDomains(data.domains);
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [message],
+  );
+
+  useEffect(() => {
+    void load(domainFilter, keyword);
+  }, [load, domainFilter, keyword]);
+
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      const result = await api.adminSyncDataAssets();
+      message.success(
+        `同步完成：共 ${result.total} 张表，新增 ${result.added}，更新 ${result.updated}，失效 ${result.inactive}`,
+      );
+      await load(domainFilter, keyword);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const openTagging = (targets: DataAssetItem[]) => {
+    if (targets.length === 0) {
+      message.info("请先勾选要设置标签的数据表");
+      return;
+    }
+    const first = targets[0];
+    const existingDomain =
+      first.tags[0] && domains.some((domain) => domain.code === first.tags[0])
+        ? first.tags[0]
+        : undefined;
+    setTagDomain(existingDomain);
+    setExtraTags(first.tags.slice(1));
+    setTagTargets(targets);
+  };
+
+  const saveTags = async () => {
+    if (!tagTargets) return;
+    if (!tagDomain) {
+      message.error("请选择业务域");
+      return;
+    }
+    try {
+      const tags = [tagDomain, ...extraTags.map((tag) => tag.trim()).filter(Boolean)];
+      const result = await api.adminUpdateAssetTags(
+        tagTargets.map((item) => ({ database: item.database, table: item.table })),
+        tags,
+      );
+      message.success(`已更新 ${result.updated} 张表的标签`);
+      setTagTargets(null);
+      setSelectedKeys([]);
+      await load(domainFilter, keyword);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const domainName = (code: string) => domains.find((domain) => domain.code === code)?.name ?? code;
+
+  const filterOptions = [
+    { value: "all", label: "全部业务域" },
+    { value: "_untagged", label: "未打标签" },
+    ...domains.map((domain) => ({ value: domain.code, label: domain.name })),
+  ];
+
+  return (
+    <>
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Button type="primary" loading={syncing} onClick={() => void sync()}>
+          同步表清单
+        </Button>
+        <Button
+          disabled={selectedKeys.length === 0}
+          onClick={() =>
+            openTagging(
+              items.filter((item) => selectedKeys.includes(`${item.database}.${item.table}`)),
+            )
+          }
+        >
+          批量打标签{selectedKeys.length ? `（${selectedKeys.length}）` : ""}
+        </Button>
+        <Input.Search
+          allowClear
+          aria-label="搜索数据表"
+          placeholder="按库名、表名、注释搜索"
+          style={{ width: 240 }}
+          onSearch={(value) => setKeyword(value)}
+        />
+        <Select
+          aria-label="业务域筛选"
+          style={{ width: 180 }}
+          value={domainFilter}
+          onChange={setDomainFilter}
+          options={filterOptions}
+        />
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          标签第一项为业务域；维度表归「其他」；未打标签的表仅管理员可查询
+        </Typography.Text>
+      </Space>
+      <Table<DataAssetItem>
+        rowKey={(row) => `${row.database}.${row.table}`}
+        size="small"
+        loading={loading}
+        dataSource={items}
+        pagination={{ pageSize: 50, hideOnSinglePage: true }}
+        rowSelection={{
+          selectedRowKeys: selectedKeys,
+          onChange: (keys) => setSelectedKeys(keys as string[]),
+        }}
+        columns={[
+          { title: "库", dataIndex: "database", width: 140 },
+          { title: "表", dataIndex: "table", width: 240 },
+          { title: "注释", dataIndex: "comment", render: (v: string) => v || "-" },
+          {
+            title: "业务域",
+            key: "domain",
+            width: 150,
+            render: (_: unknown, row) =>
+              row.tags[0] ? <Tag color="blue">{domainName(row.tags[0])}</Tag> : <Tag>未打标签</Tag>,
+          },
+          {
+            title: "其他标签",
+            key: "extra_tags",
+            render: (_: unknown, row) => row.tags.slice(1).map((tag) => <Tag key={tag}>{tag}</Tag>),
+          },
+          {
+            title: "状态",
+            dataIndex: "active",
+            width: 90,
+            render: (active: boolean) =>
+              active ? <Tag color="green">正常</Tag> : <Tag>已失效</Tag>,
+          },
+          {
+            title: "操作",
+            key: "actions",
+            width: 90,
+            render: (_: unknown, row) => (
+              <Button size="small" onClick={() => openTagging([row])}>
+                打标签
+              </Button>
+            ),
+          },
+        ]}
+      />
+      <Modal
+        open={!!tagTargets}
+        title={`设置标签 · ${tagTargets?.length ?? 0} 张表`}
+        onCancel={() => setTagTargets(null)}
+        onOk={() => void saveTags()}
+        okText="保存"
+      >
+        <Space direction="vertical" style={{ width: "100%" }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            将覆盖所选数据表的标签；第一个标签是业务域，维度表请选「其他」。
+          </Typography.Text>
+          <Select
+            style={{ width: "100%" }}
+            aria-label="业务域"
+            placeholder="选择业务域"
+            value={tagDomain}
+            onChange={setTagDomain}
+            options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
+          />
+          <Select
+            mode="tags"
+            style={{ width: "100%" }}
+            aria-label="其他标签"
+            placeholder="其他标签（可选，回车添加）"
+            value={extraTags}
+            onChange={setExtraTags}
+            options={[]}
+          />
+        </Space>
+      </Modal>
+    </>
+  );
+}
+
 export function AdminPage() {
   return (
     <PageShell>
       <Tabs
         items={[
           { key: "users", label: "用户与角色", children: <UsersTab /> },
+          { key: "assets", label: "数据资产", children: <DataAssetsTab /> },
           { key: "visibility", label: "报表可见范围", children: <VisibilityTab /> },
           { key: "audit", label: "审计日志", children: <AuditTab /> },
         ]}

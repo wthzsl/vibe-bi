@@ -81,6 +81,14 @@ def _validate(config: DashboardConfig) -> None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
 
+async def _validate_scope(db: AsyncSession, config: DashboardConfig, user: User) -> None:
+    roles = await get_user_role_codes(db, user.id)
+    try:
+        await svc.validate_config_scope(db, config, user, roles)
+    except svc.DashboardConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+
 @router.post("", response_model=DashboardDetail, status_code=status.HTTP_201_CREATED)
 async def create_dashboard(
     payload: DashboardCreate,
@@ -94,6 +102,7 @@ async def create_dashboard(
 
     if payload.config is not None:
         _validate(payload.config)
+        await _validate_scope(db, payload.config, user)
 
     dashboard = Dashboard(
         report_key=payload.report_key,
@@ -254,6 +263,7 @@ async def save_dashboard(
     """保存：追加新版本快照并指向它；上下线状态不变，已上线报表立即换用新版本。"""
     dashboard, _ = await _get_owned(db, report_key, user)
     _validate(payload.config)
+    await _validate_scope(db, payload.config, user)
 
     version = await svc.create_version(db, dashboard, payload.config, user, payload.note)
     db.add(

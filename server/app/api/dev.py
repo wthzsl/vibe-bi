@@ -13,10 +13,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_roles
+from app.api.deps import get_user_role_codes, require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AuditLog, User
+from app.services import data_assets
 from app.services.gateway import QueryExecutor, get_gateway
 from app.services.validator import QueryValidationError, prepare_live_sql
 
@@ -47,10 +48,11 @@ class DevQueryResult(BaseModel):
 async def list_tables(
     database: str | None = Query(default=None, description="只看某个库，如 dwd"),
     keyword: str | None = Query(default=None, max_length=64, description="按表名模糊搜索"),
-    _: User = Depends(dev_only),
+    user: User = Depends(dev_only),
+    db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
 ) -> dict:
-    """列出 Doris 中可访问的表（默认排除系统库），按 库 + 表名 排序。"""
+    """列出 Doris 中可访问的表（默认排除系统库），按业务域权限过滤，按 库 + 表名 排序。"""
     sql = (
         "SELECT table_schema, table_name, table_comment "
         "FROM information_schema.tables "
@@ -76,23 +78,43 @@ async def list_tables(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"读取表清单失败：{exc}"
         ) from None
 
-    return {
-        "tables": [
+    roles = await get_user_role_codes(db, user.id)
+    pairs = [
+        (
+            str(row.get("table_schema") or "").strip().lower(),
+            str(row.get("table_name") or "").strip().lower(),
+        )
+        for row in rows
+    ]
+    enabled = await data_assets.assets_enabled(db)
+    scope = await data_assets.get_user_domain_scope(db, user, roles) if enabled else None
+    assets = await data_assets.fetch_assets(db, pairs) if enabled else {}
+
+    items: list[dict] = []
+    for row, key in zip(rows, pairs, strict=True):
+        asset = assets.get(key)
+        if enabled and not data_assets.can_use_asset(scope, asset):
+            continue
+        tags = data_assets.parse_tags(asset.tags) if asset else []
+        domain = tags[0] if tags and tags[0] in data_assets.DOMAIN_CODES else None
+        items.append(
             {
                 "database": row.get("table_schema"),
                 "table": row.get("table_name"),
                 "comment": row.get("table_comment") or "",
+                "domain": domain,
+                "domain_name": data_assets.DOMAIN_NAMES.get(domain) if domain else None,
+                "tags": tags,
             }
-            for row in rows
-        ],
-        "total": len(rows),
-    }
+        )
+    return {"tables": items, "total": len(items)}
 
 
 @router.get("/tables/{table}/columns")
 async def describe_table(
     table: str,
-    _: User = Depends(dev_only),
+    user: User = Depends(dev_only),
+    db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
 ) -> dict:
     """查看表字段（名称/类型/是否可空/注释）；table 需写成 库名.表名。"""
@@ -101,6 +123,12 @@ async def describe_table(
             status_code=status.HTTP_400_BAD_REQUEST, detail="表名请写成 库名.表名，如 dwd.xxx"
         )
     database, name = table.split(".", 1)
+
+    roles = await get_user_role_codes(db, user.id)
+    try:
+        await data_assets.check_tables_allowed(db, user, roles, [(database, name)])
+    except data_assets.DataScopeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
 
     sql = (
         "SELECT column_name, data_type, is_nullable, column_comment "
@@ -150,6 +178,14 @@ async def run_dev_query(
         sql = prepare_live_sql(payload.sql, limit)
     except QueryValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    roles = await get_user_role_codes(db, user.id)
+    try:
+        await data_assets.check_sql_allowed(db, user, roles, sql)
+    except data_assets.TableParseError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    except data_assets.DataScopeError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
 
     started = time.monotonic()
     try:

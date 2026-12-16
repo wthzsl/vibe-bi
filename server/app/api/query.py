@@ -21,6 +21,7 @@ from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
 from app.models import QueryLog, User
+from app.services import data_assets
 from app.services.cache import TTLCache
 from app.services.dashboard_store import (
     DashboardNotFoundError,
@@ -121,6 +122,16 @@ async def _prepare(
     query_def = (config.get("queries") or {}).get(payload.query_id)
     if query_def is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="查询不存在")
+
+    # 数据权限只约束开发者（试跑/草稿预览/预览）；查看者由报表可见范围管，分享链接不检查
+    roles = viewer_roles or frozenset()
+    if "developer" in roles:
+        try:
+            await data_assets.check_sql_allowed(db, user, roles, query_def["sql"])
+        except data_assets.TableParseError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+        except data_assets.DataScopeError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
 
     user_attrs = await load_user_attributes(db, user)
 

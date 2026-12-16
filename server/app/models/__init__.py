@@ -8,6 +8,7 @@ from app.models.dashboard import (
     DashboardVisibility,
     Share,
 )
+from app.models.data_asset import DataAsset
 from app.models.department import Department
 from app.models.favorite import Favorite
 from app.models.folder import Folder
@@ -34,6 +35,7 @@ __all__ = [
     "UserGroupMember",
     "GroupAttribute",
     "Department",
+    "DataAsset",
     "Favorite",
     "Folder",
     "AuditLog",

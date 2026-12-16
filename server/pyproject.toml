@@ -16,6 +16,8 @@ dependencies = [
     "pyyaml>=6.0",
     # /mcp 远程 MCP 端点（vibe-mcp 工具实现，见 packages/vibe_mcp）
     "mcp>=2.3",
+    # SQL 语法树解析：提取 SQL 引用的真实表，做业务域数据权限校验
+    "sqlglot>=30",
 ]
 
 [project.optional-dependencies]

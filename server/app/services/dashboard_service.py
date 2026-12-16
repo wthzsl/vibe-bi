@@ -17,6 +17,7 @@ from app.models import (
     User,
 )
 from app.schemas.dashboard import DashboardConfig
+from app.services import data_assets
 from app.services.user_attrs import load_user_attributes
 from app.services.validator import QueryValidationError, validate_sql_template
 
@@ -40,6 +41,22 @@ def validate_config(config: DashboardConfig) -> None:
                 declared_row_fields=fields,
             )
         except QueryValidationError as exc:
+            raise DashboardConfigError(f"query {query_id}: {exc}") from exc
+
+
+async def validate_config_scope(
+    db: AsyncSession,
+    config: DashboardConfig,
+    user: User,
+    role_codes: set[str] | frozenset[str],
+) -> None:
+    """保存期数据域校验：SQL 引用的表必须都在作者的业务域授权范围内。"""
+    if "admin" in role_codes:
+        return
+    for query_id, query in config.queries.items():
+        try:
+            await data_assets.check_sql_allowed(db, user, role_codes, query.sql)
+        except (data_assets.TableParseError, data_assets.DataScopeError) as exc:
             raise DashboardConfigError(f"query {query_id}: {exc}") from exc
 
 

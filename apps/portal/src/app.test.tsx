@@ -139,6 +139,23 @@ vi.mock("./api", () => {
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
+    adminDomains: vi.fn(async () => [
+      { code: "HR", name: "人力资源" },
+      { code: "FIN", name: "财务" },
+    ]),
+    adminDataAssets: vi.fn(async () => ({
+      items: [],
+      total: 0,
+      domains: [
+        { code: "FIN", name: "财务" },
+        { code: "QUA", name: "质量" },
+      ],
+    })),
+    adminSyncDataAssets: vi.fn(async () => ({ total: 0, added: 0, updated: 0, inactive: 0 })),
+    adminUpdateAssetTags: vi.fn(async (_tables: unknown, tags: string[]) => ({
+      updated: 1,
+      tags,
+    })),
     adminDeleteUser: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
@@ -805,8 +822,78 @@ describe("portal 路由守卫与主流程", () => {
       expect(api.adminUpdateAttributes).toHaveBeenCalledWith(9, {
         employee_id: "EMP010",
         org_code: "ORG01",
+        data_domains: "ALL",
       }),
     );
+  }, 60000);
+
+  it("管理页属性弹窗按已有数据权限回填，可全选", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 9,
+        name: "示例用户",
+        external_id: "mock:u9",
+        department: null,
+        status: "active",
+        roles: ["developer"],
+        attributes: { employee_id: "EMP009", data_domains: "FIN" },
+      },
+    ]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /属\s*性/ }, { timeout: 15000 }));
+    expect(await screen.findByText("财务", {}, { timeout: 5000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "全选" }));
+    fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.adminUpdateAttributes).toHaveBeenCalledWith(
+        9,
+        expect.objectContaining({ data_domains: "ALL" }),
+      ),
+    );
+  }, 60000);
+
+  it("管理页数据资产页签展示标签并支持同步表清单", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    vi.mocked(api.adminDataAssets).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          datasource: "doris",
+          database: "ads",
+          table: "example_fin",
+          comment: "财务示例表",
+          tags: ["FIN", "核心指标"],
+          active: true,
+          synced_at: null,
+        },
+      ],
+      total: 1,
+      domains: [
+        { code: "FIN", name: "财务" },
+        { code: "QUA", name: "质量" },
+      ],
+    });
+    vi.mocked(api.adminSyncDataAssets).mockResolvedValue({
+      total: 1,
+      added: 1,
+      updated: 0,
+      inactive: 0,
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "数据资产" }, { timeout: 15000 }));
+    expect(await screen.findByText("example_fin", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByText("财务")).toBeInTheDocument();
+    expect(screen.getByText("核心指标")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /同步表清单/ }));
+    await waitFor(() => expect(api.adminSyncDataAssets).toHaveBeenCalled());
   }, 60000);
 
   it("管理页删除账号要先过二次确认", async () => {
