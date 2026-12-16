@@ -259,7 +259,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 function auditQueryString(params: object): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (typeof value === "string" || typeof value === "number") query.set(key, String(value));
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      query.set(key, String(value));
+    }
   }
   return query.toString();
 }
@@ -373,7 +375,9 @@ export const api = {
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
   adminDomains: () => request<DomainOption[]>("/api/admin/data-domains"),
-  adminDataAssets: (params: { domain?: string; keyword?: string } = {}) =>
+  adminDataAssets: (
+    params: { domain?: string; keyword?: string; include_inactive?: boolean } = {},
+  ) =>
     request<{ items: DataAssetItem[]; total: number; domains: DomainOption[] }>(
       `/api/admin/data-assets?${auditQueryString(params)}`,
     ),

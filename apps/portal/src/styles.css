@@ -83,7 +83,9 @@
   color: var(--vb-text-muted);
   box-shadow: var(--vb-shadow-card);
   cursor: pointer;
-  transition: color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .vb-header-handle:hover,
@@ -97,4 +99,13 @@
   .vb-user-name {
     display: none;
   }
+}
+
+/* 数据资产分层表：业务域分组行轻底色，不叠阴影；层级靠缩进和展开箭头表达 */
+.vb-assets-table .vb-asset-row-domain > td {
+  background: var(--vb-secondary);
+}
+
+.vb-assets-table .vb-asset-row-database > td {
+  font-weight: 500;
 }

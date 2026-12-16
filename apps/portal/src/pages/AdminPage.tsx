@@ -5,6 +5,7 @@ import {
   App,
   Button,
   Checkbox,
+  Flex,
   Form,
   Input,
   Modal,
@@ -16,7 +17,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -30,9 +31,11 @@ import {
   type DomainOption,
   type RoleItem,
 } from "../api";
+import { EmptyHint } from "../components/EmptyState";
 import { PageShell } from "../components/PageShell";
 import { StatusTag } from "../components/StatusTag";
 import { TimeText } from "../components/TimeText";
+import { RADIUS, SPACE } from "../theme/layout";
 
 // 角色层级：管理 > 开发 > 查看
 const ROLE_ORDER = ["admin", "developer", "viewer"];
@@ -838,42 +841,181 @@ function VisibilityTab() {
   );
 }
 
-/** 数据资产：表清单同步、按业务域筛选、批量打标签；tags[0] 是业务域 code */
+interface AssetTreeRow {
+  key: string;
+  kind: "domain" | "database" | "table";
+  domainCode?: string;
+  database?: string;
+  asset?: DataAssetItem;
+  tableCount: number;
+  untaggedCount: number;
+  children?: AssetTreeRow[];
+}
+
+/** 数据资产：业务域（标签）→ 库 → 表 → 注释 分层展示，批量打标签；tags[0] 是业务域 code */
 function DataAssetsTab() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [domains, setDomains] = useState<DomainOption[]>([]);
   const [items, setItems] = useState<DataAssetItem[]>([]);
+  const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [domainFilter, setDomainFilter] = useState("all");
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [savingTags, setSavingTags] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [tagTargets, setTagTargets] = useState<DataAssetItem[] | null>(null);
   const [tagDomain, setTagDomain] = useState<string | undefined>(undefined);
   const [extraTags, setExtraTags] = useState<string[]>([]);
+  const requestSeq = useRef(0);
 
   const load = useCallback(
-    async (domain: string, kw: string) => {
+    async (domain: string, kw: string, withInactive: boolean) => {
+      const seq = ++requestSeq.current;
       setLoading(true);
       try {
         const data = await api.adminDataAssets({
           domain: domain === "all" ? undefined : domain,
           keyword: kw.trim() || undefined,
+          include_inactive: withInactive || undefined,
         });
+        if (seq !== requestSeq.current) return;
         setItems(data.items);
         setDomains(data.domains);
       } catch (err) {
-        message.error(err instanceof Error ? err.message : String(err));
+        if (seq === requestSeq.current) {
+          message.error(err instanceof Error ? err.message : String(err));
+        }
       } finally {
-        setLoading(false);
+        if (seq === requestSeq.current) setLoading(false);
       }
     },
     [message],
   );
 
   useEffect(() => {
-    void load(domainFilter, keyword);
-  }, [load, domainFilter, keyword]);
+    const timer = setTimeout(() => setKeyword(keywordInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [keywordInput]);
+
+  useEffect(() => {
+    setSelectedKeys([]);
+    setCollapsedKeys(new Set());
+    void load(domainFilter, keyword, includeInactive);
+  }, [load, domainFilter, keyword, includeInactive]);
+
+  const domainOf = useCallback(
+    (asset: DataAssetItem): string | undefined =>
+      asset.tags[0] && domains.some((domain) => domain.code === asset.tags[0])
+        ? asset.tags[0]
+        : undefined,
+    [domains],
+  );
+
+  const treeRows = useMemo<AssetTreeRow[]>(() => {
+    const domainOrder = [...domains.map((domain) => domain.code), "_untagged"];
+    const grouped = new Map<string, Map<string, DataAssetItem[]>>();
+    for (const item of items) {
+      const dom = domainOf(item) ?? "_untagged";
+      let dbs = grouped.get(dom);
+      if (!dbs) {
+        dbs = new Map();
+        grouped.set(dom, dbs);
+      }
+      let bucket = dbs.get(item.database);
+      if (!bucket) {
+        bucket = [];
+        dbs.set(item.database, bucket);
+      }
+      bucket.push(item);
+    }
+    const orderedDomains = [...grouped.keys()].sort((a, b) => {
+      const ai = domainOrder.indexOf(a);
+      const bi = domainOrder.indexOf(b);
+      return (ai < 0 ? domainOrder.length : ai) - (bi < 0 ? domainOrder.length : bi);
+    });
+    return orderedDomains.map((dom) => {
+      const dbs = grouped.get(dom)!;
+      const domainCode = dom === "_untagged" ? undefined : dom;
+      const flat = [...dbs.values()].flat();
+      const children = [...dbs.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map<AssetTreeRow>(([database, assets]) => ({
+          key: `db:${dom}:${database}`,
+          kind: "database",
+          domainCode,
+          database,
+          tableCount: assets.length,
+          untaggedCount: assets.filter((asset) => !domainOf(asset)).length,
+          children: assets.map<AssetTreeRow>((asset) => ({
+            key: `${asset.database}.${asset.table}`,
+            kind: "table",
+            domainCode,
+            database: asset.database,
+            asset,
+            tableCount: 1,
+            untaggedCount: 0,
+          })),
+        }));
+      return {
+        key: `domain:${dom}`,
+        kind: "domain",
+        domainCode,
+        tableCount: flat.length,
+        untaggedCount: flat.filter((asset) => !domainOf(asset)).length,
+        children,
+      };
+    });
+  }, [items, domains, domainOf]);
+
+  const allGroupKeys = useMemo(
+    () => treeRows.flatMap((row) => [row.key, ...(row.children ?? []).map((db) => db.key)]),
+    [treeRows],
+  );
+  const expandedRowKeys = allGroupKeys.filter((key) => !collapsedKeys.has(key));
+  const allVisibleKeys = useMemo(
+    () => items.map((item) => `${item.database}.${item.table}`),
+    [items],
+  );
+  const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+
+  const leafKeysOf = (row: AssetTreeRow): string[] => {
+    if (row.kind === "table") return [row.key];
+    if (row.kind === "database") return (row.children ?? []).map((child) => child.key);
+    return (row.children ?? []).flatMap((db) => (db.children ?? []).map((child) => child.key));
+  };
+
+  const setKeysChecked = (keys: string[], checked: boolean) => {
+    setSelectedKeys((previous) => {
+      if (checked) {
+        const merged = new Set(previous);
+        for (const key of keys) merged.add(key);
+        return [...merged];
+      }
+      return previous.filter((key) => !keys.includes(key));
+    });
+  };
+
+  const toggleGroup = (key: string, expanded: boolean) => {
+    setCollapsedKeys((previous) => {
+      const next = new Set(previous);
+      if (expanded) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const tagMixed =
+    !!tagTargets &&
+    tagTargets.length > 1 &&
+    (new Set(tagTargets.map((item) => domainOf(item))).size > 1 ||
+      new Set(tagTargets.map((item) => JSON.stringify(item.tags.slice(1)))).size > 1);
+
+  const untaggedCount = items.filter((item) => !domainOf(item)).length;
+  const inactiveCount = items.filter((item) => !item.active).length;
+  const hasFilter = domainFilter !== "all" || keyword !== "";
 
   const sync = async () => {
     setSyncing(true);
@@ -882,7 +1024,8 @@ function DataAssetsTab() {
       message.success(
         `同步完成：共 ${result.total} 张表，新增 ${result.added}，更新 ${result.updated}，失效 ${result.inactive}`,
       );
-      await load(domainFilter, keyword);
+      setSelectedKeys([]);
+      await load(domainFilter, keyword, includeInactive);
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -891,18 +1034,32 @@ function DataAssetsTab() {
   };
 
   const openTagging = (targets: DataAssetItem[]) => {
-    if (targets.length === 0) {
-      message.info("请先勾选要设置标签的数据表");
-      return;
-    }
-    const first = targets[0];
-    const existingDomain =
-      first.tags[0] && domains.some((domain) => domain.code === first.tags[0])
-        ? first.tags[0]
-        : undefined;
-    setTagDomain(existingDomain);
-    setExtraTags(first.tags.slice(1));
+    if (targets.length === 0) return;
+    const domainValues = new Set(targets.map((item) => domainOf(item)));
+    const extraValues = new Set(targets.map((item) => JSON.stringify(item.tags.slice(1))));
+    setTagDomain(domainValues.size === 1 ? domainOf(targets[0]) : undefined);
+    setExtraTags(extraValues.size === 1 ? targets[0].tags.slice(1) : []);
     setTagTargets(targets);
+  };
+
+  const persistTags = async (targets: DataAssetItem[], tags: string[]) => {
+    setSavingTags(true);
+    try {
+      const result = await api.adminUpdateAssetTags(
+        targets.map((item) => ({ database: item.database, table: item.table })),
+        tags,
+      );
+      message.success(
+        tags.length ? `已更新 ${result.updated} 张表的标签` : `已清除 ${result.updated} 张表的标签`,
+      );
+      setTagTargets(null);
+      setSelectedKeys([]);
+      await load(domainFilter, keyword, includeInactive);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingTags(false);
+    }
   };
 
   const saveTags = async () => {
@@ -911,19 +1068,20 @@ function DataAssetsTab() {
       message.error("请选择业务域");
       return;
     }
-    try {
-      const tags = [tagDomain, ...extraTags.map((tag) => tag.trim()).filter(Boolean)];
-      const result = await api.adminUpdateAssetTags(
-        tagTargets.map((item) => ({ database: item.database, table: item.table })),
-        tags,
-      );
-      message.success(`已更新 ${result.updated} 张表的标签`);
-      setTagTargets(null);
-      setSelectedKeys([]);
-      await load(domainFilter, keyword);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : String(err));
-    }
+    const tags = [tagDomain, ...extraTags.map((tag) => tag.trim()).filter(Boolean)];
+    await persistTags(tagTargets, tags);
+  };
+
+  const confirmClearTags = () => {
+    if (!tagTargets) return;
+    const targets = tagTargets;
+    modal.confirm({
+      title: `清除 ${targets.length} 张表的标签？`,
+      content: "清除后这些表变为未打标签，仅管理员可查询。",
+      okText: "确认清除",
+      okButtonProps: { danger: true },
+      onOk: () => persistTags(targets, []),
+    });
   };
 
   const domainName = (code: string) => domains.find((domain) => domain.code === code)?.name ?? code;
@@ -934,116 +1092,317 @@ function DataAssetsTab() {
     ...domains.map((domain) => ({ value: domain.code, label: domain.name })),
   ];
 
+  const renderSelect = (row: AssetTreeRow) => {
+    const keys = leafKeysOf(row);
+    const checkedCount = keys.filter((key) => selectedSet.has(key)).length;
+    const checked = keys.length > 0 && checkedCount === keys.length;
+    const label =
+      row.kind === "table"
+        ? `选择 ${row.asset?.database}.${row.asset?.table}`
+        : row.kind === "database"
+          ? `选择库 ${row.database}`
+          : `选择业务域 ${row.domainCode ? domainName(row.domainCode) : "未打标签"}`;
+    return (
+      <Checkbox
+        aria-label={label}
+        checked={checked}
+        indeterminate={checkedCount > 0 && checkedCount < keys.length}
+        onChange={(event) => setKeysChecked(keys, event.target.checked)}
+      />
+    );
+  };
+
   return (
-    <>
-      <Space style={{ marginBottom: 12 }} wrap>
-        <Button type="primary" loading={syncing} onClick={() => void sync()}>
-          同步表清单
-        </Button>
-        <Button
-          disabled={selectedKeys.length === 0}
-          onClick={() =>
-            openTagging(
-              items.filter((item) => selectedKeys.includes(`${item.database}.${item.table}`)),
+    <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
+      <Flex justify="space-between" align="center" wrap gap={SPACE.sm}>
+        <Space wrap size={SPACE.sm}>
+          <Input.Search
+            allowClear
+            aria-label="搜索数据表"
+            placeholder="搜索库名、表名、注释"
+            style={{ width: 240 }}
+            value={keywordInput}
+            onChange={(event) => setKeywordInput(event.target.value)}
+            onSearch={(value) => setKeyword(value.trim())}
+          />
+          <Select
+            aria-label="业务域筛选"
+            style={{ width: 180 }}
+            value={domainFilter}
+            onChange={setDomainFilter}
+            options={filterOptions}
+          />
+          <Button
+            type={selectedKeys.length ? "primary" : "default"}
+            disabled={selectedKeys.length === 0}
+            onClick={() =>
+              openTagging(
+                items.filter((item) => selectedKeys.includes(`${item.database}.${item.table}`)),
+              )
+            }
+          >
+            批量打标签{selectedKeys.length ? `（${selectedKeys.length}）` : ""}
+          </Button>
+          {selectedKeys.length > 0 ? (
+            <Button type="link" size="small" onClick={() => setSelectedKeys([])}>
+              取消选择
+            </Button>
+          ) : null}
+        </Space>
+        <Space wrap size={SPACE.sm}>
+          <Checkbox
+            checked={includeInactive}
+            onChange={(event) => setIncludeInactive(event.target.checked)}
+          >
+            含已失效
+          </Checkbox>
+          <Button loading={syncing} onClick={() => void sync()}>
+            同步表清单
+          </Button>
+        </Space>
+      </Flex>
+      <Flex justify="space-between" align="baseline" wrap gap={SPACE.sm}>
+        <Space size={SPACE.sm} wrap>
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {hasFilter ? `筛选结果 ${items.length} 张表` : `共 ${items.length} 张表`}
+            {inactiveCount > 0 ? `，其中已失效 ${inactiveCount} 张` : ""}
+          </Typography.Text>
+          {domainFilter === "all" && !keyword && untaggedCount > 0 ? (
+            <Typography.Link style={{ fontSize: 13 }} onClick={() => setDomainFilter("_untagged")}>
+              {untaggedCount} 张未打标签
+            </Typography.Link>
+          ) : null}
+          {allGroupKeys.length > 0 ? (
+            collapsedKeys.size === 0 ? (
+              <Typography.Link
+                style={{ fontSize: 12 }}
+                onClick={() => setCollapsedKeys(new Set(allGroupKeys))}
+              >
+                全部收起
+              </Typography.Link>
+            ) : (
+              <Typography.Link style={{ fontSize: 12 }} onClick={() => setCollapsedKeys(new Set())}>
+                全部展开
+              </Typography.Link>
             )
-          }
-        >
-          批量打标签{selectedKeys.length ? `（${selectedKeys.length}）` : ""}
-        </Button>
-        <Input.Search
-          allowClear
-          aria-label="搜索数据表"
-          placeholder="按库名、表名、注释搜索"
-          style={{ width: 240 }}
-          onSearch={(value) => setKeyword(value)}
-        />
-        <Select
-          aria-label="业务域筛选"
-          style={{ width: 180 }}
-          value={domainFilter}
-          onChange={setDomainFilter}
-          options={filterOptions}
-        />
+          ) : null}
+        </Space>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          标签第一项为业务域；维度表归「其他」；未打标签的表仅管理员可查询
+          业务域（标签）→ 库 → 表 → 注释；未打标签的表仅管理员可查询
         </Typography.Text>
-      </Space>
-      <Table<DataAssetItem>
-        rowKey={(row) => `${row.database}.${row.table}`}
+      </Flex>
+      <Table<AssetTreeRow>
+        className="vb-assets-table"
+        rowKey="key"
         size="small"
         loading={loading}
-        dataSource={items}
-        pagination={{ pageSize: 50, hideOnSinglePage: true }}
-        rowSelection={{
-          selectedRowKeys: selectedKeys,
-          onChange: (keys) => setSelectedKeys(keys as string[]),
+        dataSource={treeRows}
+        pagination={false}
+        scroll={{ x: 960 }}
+        rowClassName={(row) => `vb-asset-row-${row.kind}`}
+        expandable={{
+          expandedRowKeys,
+          onExpand: (expanded, row) => toggleGroup(row.key, expanded),
+          indentSize: SPACE.lg,
+        }}
+        locale={{
+          emptyText: (
+            <EmptyHint>
+              {hasFilter || includeInactive
+                ? "没有匹配的数据表"
+                : "还没有表清单，点击右上角「同步表清单」"}
+            </EmptyHint>
+          ),
         }}
         columns={[
-          { title: "库", dataIndex: "database", width: 140 },
-          { title: "表", dataIndex: "table", width: 240 },
-          { title: "注释", dataIndex: "comment", render: (v: string) => v || "-" },
           {
-            title: "业务域",
-            key: "domain",
-            width: 150,
-            render: (_: unknown, row) =>
-              row.tags[0] ? <Tag color="blue">{domainName(row.tags[0])}</Tag> : <Tag>未打标签</Tag>,
+            title: (
+              <Space size={SPACE.sm}>
+                <Checkbox
+                  aria-label="全选当前表"
+                  checked={
+                    allVisibleKeys.length > 0 && allVisibleKeys.every((key) => selectedSet.has(key))
+                  }
+                  indeterminate={
+                    allVisibleKeys.some((key) => selectedSet.has(key)) &&
+                    !allVisibleKeys.every((key) => selectedSet.has(key))
+                  }
+                  onChange={(event) => setKeysChecked(allVisibleKeys, event.target.checked)}
+                />
+                <span>业务域 / 库 / 表</span>
+              </Space>
+            ),
+            key: "name",
+            width: 420,
+            ellipsis: true,
+            render: (_: unknown, row) => {
+              const select = renderSelect(row);
+              if (row.kind === "domain") {
+                const label = row.domainCode ? domainName(row.domainCode) : "未打标签";
+                return (
+                  <Space size={SPACE.sm}>
+                    {select}
+                    <StatusTag tone={row.domainCode ? "info" : "neutral"}>{label}</StatusTag>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {row.tableCount} 张表
+                      {row.domainCode && row.untaggedCount > 0
+                        ? ` · ${row.untaggedCount} 张未打标签`
+                        : ""}
+                    </Typography.Text>
+                  </Space>
+                );
+              }
+              if (row.kind === "database") {
+                return (
+                  <Space size={SPACE.xs}>
+                    {select}
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      库
+                    </Typography.Text>
+                    <Typography.Text
+                      strong
+                      style={{ fontFamily: "var(--vb-font-mono)", fontSize: 13 }}
+                    >
+                      {row.database}
+                    </Typography.Text>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {row.tableCount} 张表
+                      {row.domainCode && row.untaggedCount > 0
+                        ? ` · ${row.untaggedCount} 张未打标签`
+                        : ""}
+                    </Typography.Text>
+                  </Space>
+                );
+              }
+              return (
+                <Space size={SPACE.sm}>
+                  {select}
+                  <Typography.Text style={{ fontFamily: "var(--vb-font-mono)", fontSize: 13 }}>
+                    {row.asset?.table}
+                  </Typography.Text>
+                </Space>
+              );
+            },
+          },
+          {
+            title: "表注释",
+            key: "comment",
+            ellipsis: true,
+            render: (_: unknown, row) => (row.kind === "table" ? row.asset?.comment || "-" : ""),
           },
           {
             title: "其他标签",
             key: "extra_tags",
-            render: (_: unknown, row) => row.tags.slice(1).map((tag) => <Tag key={tag}>{tag}</Tag>),
+            width: 140,
+            render: (_: unknown, row) => {
+              if (row.kind !== "table" || !row.asset) return "";
+              const tags = row.asset.tags.slice(1);
+              return tags.length > 0 ? tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : "-";
+            },
           },
           {
             title: "状态",
-            dataIndex: "active",
-            width: 90,
-            render: (active: boolean) =>
-              active ? <Tag color="green">正常</Tag> : <Tag>已失效</Tag>,
+            key: "active",
+            width: 86,
+            render: (_: unknown, row) => {
+              if (row.kind !== "table" || !row.asset) return "";
+              return (
+                <StatusTag tone={row.asset.active ? "success" : "neutral"}>
+                  {row.asset.active ? "正常" : "已失效"}
+                </StatusTag>
+              );
+            },
           },
           {
             title: "操作",
             key: "actions",
-            width: 90,
-            render: (_: unknown, row) => (
-              <Button size="small" onClick={() => openTagging([row])}>
-                打标签
-              </Button>
-            ),
+            width: 80,
+            render: (_: unknown, row) =>
+              row.kind === "table" && row.asset ? (
+                <Button size="small" onClick={() => openTagging([row.asset!])}>
+                  打标签
+                </Button>
+              ) : null,
           },
         ]}
       />
       <Modal
         open={!!tagTargets}
-        title={`设置标签 · ${tagTargets?.length ?? 0} 张表`}
+        title={
+          tagTargets && tagTargets.length === 1
+            ? `设置标签 · ${tagTargets[0].database}.${tagTargets[0].table}`
+            : `批量设置标签 · ${tagTargets?.length ?? 0} 张表`
+        }
         onCancel={() => setTagTargets(null)}
-        onOk={() => void saveTags()}
-        okText="保存"
+        footer={[
+          <Button
+            key="clear"
+            danger
+            disabled={savingTags || !tagTargets?.some((item) => item.tags.length > 0)}
+            onClick={confirmClearTags}
+          >
+            清除标签
+          </Button>,
+          <Button key="cancel" disabled={savingTags} onClick={() => setTagTargets(null)}>
+            取消
+          </Button>,
+          <Button key="ok" type="primary" loading={savingTags} onClick={() => void saveTags()}>
+            保存
+          </Button>,
+        ]}
       >
-        <Space direction="vertical" style={{ width: "100%" }}>
+        <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            将覆盖所选数据表的标签；第一个标签是业务域，维度表请选「其他」。
+            保存后将覆盖以下 {tagTargets?.length ?? 0} 张表的标签；业务域也是标签的第一项。
           </Typography.Text>
-          <Select
-            style={{ width: "100%" }}
-            aria-label="业务域"
-            placeholder="选择业务域"
-            value={tagDomain}
-            onChange={setTagDomain}
-            options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
-          />
-          <Select
-            mode="tags"
-            style={{ width: "100%" }}
-            aria-label="其他标签"
-            placeholder="其他标签（可选，回车添加）"
-            value={extraTags}
-            onChange={setExtraTags}
-            options={[]}
-          />
+          <div
+            style={{
+              maxHeight: SPACE.xxl * 4,
+              overflowY: "auto",
+              border: "1px solid var(--vb-border)",
+              borderRadius: `${RADIUS}px`,
+              padding: `${SPACE.xs}px ${SPACE.sm}px`,
+              fontSize: 12,
+              fontFamily: "var(--vb-font-mono)",
+            }}
+          >
+            {(tagTargets ?? []).map((item) => (
+              <div key={`${item.database}.${item.table}`}>
+                {item.database}.{item.table}
+              </div>
+            ))}
+          </div>
+          {tagMixed ? (
+            <Typography.Text type="warning" style={{ fontSize: 12 }}>
+              所选表当前标签不一致，未自动带入原有标签；保存后将统一覆盖为本次设置。
+            </Typography.Text>
+          ) : null}
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>业务域</Typography.Text>
+            <Select
+              style={{ width: "100%", marginTop: SPACE.xs }}
+              aria-label="业务域"
+              placeholder="选择业务域"
+              value={tagDomain}
+              onChange={setTagDomain}
+              options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
+            />
+          </div>
+          <div>
+            <Typography.Text style={{ fontSize: 12 }}>其他标签（可选）</Typography.Text>
+            <Select
+              mode="tags"
+              style={{ width: "100%", marginTop: SPACE.xs }}
+              aria-label="其他标签"
+              placeholder="回车添加标签"
+              value={extraTags}
+              onChange={setExtraTags}
+              options={[]}
+            />
+          </div>
         </Space>
       </Modal>
-    </>
+    </Space>
   );
 }
 
