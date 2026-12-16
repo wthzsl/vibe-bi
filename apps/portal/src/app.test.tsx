@@ -888,9 +888,12 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/admin");
 
     fireEvent.click(await screen.findByRole("tab", { name: "数据资产" }, { timeout: 15000 }));
+    expect(await screen.findByText("先选择标签，再查看对应的数据表")).toBeInTheDocument();
+    expect(screen.queryByText("example_fin")).not.toBeInTheDocument();
+
+    fireEvent.click(await screen.findByText("核心指标", {}, { timeout: 10000 }));
     expect(await screen.findByText("example_fin", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByText("财务")).toBeInTheDocument();
-    expect(screen.getByText("核心指标")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /同步表清单/ }));
     await waitFor(() => expect(api.adminSyncDataAssets).toHaveBeenCalled());
