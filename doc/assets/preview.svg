@@ -1,160 +1,134 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720" role="img" aria-label="Vibe-BI portal interface illustration">
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" role="img" aria-label="Vibe-BI portal catalog page illustration">
   <defs>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.08"/>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a8cff"/>
+      <stop offset="1" stop-color="#4d62fe"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="0%" r="60%">
+      <stop offset="0" stop-color="#4d62fe" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#4d62fe" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000000" flood-opacity="0.04"/>
     </filter>
-    <clipPath id="frame">
-      <rect x="24" y="24" width="1072" height="672" rx="16"/>
-    </clipPath>
+    <filter id="segShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000000" flood-opacity="0.10"/>
+    </filter>
   </defs>
 
-  <rect width="1120" height="720" fill="#eef3fc"/>
+  <!-- Page background -->
+  <rect width="1120" height="640" fill="#ffffff"/>
+  <ellipse cx="560" cy="-80" rx="620" ry="240" fill="url(#glow)"/>
 
-  <g clip-path="url(#frame)">
-    <!-- Browser chrome -->
-    <rect x="24" y="24" width="1072" height="52" fill="#f8fafc"/>
-    <circle cx="52" cy="50" r="6" fill="#fda4af"/>
-    <circle cx="74" cy="50" r="6" fill="#fcd34d"/>
-    <circle cx="96" cy="50" r="6" fill="#86efac"/>
-    <rect x="300" y="36" width="520" height="28" rx="14" fill="#e8eef8"/>
-    <text x="560" y="55" text-anchor="middle" font-family="Inter, 'Segoe UI', sans-serif" font-size="13" fill="#64748b">vibe-bi.example.com/catalog/sales-overview</text>
-    <rect x="24" y="76" width="1072" height="1" fill="#e2e8f0"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1120" height="56" fill="#ffffff"/>
+  <line x1="0" y1="56" x2="1120" y2="56" stroke="#ebebeb"/>
 
-    <g font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
-      <!-- Sidebar -->
-      <rect x="24" y="77" width="216" height="619" fill="#ffffff"/>
-      <rect x="240" y="77" width="1" height="619" fill="#e2e8f0"/>
-
-      <g transform="translate(44,102)">
-        <rect width="30" height="30" rx="8" fill="#0a6cf5"/>
-        <rect x="7.5" y="15" width="3.5" height="7.5" rx="1.5" fill="#ffffff"/>
-        <rect x="13.2" y="10" width="3.5" height="12.5" rx="1.5" fill="#ffffff"/>
-        <rect x="18.9" y="6" width="3.5" height="16.5" rx="1.5" fill="#ffffff"/>
-      </g>
-      <text x="84" y="123" font-size="18" font-weight="800" fill="#0f172a">Vibe-BI</text>
-
-      <!-- Nav -->
-      <g font-size="14">
-        <rect x="40" y="158" width="184" height="40" rx="10" fill="#eaf2ff"/>
-        <text x="64" y="184" font-weight="700" fill="#0a6cf5">Dashboards</text>
-
-        <text x="64" y="230" fill="#475569">My Favorites</text>
-        <text x="64" y="274" fill="#475569">Developer</text>
-        <text x="64" y="318" fill="#475569">Admin</text>
-      </g>
-
-      <rect x="40" y="640" width="184" height="36" rx="10" fill="#f1f5f9"/>
-      <text x="64" y="663" font-size="13" fill="#64748b">Signed in as viewer</text>
-
-      <!-- Main -->
-      <text x="272" y="128" font-size="24" font-weight="700" fill="#0f172a">Sales Overview</text>
-      <rect x="936" y="104" width="132" height="32" rx="16" fill="#eaf2ff"/>
-      <text x="1002" y="125" text-anchor="middle" font-size="13" font-weight="600" fill="#0a6cf5">Sample dashboard</text>
-
-      <!-- Filters -->
-      <g font-size="13" fill="#475569">
-        <rect x="272" y="152" width="150" height="36" rx="10" fill="#ffffff" stroke="#dbe3ef"/>
-        <text x="288" y="175">Region: All</text>
-        <path d="M398 167 l5 5 l5 -5" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-
-        <rect x="434" y="152" width="180" height="36" rx="10" fill="#ffffff" stroke="#dbe3ef"/>
-        <text x="450" y="175">Period: Last 6 months</text>
-        <path d="M590 167 l5 5 l5 -5" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
-
-        <rect x="934" y="152" width="134" height="36" rx="10" fill="#ffffff" stroke="#dbe3ef"/>
-        <text x="1001" y="175" text-anchor="middle" fill="#0f172a">Export CSV</text>
-      </g>
-
-      <!-- KPI cards -->
-      <g filter="url(#shadow)">
-        <rect x="272" y="212" width="188" height="110" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-        <rect x="478" y="212" width="188" height="110" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-        <rect x="684" y="212" width="188" height="110" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-        <rect x="890" y="212" width="178" height="110" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-      </g>
-      <g>
-        <text x="294" y="242" font-size="13" fill="#64748b">Revenue</text>
-        <text x="294" y="284" font-size="30" font-weight="800" fill="#0f172a">$1.28M</text>
-        <text x="294" y="306" font-size="12" font-weight="600" fill="#16a34a">+12.4% vs last period</text>
-
-        <text x="500" y="242" font-size="13" fill="#64748b">Orders</text>
-        <text x="500" y="284" font-size="30" font-weight="800" fill="#0f172a">4,812</text>
-        <text x="500" y="306" font-size="12" font-weight="600" fill="#16a34a">+8.1% vs last period</text>
-
-        <text x="706" y="242" font-size="13" fill="#64748b">Gross Margin</text>
-        <text x="706" y="284" font-size="30" font-weight="800" fill="#0f172a">38.6%</text>
-        <text x="706" y="306" font-size="12" font-weight="600" fill="#16a34a">+1.2 pt vs last period</text>
-
-        <text x="912" y="242" font-size="13" fill="#64748b">Active Customers</text>
-        <text x="912" y="284" font-size="30" font-weight="800" fill="#0f172a">1,204</text>
-        <text x="912" y="306" font-size="12" font-weight="600" fill="#16a34a">+3.5% vs last period</text>
-      </g>
-
-      <!-- Chart card -->
-      <g filter="url(#shadow)">
-        <rect x="272" y="346" width="508" height="304" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-      </g>
-      <text x="294" y="380" font-size="15" font-weight="700" fill="#0f172a">Monthly Revenue</text>
-      <text x="294" y="400" font-size="12" fill="#94a3b8">Synthetic sample data</text>
-
-      <!-- Grid lines -->
-      <g stroke="#eef2f8" stroke-width="1">
-        <line x1="312" y1="448" x2="758" y2="448"/>
-        <line x1="312" y1="498" x2="758" y2="498"/>
-        <line x1="312" y1="548" x2="758" y2="548"/>
-        <line x1="312" y1="598" x2="758" y2="598"/>
-      </g>
-
-      <!-- Bars -->
-      <g>
-        <rect x="332" y="538" width="34" height="82" rx="6" fill="#bcd6ff"/>
-        <rect x="392" y="512" width="34" height="108" rx="6" fill="#bcd6ff"/>
-        <rect x="452" y="486" width="34" height="134" rx="6" fill="#8cb8ff"/>
-        <rect x="512" y="462" width="34" height="158" rx="6" fill="#8cb8ff"/>
-        <rect x="572" y="438" width="34" height="182" rx="6" fill="#4f9bff"/>
-        <rect x="632" y="420" width="34" height="200" rx="6" fill="#0a6cf5"/>
-        <rect x="692" y="404" width="34" height="216" rx="6" fill="#0a6cf5"/>
-      </g>
-      <g font-size="12" fill="#94a3b8" text-anchor="middle">
-        <text x="349" y="640">Jan</text>
-        <text x="409" y="640">Feb</text>
-        <text x="469" y="640">Mar</text>
-        <text x="529" y="640">Apr</text>
-        <text x="589" y="640">May</text>
-        <text x="649" y="640">Jun</text>
-        <text x="709" y="640">Jul</text>
-      </g>
-
-      <!-- Table card -->
-      <g filter="url(#shadow)">
-        <rect x="800" y="346" width="268" height="304" rx="14" fill="#ffffff" stroke="#e5edf9"/>
-      </g>
-      <text x="822" y="380" font-size="15" font-weight="700" fill="#0f172a">Top Regions</text>
-      <g font-size="12" fill="#94a3b8">
-        <text x="822" y="410">Region</text>
-        <text x="1044" y="410" text-anchor="end">Revenue</text>
-      </g>
-      <line x1="822" y1="422" x2="1046" y2="422" stroke="#eef2f8"/>
-      <g font-size="13" fill="#334155">
-        <text x="822" y="454">Region A</text>
-        <text x="1044" y="454" text-anchor="end" font-weight="600">$412K</text>
-        <text x="822" y="496">Region B</text>
-        <text x="1044" y="496" text-anchor="end" font-weight="600">$338K</text>
-        <text x="822" y="538">Region C</text>
-        <text x="1044" y="538" text-anchor="end" font-weight="600">$276K</text>
-        <text x="822" y="580">Region D</text>
-        <text x="1044" y="580" text-anchor="end" font-weight="600">$254K</text>
-      </g>
-      <g>
-        <rect x="822" y="606" width="70" height="4" rx="2" fill="#eef2f8"/>
-        <rect x="822" y="606" width="58" height="4" rx="2" fill="#0a6cf5"/>
-        <rect x="822" y="618" width="70" height="4" rx="2" fill="#eef2f8"/>
-        <rect x="822" y="618" width="48" height="4" rx="2" fill="#4f9bff"/>
-        <rect x="822" y="630" width="70" height="4" rx="2" fill="#eef2f8"/>
-        <rect x="822" y="630" width="39" height="4" rx="2" fill="#8cb8ff"/>
-      </g>
+  <g font-family="Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <!-- Brand: gradient V mark + wordmark -->
+    <g transform="translate(44,18) scale(0.5556)">
+      <path d="M7.5 9 18 28 27.6 12" fill="none" stroke="url(#brand)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="32" cy="6.6" r="3.1" fill="url(#brand)"/>
     </g>
+    <text x="72" y="34" font-size="16" font-weight="600" fill="#000000e0">Vibe-BI 报表平台</text>
+
+    <!-- Top navigation -->
+    <text x="230" y="34" font-size="16" fill="#000000d9">工作台</text>
+    <text x="310" y="35" font-size="20" font-weight="600" fill="#000000">报表目录</text>
+    <rect x="310" y="53" width="80" height="2" fill="#000000"/>
+    <text x="406" y="34" font-size="16" fill="#000000d9">访问令牌</text>
+    <text x="502" y="34" font-size="16" fill="#000000d9">平台管理</text>
+
+    <!-- Theme toggle -->
+    <g transform="translate(972,28)" stroke="#000000a6" stroke-width="1.6" fill="none" stroke-linecap="round">
+      <circle cx="0" cy="0" r="5"/>
+      <path d="M0 -8 V-6.4 M0 6.4 V8 M-8 0 H-6.4 M6.4 0 H8 M-5.7 -5.7 L-4.5 -4.5 M4.5 4.5 L5.7 5.7 M-5.7 5.7 L-4.5 4.5 M4.5 -4.5 L5.7 -5.7"/>
+    </g>
+
+    <!-- Account -->
+    <circle cx="1004" cy="28" r="12" fill="#212121"/>
+    <text x="1004" y="32" text-anchor="middle" font-size="12" fill="#ffffff">示</text>
+    <text x="1024" y="32" font-size="13" fill="#000000d9">示例用户</text>
   </g>
 
-  <text x="1096" y="714" text-anchor="end" font-family="Inter, 'Segoe UI', sans-serif" font-size="11" fill="#94a3b8">Illustrative UI · all figures are synthetic sample data</text>
+  <!-- Catalog toolbar -->
+  <g font-family="Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="44" y="110" font-size="12" fill="#737373">共 6 份</text>
+
+    <!-- Segmented: 全部 / 已上线 / 已下线 -->
+    <rect x="104" y="93" width="168" height="24" rx="6" fill="#f5f5f5"/>
+    <rect x="106" y="95" width="56" height="20" rx="4" fill="#ffffff" filter="url(#segShadow)"/>
+    <text x="134" y="109" text-anchor="middle" font-size="12" font-weight="500" fill="#000000e0">全部 6</text>
+    <text x="196" y="109" text-anchor="middle" font-size="12" fill="#000000a6">已上线 4</text>
+    <text x="252" y="109" text-anchor="middle" font-size="12" fill="#000000a6">已下线 2</text>
+
+    <!-- Favorites filter button -->
+    <rect x="284" y="93" width="96" height="24" rx="6" fill="#ffffff" stroke="#d9d9d9"/>
+    <text x="332" y="109" text-anchor="middle" font-size="12" fill="#000000e0">我的收藏 2</text>
+
+    <!-- Sort select -->
+    <rect x="680" y="97" width="108" height="24" rx="6" fill="#ffffff" stroke="#d9d9d9"/>
+    <text x="692" y="113" font-size="12" fill="#000000e0">最近更新</text>
+    <path d="M770 107 l4 4 l4 -4" fill="none" stroke="#8c8c8c" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Search input -->
+    <rect x="796" y="92" width="280" height="34" rx="8" fill="#ffffff" stroke="#d9d9d9"/>
+    <circle cx="814" cy="108" r="4.5" fill="none" stroke="#8c8c8c" stroke-width="1.5"/>
+    <path d="M817.5 111.5 L821 115" stroke="#8c8c8c" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="832" y="113" font-size="13" fill="#8c8c8c">搜索报表名称</text>
+  </g>
+
+  <!-- Report cards (3-column grid) -->
+  <g font-family="Inter, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <!-- Row 1 -->
+    <g filter="url(#cardShadow)">
+      <rect x="44" y="146" width="333" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+      <rect x="393" y="146" width="333" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+      <rect x="742" y="146" width="334" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+    </g>
+    <text x="64" y="177" font-size="15" font-weight="600" fill="#000000e0">销售示例总览</text>
+    <text x="352" y="177" text-anchor="end" font-size="16" fill="#4d62fe">★</text>
+    <text x="64" y="210" font-size="12" fill="#737373">示例用户 · 更新于 2 小时前</text>
+    <circle cx="67" cy="242" r="3" fill="#1c7258"/>
+    <text x="76" y="246" font-size="12" fill="#737373">已上线</text>
+
+    <text x="413" y="177" font-size="15" font-weight="600" fill="#000000e0">示例用户增长看板</text>
+    <text x="701" y="177" text-anchor="end" font-size="16" fill="#8c8c8c">☆</text>
+    <text x="413" y="210" font-size="12" fill="#737373">示例用户 · 更新于 昨天</text>
+    <circle cx="416" cy="242" r="3" fill="#1c7258"/>
+    <text x="425" y="246" font-size="12" fill="#737373">已上线</text>
+
+    <text x="762" y="177" font-size="15" font-weight="600" fill="#000000e0">示例订单趋势</text>
+    <text x="1051" y="177" text-anchor="end" font-size="16" fill="#4d62fe">★</text>
+    <text x="762" y="210" font-size="12" fill="#737373">示例用户 · 更新于 3 天前</text>
+    <circle cx="765" cy="242" r="3" fill="#1c7258"/>
+    <text x="774" y="246" font-size="12" fill="#737373">已上线</text>
+
+    <!-- Row 2 -->
+    <g filter="url(#cardShadow)">
+      <rect x="44" y="290" width="333" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+      <rect x="393" y="290" width="333" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+      <rect x="742" y="290" width="334" height="128" rx="12" fill="#ffffff" stroke="#f0f0f0"/>
+    </g>
+    <text x="64" y="321" font-size="15" font-weight="600" fill="#000000e0">示例区域分布</text>
+    <text x="352" y="321" text-anchor="end" font-size="16" fill="#8c8c8c">☆</text>
+    <text x="64" y="354" font-size="12" fill="#737373">示例用户 · 更新于 5 天前</text>
+    <circle cx="67" cy="386" r="3" fill="#1c7258"/>
+    <text x="76" y="390" font-size="12" fill="#737373">已上线</text>
+
+    <text x="413" y="321" font-size="15" font-weight="600" fill="#000000e0">示例利润分析</text>
+    <text x="701" y="321" text-anchor="end" font-size="16" fill="#8c8c8c">☆</text>
+    <text x="413" y="354" font-size="12" fill="#737373">示例用户 · 更新于 上周</text>
+    <circle cx="416" cy="386" r="3" fill="#616161"/>
+    <text x="425" y="390" font-size="12" fill="#737373">已下线</text>
+
+    <text x="762" y="321" font-size="15" font-weight="600" fill="#000000e0">示例库存概览</text>
+    <text x="1051" y="321" text-anchor="end" font-size="16" fill="#8c8c8c">☆</text>
+    <text x="762" y="354" font-size="12" fill="#737373">示例用户 · 更新于 上月</text>
+    <circle cx="765" cy="386" r="3" fill="#616161"/>
+    <text x="774" y="390" font-size="12" fill="#737373">已下线</text>
+  </g>
+
+  <!-- Caption -->
+  <text x="1076" y="620" text-anchor="end" font-family="Inter, -apple-system, 'Segoe UI', sans-serif" font-size="11" fill="#8c8c8c">Illustrative UI matching the actual portal layout · report names and data are synthetic samples</text>
 </svg>

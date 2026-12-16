@@ -7,7 +7,7 @@
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#7a9bd8"/>
     </marker>
     <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#0a6cf5"/>
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d62fe"/>
     </marker>
   </defs>
 
@@ -42,11 +42,11 @@
     <text x="170" y="464" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Business User</text>
     <text x="170" y="490" text-anchor="middle" font-size="13" fill="#64748b">Portal catalog, favorites,</text>
     <text x="170" y="508" text-anchor="middle" font-size="13" fill="#64748b">filters, export, share links</text>
-    <text x="170" y="528" text-anchor="middle" font-size="12" fill="#0a6cf5">viewer role</text>
+    <text x="170" y="528" text-anchor="middle" font-size="12" fill="#4d62fe">viewer role</text>
 
     <!-- Arrows in -->
-    <path d="M292 152 H356" stroke="#0a6cf5" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
-    <text x="324" y="140" text-anchor="middle" font-size="12" font-weight="600" fill="#0a6cf5">MCP /mcp</text>
+    <path d="M292 152 H356" stroke="#4d62fe" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
+    <text x="324" y="140" text-anchor="middle" font-size="12" font-weight="600" fill="#4d62fe">MCP /mcp</text>
     <text x="324" y="172" text-anchor="middle" font-size="11" fill="#94a3b8">token auth</text>
 
     <path d="M292 292 H356" stroke="#7a9bd8" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
@@ -97,8 +97,8 @@
     <path d="M728 194 V300" stroke="#7a9bd8" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 
     <!-- Out arrows -->
-    <path d="M752 194 H860" stroke="#0a6cf5" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
-    <text x="806" y="182" text-anchor="middle" font-size="12" font-weight="600" fill="#0a6cf5">SQL in-server</text>
+    <path d="M752 194 H860" stroke="#4d62fe" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
+    <text x="806" y="182" text-anchor="middle" font-size="12" font-weight="600" fill="#4d62fe">SQL in-server</text>
     <text x="806" y="216" text-anchor="middle" font-size="11" fill="#94a3b8">browser never sees SQL</text>
 
     <!-- Doris -->
@@ -111,15 +111,15 @@
 
     <!-- Result -->
     <g filter="url(#shadow)">
-      <rect x="868" y="372" width="204" height="124" rx="16" fill="#0a6cf5"/>
+      <rect x="868" y="372" width="204" height="124" rx="16" fill="#4d62fe"/>
     </g>
     <text x="970" y="414" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Live Dashboard</text>
     <text x="970" y="442" text-anchor="middle" font-size="13" fill="#dbe8ff">self-contained HTML</text>
     <text x="970" y="462" text-anchor="middle" font-size="13" fill="#dbe8ff">queried via</text>
     <text x="970" y="480" text-anchor="middle" font-size="13" fill="#dbe8ff">window.vibeQuery()</text>
 
-    <path d="M728 368 H860" stroke="#0a6cf5" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
-    <text x="806" y="356" text-anchor="middle" font-size="12" font-weight="600" fill="#0a6cf5">invoke</text>
+    <path d="M728 368 H860" stroke="#4d62fe" stroke-width="2.5" fill="none" marker-end="url(#arrowBlue)"/>
+    <text x="806" y="356" text-anchor="middle" font-size="12" font-weight="600" fill="#4d62fe">invoke</text>
     <path d="M970 208 V362" stroke="#7a9bd8" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
     <text x="1000" y="300" font-size="11" fill="#94a3b8">query</text>
 

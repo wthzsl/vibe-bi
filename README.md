@@ -33,7 +33,7 @@ BI teams spend most of their time on the same loop: take a requirement, write SQ
 
 ![Vibe-BI portal](doc/assets/preview.svg)
 
-*Illustrative UI — all figures are synthetic sample data.*
+*Illustrative UI matching the actual portal catalog layout (Chinese UI) — report names and figures are synthetic sample data.*
 
 ## Features
 
