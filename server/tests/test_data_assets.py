@@ -117,6 +117,9 @@ async def test_admin_sync_and_tag_assets(
     synced = await wired.post("/api/admin/data-assets/sync", headers=headers)
     assert synced.status_code == 200
     assert synced.json() == {"total": 3, "added": 3, "updated": 0, "inactive": 0}
+    sync_sql, sync_params = fake_gateway.calls[-1]
+    assert "NOT IN" in sync_sql
+    assert "benchmark_db" in sync_params
 
     listed = await wired.get("/api/admin/data-assets", headers=headers)
     assert listed.json()["total"] == 3

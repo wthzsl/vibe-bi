@@ -26,8 +26,6 @@ router = APIRouter(prefix="/api/dev", tags=["dev"])
 # 登录态 JWT 也要校验角色：只有开发者/管理员能拿裸 SQL 通道
 dev_only = require_roles("developer", "admin")
 
-SYSTEM_SCHEMAS = ("information_schema", "mysql", "__internal_schema", "sys")
-
 
 class DevQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -56,9 +54,9 @@ async def list_tables(
     sql = (
         "SELECT table_schema, table_name, table_comment "
         "FROM information_schema.tables "
-        f"WHERE table_schema NOT IN ({', '.join(['%s'] * len(SYSTEM_SCHEMAS))})"
+        f"WHERE table_schema NOT IN ({', '.join(['%s'] * len(data_assets.EXCLUDED_SCHEMAS))})"
     )
-    params: list = list(SYSTEM_SCHEMAS)
+    params: list = list(data_assets.EXCLUDED_SCHEMAS)
     if database:
         sql += " AND table_schema = %s"
         params.append(database)

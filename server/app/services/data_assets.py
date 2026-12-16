@@ -38,6 +38,16 @@ DOMAIN_CODES = {item["code"] for item in BUSINESS_DOMAINS}
 DOMAIN_NAMES = {item["code"]: item["name"] for item in BUSINESS_DOMAINS}
 
 SYSTEM_SCHEMAS = ("information_schema", "mysql", "__internal_schema", "sys")
+# 非业务库（dbt 测试结果、基准、演示、临时库）不进入数据资产清单
+EXCLUDED_SCHEMAS = (
+    *SYSTEM_SCHEMAS,
+    "benchmark_db",
+    "test_failures",
+    "test_db",
+    "demo",
+    "mj_chat",
+    "tmp",
+)
 
 
 class DataScopeError(ValueError):
@@ -227,13 +237,13 @@ async def check_sql_allowed(
 
 async def sync_assets(db: AsyncSession, gateway) -> dict[str, int]:
     """从 Doris 同步表清单：新表插入（无标签）、已有表刷新注释、Doris 里消失的表标失效。"""
-    placeholders = ", ".join(["%s"] * len(SYSTEM_SCHEMAS))
+    placeholders = ", ".join(["%s"] * len(EXCLUDED_SCHEMAS))
     sql = (
         "SELECT table_schema, table_name, table_comment "
         "FROM information_schema.tables "
         f"WHERE table_schema NOT IN ({placeholders})"
     )
-    _, rows = await gateway.execute(sql, tuple(SYSTEM_SCHEMAS))
+    _, rows = await gateway.execute(sql, tuple(EXCLUDED_SCHEMAS))
 
     existing = {
         (asset.database_name.lower(), asset.table_name.lower()): asset
