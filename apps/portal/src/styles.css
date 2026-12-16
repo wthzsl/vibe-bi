@@ -56,6 +56,42 @@
   pointer-events: none;
 }
 
+/* 报表页自动收起的顶栏：顶部细触发条 + 常驻小把手，移上去展开，离开由 JS 延迟收起 */
+.vb-header-reveal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  z-index: 190;
+}
+
+.vb-header-handle {
+  position: absolute;
+  top: 0;
+  right: 24px;
+  width: 40px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--vb-border);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  background: var(--vb-card);
+  color: var(--vb-text-muted);
+  box-shadow: var(--vb-shadow-card);
+  cursor: pointer;
+  transition: color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vb-header-handle:hover,
+.vb-header-handle:focus-visible {
+  color: var(--vb-brand);
+  box-shadow: var(--vb-shadow-card-hover);
+}
+
 /* 窄屏顶栏不再展示姓名文字，头像下拉里仍能看到 */
 @media (max-width: 640px) {
   .vb-user-name {

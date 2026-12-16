@@ -330,6 +330,30 @@ describe("portal 路由守卫与主流程", () => {
     expect(frame.closest(".vibe-report-host")).not.toBeNull();
   });
 
+  it("报表页顶栏默认收起，移入顶部触发区展开、离开延迟收起，点把手可固定", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    const { container } = renderAt("/dashboards/sales_overview");
+    await screen.findByTitle("index.html", {}, { timeout: 8000 });
+
+    const header = container.querySelector("header.ant-layout-header") as HTMLElement;
+    expect(header.style.transform).toBe("translateY(-100%)");
+
+    const handle = screen.getByRole("button", { name: "展开并固定顶栏" });
+    fireEvent.mouseEnter(handle.parentElement as HTMLElement);
+    expect(header.style.transform).toBe("translateY(0)");
+
+    fireEvent.mouseLeave(header);
+    await waitFor(() => expect(header.style.transform).toBe("translateY(-100%)"), {
+      timeout: 2000,
+    });
+
+    fireEvent.mouseEnter(header);
+    fireEvent.click(screen.getByRole("button", { name: "固定顶栏" }));
+    expect(localStorage.getItem("vibe-bi.reportHeaderPinned")).toBe("1");
+    expect(header.style.transform).toBe("");
+    expect(screen.queryByRole("button", { name: "展开并固定顶栏" })).toBeNull();
+  }, 30000);
+
   it("报表页不再出现发布按钮，上线只在目录卡片菜单里", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     renderAt("/dashboards/sales_overview");

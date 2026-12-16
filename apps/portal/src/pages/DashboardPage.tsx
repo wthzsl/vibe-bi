@@ -10,7 +10,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type AssetPayload } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { buildSrcdoc, REPORT_KEY_PATTERN } from "../reportBridge";
-import { LAYOUT, SPACE } from "../theme/layout";
+import { SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
 
 interface ExportDef {
@@ -112,7 +112,7 @@ export function DashboardPage() {
       <EmptyState
         title="报表加载失败"
         description="报表暂时打不开，可能是网络波动或报表正在更新。稍后重试即可。"
-        minHeight={`calc(100vh - ${LAYOUT.headerHeight}px)`}
+        minHeight="var(--vb-content-height, calc(100vh - 56px))"
         actions={
           <>
             <Button onClick={() => setReload((current) => current + 1)}>重试</Button>
@@ -131,7 +131,7 @@ export function DashboardPage() {
         aria-label="报表加载中"
         style={{
           padding: SPACE.xl,
-          height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+          height: "var(--vb-content-height, calc(100vh - 56px))",
           overflow: "hidden",
         }}
       >
@@ -176,7 +176,7 @@ export function DashboardPage() {
       className="vibe-report-host"
       style={{
         position: "relative",
-        height: `calc(100vh - ${LAYOUT.headerHeight}px)`,
+        height: "var(--vb-content-height, calc(100vh - 56px))",
         background: "var(--vb-card)",
       }}
     >
