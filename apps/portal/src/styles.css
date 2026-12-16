@@ -101,11 +101,221 @@
   }
 }
 
-/* 数据资产分层表：业务域分组行轻底色，不叠阴影；层级靠缩进和展开箭头表达 */
-.vb-assets-table .vb-asset-row-domain > td {
-  background: var(--vb-secondary);
+/* 数据资产分层列表：业务域 → 库 → 表，紧凑行高，选择只用轻底色、不叠阴影 */
+.vb-asset-tree-shell .ant-spin-nested-loading,
+.vb-asset-tree-shell .ant-spin-container {
+  min-height: 180px;
 }
 
-.vb-assets-table .vb-asset-row-database > td {
+.vb-asset-tree {
+  border: 1px solid var(--vb-border-card);
+  border-radius: var(--vb-radius);
+  background: var(--vb-card);
+  overflow: hidden;
+}
+
+.vb-asset-tree-scroll {
+  overflow-x: auto;
+}
+
+.vb-asset-tree-inner {
+  min-width: 900px;
+}
+
+.vb-asset-row {
+  display: grid;
+  grid-template-columns: minmax(320px, 380px) minmax(220px, 1fr) 140px 84px 64px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--vb-border-card);
+  color: var(--vb-foreground);
+  font-size: 13px;
+}
+
+.vb-asset-row:last-child {
+  border-bottom: none;
+}
+
+/* 展开全部表时跳过屏外行的布局绘制，滚动到附近再渲染 */
+.vb-asset-row:not(.vb-asset-row-head) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 36px;
+}
+
+.vb-asset-row-head {
+  min-height: 38px;
+  background: var(--vb-secondary);
+  color: var(--vb-text-secondary);
+  font-size: 12px;
   font-weight: 500;
+}
+
+.vb-asset-row-domain {
+  background: var(--vb-secondary);
+  font-weight: 600;
+}
+
+.vb-asset-row:not(.vb-asset-row-head):hover {
+  background: var(--vb-muted);
+}
+
+.vb-asset-row[data-selected="true"],
+.vb-asset-row[data-selected="true"]:hover {
+  background: var(--vb-accent);
+}
+
+.vb-asset-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vb-asset-name-cell .ant-checkbox-wrapper {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: 0;
+}
+
+.vb-asset-domain-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-asset-kind {
+  flex: none;
+  color: var(--vb-text-muted);
+  font-size: 11px;
+}
+
+.vb-asset-db-name {
+  overflow: hidden;
+  font-family: var(--vb-font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-asset-table-name {
+  overflow: hidden;
+  font-family: var(--vb-font-mono);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-asset-count {
+  color: var(--vb-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.vb-asset-toggle,
+.vb-asset-toggle-spacer {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.vb-asset-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vb-text-muted);
+  cursor: pointer;
+}
+
+.vb-asset-toggle:hover,
+.vb-asset-toggle:focus-visible {
+  background: var(--vb-muted);
+  color: var(--vb-foreground);
+}
+
+.vb-asset-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+.vb-asset-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.vb-asset-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vb-text-placeholder);
+}
+
+.vb-asset-dot-domain {
+  background: var(--vb-brand);
+}
+
+.vb-asset-dot-ok {
+  background: var(--vb-success);
+}
+
+.vb-asset-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vb-text-secondary);
+  font-size: 12px;
+}
+
+.vb-asset-cell-ellipsis {
+  overflow: hidden;
+  color: var(--vb-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-asset-tags-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vb-asset-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--vb-secondary);
+  color: var(--vb-text-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.vb-asset-placeholder {
+  color: var(--vb-text-placeholder);
+}
+
+.vb-asset-row .vb-asset-action {
+  height: 24px;
+  padding: 0 4px;
+  color: var(--vb-text-secondary);
+  font-size: 12px;
+}
+
+.vb-asset-row .vb-asset-action:hover {
+  background: var(--vb-secondary);
+  color: var(--vb-brand);
+}
+
+.vb-asset-empty {
+  padding: 32px 16px;
+  text-align: center;
 }

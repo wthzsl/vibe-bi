@@ -12,12 +12,13 @@ import {
   Popconfirm,
   Select,
   Space,
+  Spin,
   Table,
   Tabs,
   Tag,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -848,8 +849,192 @@ interface AssetTreeRow {
   database?: string;
   asset?: DataAssetItem;
   tableCount: number;
-  untaggedCount: number;
   children?: AssetTreeRow[];
+}
+
+function assetDomainCode(asset: DataAssetItem, codes: Set<string>): string | undefined {
+  const first = asset.tags[0];
+  return first && codes.has(first) ? first : undefined;
+}
+
+/** 默认展开策略：数据量小或搜索时尽量直接露出表；否则只展开业务域，避免一次渲染几百行 */
+function defaultExpandedKeys(
+  items: DataAssetItem[],
+  domains: DomainOption[],
+  keyword: string,
+  domainFilter: string,
+): Set<string> {
+  const codes = new Set(domains.map((domain) => domain.code));
+  const dbsByDomain = new Map<string, Set<string>>();
+  for (const item of items) {
+    const dom = assetDomainCode(item, codes) ?? "_untagged";
+    const dbs = dbsByDomain.get(dom) ?? new Set<string>();
+    dbs.add(item.database);
+    dbsByDomain.set(dom, dbs);
+  }
+  const domainKeys = [...dbsByDomain.keys()].map((dom) => `domain:${dom}`);
+  const databaseKeys = [...dbsByDomain].flatMap(([dom, dbs]) =>
+    [...dbs].map((db) => `db:${dom}:${db}`),
+  );
+  let expandDatabases: boolean;
+  if (keyword) expandDatabases = items.length <= 150;
+  else if (domainFilter !== "all") expandDatabases = items.length <= 80;
+  else expandDatabases = items.length <= 20;
+  if (domainFilter !== "all" || keyword) {
+    return new Set(expandDatabases ? [...domainKeys, ...databaseKeys] : domainKeys);
+  }
+  return new Set(expandDatabases ? [...domainKeys, ...databaseKeys] : []);
+}
+
+function leafKeysOf(row: AssetTreeRow): string[] {
+  if (row.kind === "table") return [row.key];
+  if (row.kind === "database") return (row.children ?? []).map((child) => child.key);
+  return (row.children ?? []).flatMap((db) => (db.children ?? []).map((child) => child.key));
+}
+
+interface AssetRowProps {
+  row: AssetTreeRow;
+  depth: number;
+  expanded: boolean;
+  checked: boolean;
+  indeterminate: boolean;
+  selected: boolean;
+  domainLabel: string;
+  onToggleExpand: (key: string) => void;
+  onSelectChange: (keys: string[], checked: boolean) => void;
+  onTag: (asset: DataAssetItem) => void;
+}
+
+const AssetRow = memo(function AssetRow({
+  row,
+  depth,
+  expanded,
+  checked,
+  indeterminate,
+  selected,
+  domainLabel,
+  onToggleExpand,
+  onSelectChange,
+  onTag,
+}: AssetRowProps) {
+  const keys = leafKeysOf(row);
+  const asset = row.asset;
+  const isTable = row.kind === "table" && !!asset;
+  const selectLabel =
+    row.kind === "table"
+      ? `选择 ${asset?.database}.${asset?.table}`
+      : row.kind === "database"
+        ? `选择库 ${row.database}`
+        : `选择业务域 ${domainLabel}`;
+  const toggleLabel = row.kind === "domain" ? `${domainLabel}业务域` : `库 ${row.database}`;
+  return (
+    <div
+      className={`vb-asset-row vb-asset-row-${row.kind}`}
+      data-selected={isTable && selected ? "true" : undefined}
+    >
+      <div className="vb-asset-name-cell" style={{ paddingLeft: depth * SPACE.lg }}>
+        {row.kind === "table" ? (
+          <span className="vb-asset-toggle-spacer" aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            className="vb-asset-toggle"
+            aria-label={`${expanded ? "收起" : "展开"}${toggleLabel}`}
+            aria-expanded={expanded}
+            onClick={() => onToggleExpand(row.key)}
+          >
+            <ChevronIcon />
+          </button>
+        )}
+        <Checkbox
+          aria-label={selectLabel}
+          checked={checked}
+          indeterminate={indeterminate}
+          onChange={(event) => onSelectChange(keys, event.target.checked)}
+        />
+        {row.kind === "domain" ? (
+          <>
+            <span
+              className={`vb-asset-dot${row.domainCode ? " vb-asset-dot-domain" : ""}`}
+              aria-hidden="true"
+            />
+            <span className="vb-asset-domain-name">{domainLabel}</span>
+            <span className="vb-asset-count">{row.tableCount} 张表</span>
+          </>
+        ) : row.kind === "database" ? (
+          <>
+            <span className="vb-asset-kind">库</span>
+            <span className="vb-asset-db-name">{row.database}</span>
+            <span className="vb-asset-count">{row.tableCount} 张表</span>
+          </>
+        ) : (
+          <span className="vb-asset-table-name" title={asset?.table}>
+            {asset?.table}
+          </span>
+        )}
+      </div>
+      {isTable && asset ? (
+        <>
+          <div className="vb-asset-cell-ellipsis" title={asset.comment || undefined}>
+            {asset.comment || <span className="vb-asset-placeholder">—</span>}
+          </div>
+          <div className="vb-asset-tags-cell">
+            {asset.tags.length > 1 ? (
+              asset.tags.slice(1).map((tag) => (
+                <span key={tag} className="vb-asset-chip">
+                  {tag}
+                </span>
+              ))
+            ) : (
+              <span className="vb-asset-placeholder">—</span>
+            )}
+          </div>
+          <div>
+            {asset.active ? (
+              <span className="vb-asset-ok">
+                <span className="vb-asset-dot vb-asset-dot-ok" aria-hidden="true" />
+                正常
+              </span>
+            ) : (
+              <StatusTag tone="neutral">已失效</StatusTag>
+            )}
+          </div>
+          <div>
+            <Button
+              type="text"
+              size="small"
+              className="vb-asset-action"
+              onClick={() => onTag(asset)}
+            >
+              打标签
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div />
+          <div />
+          <div />
+          <div />
+        </>
+      )}
+    </div>
+  );
+});
+
+function ChevronIcon() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+      <path
+        d="M3 1.5 6.5 5 3 8.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 /** 数据资产：业务域（标签）→ 库 → 表 → 注释 分层展示，批量打标签；tags[0] 是业务域 code */
@@ -861,7 +1046,7 @@ function DataAssetsTab() {
   const [keyword, setKeyword] = useState("");
   const [domainFilter, setDomainFilter] = useState("all");
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(new Set());
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [savingTags, setSavingTags] = useState(false);
@@ -870,6 +1055,8 @@ function DataAssetsTab() {
   const [tagDomain, setTagDomain] = useState<string | undefined>(undefined);
   const [extraTags, setExtraTags] = useState<string[]>([]);
   const requestSeq = useRef(0);
+  const pendingExpand = useRef(true);
+  const lastQuery = useRef({ domain: "all", keyword: "" });
 
   const load = useCallback(
     async (domain: string, kw: string, withInactive: boolean) => {
@@ -884,6 +1071,10 @@ function DataAssetsTab() {
         if (seq !== requestSeq.current) return;
         setItems(data.items);
         setDomains(data.domains);
+        if (pendingExpand.current) {
+          pendingExpand.current = false;
+          setExpandedKeys(defaultExpandedKeys(data.items, data.domains, kw, domain));
+        }
       } catch (err) {
         if (seq === requestSeq.current) {
           message.error(err instanceof Error ? err.message : String(err));
@@ -901,17 +1092,21 @@ function DataAssetsTab() {
   }, [keywordInput]);
 
   useEffect(() => {
+    const previous = lastQuery.current;
+    const queryChanged = previous.domain !== domainFilter || previous.keyword !== keyword;
+    lastQuery.current = { domain: domainFilter, keyword };
     setSelectedKeys([]);
-    setCollapsedKeys(new Set());
+    if (queryChanged) {
+      pendingExpand.current = true;
+      setExpandedKeys(new Set());
+    }
     void load(domainFilter, keyword, includeInactive);
   }, [load, domainFilter, keyword, includeInactive]);
 
+  const domainCodeSet = useMemo(() => new Set(domains.map((domain) => domain.code)), [domains]);
   const domainOf = useCallback(
-    (asset: DataAssetItem): string | undefined =>
-      asset.tags[0] && domains.some((domain) => domain.code === asset.tags[0])
-        ? asset.tags[0]
-        : undefined,
-    [domains],
+    (asset: DataAssetItem): string | undefined => assetDomainCode(asset, domainCodeSet),
+    [domainCodeSet],
   );
 
   const treeRows = useMemo<AssetTreeRow[]>(() => {
@@ -939,7 +1134,6 @@ function DataAssetsTab() {
     return orderedDomains.map((dom) => {
       const dbs = grouped.get(dom)!;
       const domainCode = dom === "_untagged" ? undefined : dom;
-      const flat = [...dbs.values()].flat();
       const children = [...dbs.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map<AssetTreeRow>(([database, assets]) => ({
@@ -948,7 +1142,6 @@ function DataAssetsTab() {
           domainCode,
           database,
           tableCount: assets.length,
-          untaggedCount: assets.filter((asset) => !domainOf(asset)).length,
           children: assets.map<AssetTreeRow>((asset) => ({
             key: `${asset.database}.${asset.table}`,
             kind: "table",
@@ -956,15 +1149,13 @@ function DataAssetsTab() {
             database: asset.database,
             asset,
             tableCount: 1,
-            untaggedCount: 0,
           })),
         }));
       return {
         key: `domain:${dom}`,
         kind: "domain",
         domainCode,
-        tableCount: flat.length,
-        untaggedCount: flat.filter((asset) => !domainOf(asset)).length,
+        tableCount: children.reduce((sum, database) => sum + database.tableCount, 0),
         children,
       };
     });
@@ -974,20 +1165,28 @@ function DataAssetsTab() {
     () => treeRows.flatMap((row) => [row.key, ...(row.children ?? []).map((db) => db.key)]),
     [treeRows],
   );
-  const expandedRowKeys = allGroupKeys.filter((key) => !collapsedKeys.has(key));
+  const expandedSet = useMemo(() => new Set(expandedKeys), [expandedKeys]);
+  const allExpanded = allGroupKeys.length > 0 && allGroupKeys.every((key) => expandedSet.has(key));
+  const visibleRows = useMemo(() => {
+    const rows: { row: AssetTreeRow; depth: number }[] = [];
+    for (const domain of treeRows) {
+      rows.push({ row: domain, depth: 0 });
+      if (!expandedSet.has(domain.key)) continue;
+      for (const database of domain.children ?? []) {
+        rows.push({ row: database, depth: 1 });
+        if (!expandedSet.has(database.key)) continue;
+        for (const table of database.children ?? []) rows.push({ row: table, depth: 2 });
+      }
+    }
+    return rows;
+  }, [treeRows, expandedSet]);
   const allVisibleKeys = useMemo(
     () => items.map((item) => `${item.database}.${item.table}`),
     [items],
   );
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
 
-  const leafKeysOf = (row: AssetTreeRow): string[] => {
-    if (row.kind === "table") return [row.key];
-    if (row.kind === "database") return (row.children ?? []).map((child) => child.key);
-    return (row.children ?? []).flatMap((db) => (db.children ?? []).map((child) => child.key));
-  };
-
-  const setKeysChecked = (keys: string[], checked: boolean) => {
+  const setKeysChecked = useCallback((keys: string[], checked: boolean) => {
     setSelectedKeys((previous) => {
       if (checked) {
         const merged = new Set(previous);
@@ -996,15 +1195,19 @@ function DataAssetsTab() {
       }
       return previous.filter((key) => !keys.includes(key));
     });
-  };
+  }, []);
 
-  const toggleGroup = (key: string, expanded: boolean) => {
-    setCollapsedKeys((previous) => {
+  const toggleExpand = useCallback((key: string) => {
+    setExpandedKeys((previous) => {
       const next = new Set(previous);
-      if (expanded) next.delete(key);
+      if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  }, []);
+
+  const toggleAllExpanded = () => {
+    setExpandedKeys(allExpanded ? new Set() : new Set(allGroupKeys));
   };
 
   const tagMixed =
@@ -1033,14 +1236,19 @@ function DataAssetsTab() {
     }
   };
 
-  const openTagging = (targets: DataAssetItem[]) => {
-    if (targets.length === 0) return;
-    const domainValues = new Set(targets.map((item) => domainOf(item)));
-    const extraValues = new Set(targets.map((item) => JSON.stringify(item.tags.slice(1))));
-    setTagDomain(domainValues.size === 1 ? domainOf(targets[0]) : undefined);
-    setExtraTags(extraValues.size === 1 ? targets[0].tags.slice(1) : []);
-    setTagTargets(targets);
-  };
+  const openTagging = useCallback(
+    (targets: DataAssetItem[]) => {
+      if (targets.length === 0) return;
+      const domainValues = new Set(targets.map((item) => domainOf(item)));
+      const extraValues = new Set(targets.map((item) => JSON.stringify(item.tags.slice(1))));
+      setTagDomain(domainValues.size === 1 ? domainOf(targets[0]) : undefined);
+      setExtraTags(extraValues.size === 1 ? targets[0].tags.slice(1) : []);
+      setTagTargets(targets);
+    },
+    [domainOf],
+  );
+
+  const tagSingle = useCallback((asset: DataAssetItem) => openTagging([asset]), [openTagging]);
 
   const persistTags = async (targets: DataAssetItem[], tags: string[]) => {
     setSavingTags(true);
@@ -1092,26 +1300,6 @@ function DataAssetsTab() {
     ...domains.map((domain) => ({ value: domain.code, label: domain.name })),
   ];
 
-  const renderSelect = (row: AssetTreeRow) => {
-    const keys = leafKeysOf(row);
-    const checkedCount = keys.filter((key) => selectedSet.has(key)).length;
-    const checked = keys.length > 0 && checkedCount === keys.length;
-    const label =
-      row.kind === "table"
-        ? `选择 ${row.asset?.database}.${row.asset?.table}`
-        : row.kind === "database"
-          ? `选择库 ${row.database}`
-          : `选择业务域 ${row.domainCode ? domainName(row.domainCode) : "未打标签"}`;
-    return (
-      <Checkbox
-        aria-label={label}
-        checked={checked}
-        indeterminate={checkedCount > 0 && checkedCount < keys.length}
-        onChange={(event) => setKeysChecked(keys, event.target.checked)}
-      />
-    );
-  };
-
   return (
     <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
       <Flex justify="space-between" align="center" wrap gap={SPACE.sm}>
@@ -1136,9 +1324,7 @@ function DataAssetsTab() {
             type={selectedKeys.length ? "primary" : "default"}
             disabled={selectedKeys.length === 0}
             onClick={() =>
-              openTagging(
-                items.filter((item) => selectedKeys.includes(`${item.database}.${item.table}`)),
-              )
+              openTagging(items.filter((item) => selectedSet.has(`${item.database}.${item.table}`)))
             }
           >
             批量打标签{selectedKeys.length ? `（${selectedKeys.length}）` : ""}
@@ -1161,171 +1347,99 @@ function DataAssetsTab() {
           </Button>
         </Space>
       </Flex>
-      <Flex justify="space-between" align="baseline" wrap gap={SPACE.sm}>
+      <Flex justify="space-between" align="center" wrap gap={SPACE.sm}>
         <Space size={SPACE.sm} wrap>
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
             {hasFilter ? `筛选结果 ${items.length} 张表` : `共 ${items.length} 张表`}
             {inactiveCount > 0 ? `，其中已失效 ${inactiveCount} 张` : ""}
           </Typography.Text>
           {domainFilter === "all" && !keyword && untaggedCount > 0 ? (
-            <Typography.Link style={{ fontSize: 13 }} onClick={() => setDomainFilter("_untagged")}>
-              {untaggedCount} 张未打标签
-            </Typography.Link>
-          ) : null}
-          {allGroupKeys.length > 0 ? (
-            collapsedKeys.size === 0 ? (
-              <Typography.Link
-                style={{ fontSize: 12 }}
-                onClick={() => setCollapsedKeys(new Set(allGroupKeys))}
-              >
-                全部收起
-              </Typography.Link>
-            ) : (
-              <Typography.Link style={{ fontSize: 12 }} onClick={() => setCollapsedKeys(new Set())}>
-                全部展开
-              </Typography.Link>
-            )
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, fontSize: 12 }}
+              onClick={() => setDomainFilter("_untagged")}
+            >
+              {untaggedCount} 张未打标签（仅管理员可查）
+            </Button>
           ) : null}
         </Space>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          业务域（标签）→ 库 → 表 → 注释；未打标签的表仅管理员可查询
-        </Typography.Text>
+        <Space size={SPACE.md} wrap>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            业务域 → 库 → 表 → 注释
+          </Typography.Text>
+          {allGroupKeys.length > 0 ? (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, fontSize: 12 }}
+              onClick={toggleAllExpanded}
+            >
+              {allExpanded ? "全部收起" : "全部展开"}
+            </Button>
+          ) : null}
+        </Space>
       </Flex>
-      <Table<AssetTreeRow>
-        className="vb-assets-table"
-        rowKey="key"
-        size="small"
-        loading={loading}
-        dataSource={treeRows}
-        pagination={false}
-        scroll={{ x: 960 }}
-        rowClassName={(row) => `vb-asset-row-${row.kind}`}
-        expandable={{
-          expandedRowKeys,
-          onExpand: (expanded, row) => toggleGroup(row.key, expanded),
-          indentSize: SPACE.lg,
-        }}
-        locale={{
-          emptyText: (
-            <EmptyHint>
-              {hasFilter || includeInactive
-                ? "没有匹配的数据表"
-                : "还没有表清单，点击右上角「同步表清单」"}
-            </EmptyHint>
-          ),
-        }}
-        columns={[
-          {
-            title: (
-              <Space size={SPACE.sm}>
-                <Checkbox
-                  aria-label="全选当前表"
-                  checked={
-                    allVisibleKeys.length > 0 && allVisibleKeys.every((key) => selectedSet.has(key))
-                  }
-                  indeterminate={
-                    allVisibleKeys.some((key) => selectedSet.has(key)) &&
-                    !allVisibleKeys.every((key) => selectedSet.has(key))
-                  }
-                  onChange={(event) => setKeysChecked(allVisibleKeys, event.target.checked)}
-                />
-                <span>业务域 / 库 / 表</span>
-              </Space>
-            ),
-            key: "name",
-            width: 420,
-            ellipsis: true,
-            render: (_: unknown, row) => {
-              const select = renderSelect(row);
-              if (row.kind === "domain") {
-                const label = row.domainCode ? domainName(row.domainCode) : "未打标签";
-                return (
-                  <Space size={SPACE.sm}>
-                    {select}
-                    <StatusTag tone={row.domainCode ? "info" : "neutral"}>{label}</StatusTag>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {row.tableCount} 张表
-                      {row.domainCode && row.untaggedCount > 0
-                        ? ` · ${row.untaggedCount} 张未打标签`
-                        : ""}
-                    </Typography.Text>
-                  </Space>
-                );
-              }
-              if (row.kind === "database") {
-                return (
-                  <Space size={SPACE.xs}>
-                    {select}
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      库
-                    </Typography.Text>
-                    <Typography.Text
-                      strong
-                      style={{ fontFamily: "var(--vb-font-mono)", fontSize: 13 }}
-                    >
-                      {row.database}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {row.tableCount} 张表
-                      {row.domainCode && row.untaggedCount > 0
-                        ? ` · ${row.untaggedCount} 张未打标签`
-                        : ""}
-                    </Typography.Text>
-                  </Space>
-                );
-              }
-              return (
-                <Space size={SPACE.sm}>
-                  {select}
-                  <Typography.Text style={{ fontFamily: "var(--vb-font-mono)", fontSize: 13 }}>
-                    {row.asset?.table}
-                  </Typography.Text>
-                </Space>
-              );
-            },
-          },
-          {
-            title: "表注释",
-            key: "comment",
-            ellipsis: true,
-            render: (_: unknown, row) => (row.kind === "table" ? row.asset?.comment || "-" : ""),
-          },
-          {
-            title: "其他标签",
-            key: "extra_tags",
-            width: 140,
-            render: (_: unknown, row) => {
-              if (row.kind !== "table" || !row.asset) return "";
-              const tags = row.asset.tags.slice(1);
-              return tags.length > 0 ? tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : "-";
-            },
-          },
-          {
-            title: "状态",
-            key: "active",
-            width: 86,
-            render: (_: unknown, row) => {
-              if (row.kind !== "table" || !row.asset) return "";
-              return (
-                <StatusTag tone={row.asset.active ? "success" : "neutral"}>
-                  {row.asset.active ? "正常" : "已失效"}
-                </StatusTag>
-              );
-            },
-          },
-          {
-            title: "操作",
-            key: "actions",
-            width: 80,
-            render: (_: unknown, row) =>
-              row.kind === "table" && row.asset ? (
-                <Button size="small" onClick={() => openTagging([row.asset!])}>
-                  打标签
-                </Button>
-              ) : null,
-          },
-        ]}
-      />
+      <div className="vb-asset-tree-shell">
+        <Spin spinning={loading}>
+          <div className="vb-asset-tree">
+            <div className="vb-asset-tree-scroll">
+              <div className="vb-asset-tree-inner">
+                <div className="vb-asset-row vb-asset-row-head">
+                  <div className="vb-asset-name-cell">
+                    <span className="vb-asset-toggle-spacer" aria-hidden="true" />
+                    <Checkbox
+                      aria-label="全选当前表"
+                      checked={
+                        allVisibleKeys.length > 0 &&
+                        allVisibleKeys.every((key) => selectedSet.has(key))
+                      }
+                      indeterminate={
+                        allVisibleKeys.some((key) => selectedSet.has(key)) &&
+                        !allVisibleKeys.every((key) => selectedSet.has(key))
+                      }
+                      onChange={(event) => setKeysChecked(allVisibleKeys, event.target.checked)}
+                    />
+                    <span>业务域 / 库 / 表</span>
+                  </div>
+                  <div>表注释</div>
+                  <div>其他标签</div>
+                  <div>状态</div>
+                  <div>操作</div>
+                </div>
+                {visibleRows.map(({ row, depth }) => {
+                  const keys = leafKeysOf(row);
+                  const checkedCount = keys.filter((key) => selectedSet.has(key)).length;
+                  return (
+                    <AssetRow
+                      key={row.key}
+                      row={row}
+                      depth={depth}
+                      expanded={expandedSet.has(row.key)}
+                      checked={keys.length > 0 && checkedCount === keys.length}
+                      indeterminate={checkedCount > 0 && checkedCount < keys.length}
+                      selected={row.kind === "table" && selectedSet.has(row.key)}
+                      domainLabel={row.domainCode ? domainName(row.domainCode) : "未打标签"}
+                      onToggleExpand={toggleExpand}
+                      onSelectChange={setKeysChecked}
+                      onTag={tagSingle}
+                    />
+                  );
+                })}
+                {!loading && visibleRows.length === 0 ? (
+                  <div className="vb-asset-empty">
+                    <EmptyHint>
+                      {hasFilter || includeInactive
+                        ? "没有匹配的数据表"
+                        : "还没有表清单，点击右上角「同步表清单」"}
+                    </EmptyHint>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </Spin>
+      </div>
       <Modal
         open={!!tagTargets}
         title={
