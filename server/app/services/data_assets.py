@@ -29,7 +29,7 @@ BUSINESS_DOMAINS: list[dict[str, str]] = [
     {"code": "FIN", "name": "财务"},
     {"code": "SCM", "name": "供应链与采购、仓储"},
     {"code": "PMC", "name": "计划与物控"},
-    {"code": "OPS", "name": "运营（项目交付、设施能源、流程建设）"},
+    {"code": "OPS", "name": "运营"},
     {"code": "QUA", "name": "质量"},
     {"code": "MFG", "name": "生产制造"},
     {"code": "OTHER", "name": "其他"},
