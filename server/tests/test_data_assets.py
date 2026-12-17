@@ -209,27 +209,22 @@ async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db
         )
         assert denied.status_code == 403, table
 
-    # 未设置 data_domains = 默认全部业务域，但未登记 / 未打标签的表仍仅管理员可访问
+    # 未设置 data_domains（缺省）/ 显式 ALL = 全部域：不做任何拦截，未登记 / 未打标签的表也可访问
     default_dev = await make_user("dev_default_scope", "developer")
     default_headers = _h(create_access_token(default_dev.id))
-    qua_ok = await wired.post(
-        "/api/dev/query", json={"sql": "SELECT * FROM ads.example_qua"}, headers=default_headers
+    for table in ("ads.example_qua", "dwd.dim_untagged", "ads.not_registered"):
+        opened = await wired.post(
+            "/api/dev/query", json={"sql": f"SELECT * FROM {table}"}, headers=default_headers
+        )
+        assert opened.status_code == 200, table
+
+    all_dev = await make_user("dev_all_scope", "developer")
+    await _set_domains(db_session, all_dev, "ALL")
+    all_headers = _h(create_access_token(all_dev.id))
+    all_ok = await wired.post(
+        "/api/dev/query", json={"sql": "SELECT * FROM ads.not_registered"}, headers=all_headers
     )
-    assert qua_ok.status_code == 200
-    untagged = await wired.post(
-        "/api/dev/query",
-        json={"sql": "SELECT * FROM dwd.dim_untagged"},
-        headers=default_headers,
-    )
-    assert untagged.status_code == 403
-    assert "未标记业务域" in untagged.json()["detail"]
-    unregistered = await wired.post(
-        "/api/dev/query",
-        json={"sql": "SELECT * FROM ads.not_registered"},
-        headers=default_headers,
-    )
-    assert unregistered.status_code == 403
-    assert "未登记数据资产" in unregistered.json()["detail"]
+    assert all_ok.status_code == 200
 
     admin = await make_user("admin_scope", "admin")
     admin_headers = _h(create_access_token(admin.id))

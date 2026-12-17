@@ -3,8 +3,8 @@
 规则：
 - 资产表里没有任何有效资产（还没同步过表清单）时跳过检查，保持接入前行为
 - tags 为 JSON 数组，第 0 个元素是业务域 code，其余标签暂不参与权限
-- 未登记或未打标签的表仅管理员可用
-- 用户属性 data_domains 缺省 / 空 / ALL = 全部业务域；admin 不受限制
+- 用户属性 data_domains 缺省 / 空 / ALL = 全部域：不做任何拦截，未登记 / 未打标签的表也可访问
+- 仅当账号限定了具体业务域列表时才按域拦截，未登记 / 未打标签的表对其不可用
 - 查看者不走域检查（由报表可见范围管），只约束开发者
 """
 
@@ -140,7 +140,7 @@ async def assets_enabled(db: AsyncSession) -> bool:
 async def get_user_domain_scope(
     db: AsyncSession, user: User, role_codes: set[str] | frozenset[str]
 ) -> set[str] | None:
-    """当前账号可访问的业务域集合；None 表示不受限（管理员）。"""
+    """当前账号可访问的业务域集合；None 表示不受限（管理员或全部域）。"""
     if "admin" in role_codes:
         return None
     value = await db.scalar(
@@ -150,7 +150,8 @@ async def get_user_domain_scope(
     )
     raw = (value or "").strip()
     if raw == "" or raw.upper() == "ALL":
-        return set(DOMAIN_CODES)
+        # 全部域：不做任何拦截校验
+        return None
     return {part.strip() for part in raw.split(",") if part.strip() in DOMAIN_CODES}
 
 
@@ -184,7 +185,7 @@ def asset_domain(asset: DataAsset) -> str | None:
 
 
 def can_use_asset(scope: set[str] | None, asset: DataAsset | None) -> bool:
-    """scope=None（管理员）不限制；其余账号需要资产有效且业务域在授权范围内。"""
+    """scope=None（管理员 / 全部域）不限制；其余账号需要资产有效且业务域在授权范围内。"""
     if scope is None:
         return True
     if asset is None or not asset.active:
