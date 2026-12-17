@@ -151,12 +151,6 @@
   color: var(--vb-primary-foreground);
 }
 
-.vb-asset-filter-empty {
-  color: var(--vb-text-placeholder);
-  font-size: 12px;
-  line-height: 24px;
-}
-
 .vb-asset-empty-panel {
   padding: 48px 16px;
   border: 1px dashed var(--vb-border-card);

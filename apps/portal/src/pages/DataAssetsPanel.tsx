@@ -22,7 +22,6 @@ import { EmptyHint } from "../components/EmptyState";
 import { StatusTag } from "../components/StatusTag";
 import { SPACE } from "../theme/layout";
 
-const UNTAGGED_TAG = "__untagged__";
 const PAGE_SIZE = 20;
 const MODAL_PAGE_SIZE = 8;
 
@@ -89,14 +88,10 @@ export function DataAssetsPanel() {
 
   const tagOptions = useMemo(() => {
     const tags = new Set<string>();
-    let hasUntagged = false;
     for (const item of scopedAssets) {
-      if (item.tags.length <= 1) hasUntagged = true;
       for (const tag of item.tags.slice(1)) tags.add(tag);
     }
-    const options = [...tags].sort(compareText);
-    if (hasUntagged) options.push(UNTAGGED_TAG);
-    return options;
+    return [...tags].sort(compareText);
   }, [scopedAssets]);
 
   useEffect(() => {
@@ -109,11 +104,7 @@ export function DataAssetsPanel() {
   const filteredAssets = useMemo(() => {
     if (selectedTags.length === 0) return [];
     const selected = new Set(selectedTags);
-    return scopedAssets.filter((item) => {
-      const extras = item.tags.slice(1);
-      if (extras.some((tag) => selected.has(tag))) return true;
-      return selected.has(UNTAGGED_TAG) && extras.length === 0;
-    });
+    return scopedAssets.filter((item) => item.tags.slice(1).some((tag) => selected.has(tag)));
   }, [scopedAssets, selectedTags]);
 
   const allKnownTags = useMemo(() => {
@@ -245,28 +236,21 @@ export function DataAssetsPanel() {
               ))}
             </div>
           </div>
-          <div className="vb-asset-filter-row">
-            <span className="vb-asset-filter-label">标签</span>
-            <div className="vb-asset-filter-options">
-              {tagOptions.length === 0 ? (
-                <span className="vb-asset-filter-empty">
-                  {domainFilter === "all"
-                    ? "还没有标签，点击右上角「打标签」添加"
-                    : "该业务域还没有标签"}
-                </span>
-              ) : (
-                tagOptions.map((option) => (
+          {tagOptions.length > 0 ? (
+            <div className="vb-asset-filter-row">
+              <div className="vb-asset-filter-options">
+                {tagOptions.map((option) => (
                   <Tag.CheckableTag
                     key={option}
                     checked={selectedTags.includes(option)}
                     onChange={(checked) => toggleTag(option, checked)}
                   >
-                    {option === UNTAGGED_TAG ? "未打标签" : option}
+                    {option}
                   </Tag.CheckableTag>
-                ))
-              )}
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
         </Space>
         <Space wrap size={SPACE.sm}>
           <Checkbox
@@ -322,7 +306,19 @@ export function DataAssetsPanel() {
               ),
             },
             {
-              title: "状态",
+              title: "是否有标签",
+              key: "has_tags",
+              width: 104,
+              sorter: (a, b) => Number(b.tags.length > 1) - Number(a.tags.length > 1),
+              render: (_, item) =>
+                item.tags.length > 1 ? (
+                  <span className="vb-asset-ok">有</span>
+                ) : (
+                  <span className="vb-asset-placeholder">无</span>
+                ),
+            },
+            {
+              title: "是否失效",
               key: "active",
               width: 88,
               sorter: (a, b) => Number(b.active) - Number(a.active),
