@@ -26,7 +26,6 @@ import {
   type AuditStats,
   type DashboardSummary,
   type DepartmentItem,
-  type DomainOption,
   type RoleItem,
 } from "../api";
 import { PageShell } from "../components/PageShell";
@@ -42,9 +41,9 @@ function roleRank(code: string): number {
   return index === -1 ? ROLE_ORDER.length : index;
 }
 
-/** 数据权限属性值 → 选中的业务域列表；缺省 / 空 / ALL 视为全选 */
-function parseDataDomains(raw: string | undefined, allCodes: string[]): string[] {
-  if (!raw || raw.trim() === "" || raw.trim().toUpperCase() === "ALL") return [...allCodes];
+/** 数据权限属性值 → 选中的标签列表；缺省 / 空 / ALL 视为全选 */
+function parseDataTags(raw: string | undefined, allTags: string[]): string[] {
+  if (!raw || raw.trim() === "" || raw.trim().toUpperCase() === "ALL") return [...allTags];
   return raw
     .split(",")
     .map((item) => item.trim())
@@ -56,7 +55,7 @@ function UsersTab() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [domains, setDomains] = useState<DomainOption[]>([]);
+  const [domains, setDomains] = useState<string[]>([]);
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
@@ -75,19 +74,19 @@ function UsersTab() {
     role: string;
   }>();
   const [resetForm] = Form.useForm<{ password: string }>();
-  const watchedDomains = Form.useWatch("data_domains", form);
+  const watchedTags = Form.useWatch("data_domains", form);
 
   const reload = useCallback(async () => {
-    const [nextUsers, nextRoles, nextDepartments, nextDomains] = await Promise.all([
+    const [nextUsers, nextRoles, nextDepartments, nextTags] = await Promise.all([
       api.adminUsers(),
       api.adminRoles(),
       api.adminDepartments(),
-      api.adminDomains(),
+      api.adminAssetTags(),
     ]);
     setUsers(nextUsers);
     setRoles(nextRoles);
     setDepartments(nextDepartments);
-    setDomains(nextDomains);
+    setDomains(nextTags);
   }, []);
 
   useEffect(() => {
@@ -109,9 +108,9 @@ function UsersTab() {
     if (!editing) return;
     try {
       const values = await form.validateFields();
-      const selectedDomains = values.data_domains ?? [];
-      if (selectedDomains.length === 0) {
-        message.error("数据权限至少选择一个业务域");
+      const selectedTags = values.data_domains ?? [];
+      if (selectedTags.length === 0) {
+        message.error("数据权限至少选择一个标签");
         return;
       }
       const employee_id = values.employee_id.trim();
@@ -128,7 +127,7 @@ function UsersTab() {
         delete attrs.email;
       }
       attrs.data_domains =
-        selectedDomains.length === domains.length ? "ALL" : selectedDomains.join(",");
+        selectedTags.length === domains.length ? "ALL" : selectedTags.join(",");
       await api.adminUpdateAttributes(editing.id, attrs);
       message.success(`已保存 ${values.name} 的资料与属性`);
       setEditing(null);
@@ -184,8 +183,7 @@ function UsersTab() {
   const roleOptions = [...roles]
     .sort((a, b) => roleRank(a.code) - roleRank(b.code))
     .map((role) => ({ value: role.code, label: role.name }));
-  const allDomainCodes = domains.map((domain) => domain.code);
-  const allDomainsSelected = domains.length > 0 && (watchedDomains?.length ?? 0) === domains.length;
+  const allTagsSelected = domains.length > 0 && (watchedTags?.length ?? 0) === domains.length;
 
   return (
     <>
@@ -348,7 +346,7 @@ function UsersTab() {
             name: editing?.name ?? "",
             department: editing?.department ?? "",
             email: editing?.attributes?.email ?? "",
-            data_domains: parseDataDomains(editing?.attributes?.data_domains, allDomainCodes),
+            data_domains: parseDataTags(editing?.attributes?.data_domains, domains),
           }}
         >
           <Form.Item
@@ -396,22 +394,22 @@ function UsersTab() {
           <Form.Item
             label="数据权限"
             name="data_domains"
-            rules={[{ required: true, message: "请至少选择一个业务域" }]}
-            extra="可访问这些业务域下的数据资产；未打标签的表仅管理员可用，查看者不受此限制"
+            rules={[{ required: true, message: "请至少选择一个标签" }]}
+            extra="可访问带这些标签的数据资产；未打标签的表仅管理员可用，查看者不受此限制"
           >
             <Select
-              mode="multiple"
+              mode="tags"
               aria-label="数据权限"
-              placeholder="选择业务域"
+              placeholder="选择或输入标签"
               optionFilterProp="label"
-              options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
+              options={domains.map((tag) => ({ value: tag, label: tag }))}
             />
           </Form.Item>
           <div style={{ marginTop: -16, marginBottom: 16 }}>
             <Checkbox
-              checked={allDomainsSelected}
+              checked={allTagsSelected}
               onChange={(event) =>
-                form.setFieldValue("data_domains", event.target.checked ? allDomainCodes : [])
+                form.setFieldValue("data_domains", event.target.checked ? domains : [])
               }
             >
               全选

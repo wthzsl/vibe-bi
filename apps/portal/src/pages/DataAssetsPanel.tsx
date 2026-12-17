@@ -1,5 +1,5 @@
 /**
- * 数据资产：先选业务域，再选标签，分页查看表；打标签统一走弹窗。
+ * 数据资产：先选标签，分页查看表；打标签统一走弹窗，标签自由维护。
  */
 import {
   App,
@@ -17,7 +17,7 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api, type DataAssetItem, type DomainOption } from "../api";
+import { api, type DataAssetItem } from "../api";
 import { EmptyHint } from "../components/EmptyState";
 import { StatusTag } from "../components/StatusTag";
 import { SPACE } from "../theme/layout";
@@ -30,12 +30,10 @@ const compareText = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
 
 export function DataAssetsPanel() {
   const { message } = App.useApp();
-  const [domains, setDomains] = useState<DomainOption[]>([]);
   const [items, setItems] = useState<DataAssetItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [domainFilter, setDomainFilter] = useState("all");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [page, setPage] = useState(1);
 
@@ -43,8 +41,7 @@ export function DataAssetsPanel() {
   const [tagKeyword, setTagKeyword] = useState("");
   const [tagPage, setTagPage] = useState(1);
   const [tagSelectedKeys, setTagSelectedKeys] = useState<string[]>([]);
-  const [tagDomain, setTagDomain] = useState<string | undefined>(undefined);
-  const [tagExtraTags, setTagExtraTags] = useState<string[]>([]);
+  const [tagValues, setTagValues] = useState<string[]>([]);
   const [tagSaving, setTagSaving] = useState(false);
 
   const load = useCallback(
@@ -55,7 +52,6 @@ export function DataAssetsPanel() {
           include_inactive: withInactive || undefined,
         });
         setItems(data.items);
-        setDomains(data.domains);
       } catch (err) {
         message.error(err instanceof Error ? err.message : String(err));
       } finally {
@@ -71,28 +67,13 @@ export function DataAssetsPanel() {
     void load(includeInactive);
   }, [includeInactive, load]);
 
-  const domainCodeSet = useMemo(() => new Set(domains.map((domain) => domain.code)), [domains]);
-  const domainOf = useCallback(
-    (asset: DataAssetItem): string | undefined => {
-      const first = asset.tags[0];
-      return first && domainCodeSet.has(first) ? first : undefined;
-    },
-    [domainCodeSet],
-  );
-
-  const scopedAssets = useMemo(
-    () =>
-      domainFilter === "all" ? items : items.filter((item) => domainOf(item) === domainFilter),
-    [items, domainFilter, domainOf],
-  );
-
   const tagOptions = useMemo(() => {
     const tags = new Set<string>();
-    for (const item of scopedAssets) {
-      for (const tag of item.tags.slice(1)) tags.add(tag);
+    for (const item of items) {
+      for (const tag of item.tags) tags.add(tag);
     }
     return [...tags].sort(compareText);
-  }, [scopedAssets]);
+  }, [items]);
 
   useEffect(() => {
     setSelectedTags((previous) => {
@@ -104,16 +85,8 @@ export function DataAssetsPanel() {
   const filteredAssets = useMemo(() => {
     if (selectedTags.length === 0) return [];
     const selected = new Set(selectedTags);
-    return scopedAssets.filter((item) => item.tags.slice(1).some((tag) => selected.has(tag)));
-  }, [scopedAssets, selectedTags]);
-
-  const allKnownTags = useMemo(() => {
-    const tags = new Set<string>();
-    for (const item of items) {
-      for (const tag of item.tags.slice(1)) tags.add(tag);
-    }
-    return [...tags].sort(compareText);
-  }, [items]);
+    return items.filter((item) => item.tags.some((tag) => selected.has(tag)));
+  }, [items, selectedTags]);
 
   const tagResults = useMemo(() => {
     const keyword = tagKeyword.trim().toLowerCase();
@@ -132,12 +105,6 @@ export function DataAssetsPanel() {
   useEffect(() => {
     setTagPage(1);
   }, [tagKeyword]);
-
-  const changeDomain = (value: string) => {
-    setDomainFilter(value);
-    setSelectedTags([]);
-    setPage(1);
-  };
 
   const toggleTag = (tag: string, checked: boolean) => {
     setSelectedTags((previous) =>
@@ -165,8 +132,7 @@ export function DataAssetsPanel() {
     setTagKeyword("");
     setTagPage(1);
     setTagSelectedKeys([]);
-    setTagDomain(undefined);
-    setTagExtraTags([]);
+    setTagValues([]);
     setTagOpen(true);
   };
 
@@ -174,10 +140,7 @@ export function DataAssetsPanel() {
     setTagSelectedKeys(keys);
     if (keys.length === 1) {
       const target = items.find((item) => assetKey(item) === keys[0]);
-      if (target) {
-        setTagDomain(domainOf(target));
-        setTagExtraTags(target.tags.slice(1));
-      }
+      if (target) setTagValues(target.tags);
     }
   };
 
@@ -186,20 +149,18 @@ export function DataAssetsPanel() {
       message.warning("请先勾选要打标签的表");
       return;
     }
-    if (!tagDomain) {
-      message.error("请选择业务域");
+    const tags = tagValues.map((tag) => tag.trim()).filter(Boolean);
+    if (tags.length === 0) {
+      message.warning("请至少输入一个标签");
       return;
     }
     const selected = new Set(tagSelectedKeys);
     const targets = items.filter((item) => selected.has(assetKey(item)));
-    const tags = [tagDomain, ...tagExtraTags.map((tag) => tag.trim()).filter(Boolean)].filter(
-      (tag, index, all) => all.indexOf(tag) === index,
-    );
     setTagSaving(true);
     try {
       const result = await api.adminUpdateAssetTags(
         targets.map((item) => ({ database: item.database, table: item.table })),
-        tags,
+        [...new Set(tags)],
       );
       message.success(`已更新 ${result.updated} 张表的标签`);
       setTagOpen(false);
@@ -211,47 +172,24 @@ export function DataAssetsPanel() {
     }
   };
 
-  const domainOptions = [
-    { value: "all", label: "全部" },
-    ...domains.map((domain) => ({ value: domain.code, label: domain.name })),
-  ];
-
   return (
     <Space direction="vertical" size={SPACE.md} style={{ width: "100%" }}>
       <Flex justify="space-between" align="flex-start" wrap gap={SPACE.lg}>
-        <Space direction="vertical" size={SPACE.sm} style={{ flex: 1, minWidth: 0 }}>
-          <div className="vb-asset-filter-row">
-            <span className="vb-asset-filter-label">业务域</span>
-            <div className="vb-asset-filter-options vb-asset-domain-options">
-              {domainOptions.map((option) => (
+        {tagOptions.length > 0 ? (
+          <div className="vb-asset-filter-row" style={{ flex: 1, minWidth: 0 }}>
+            <div className="vb-asset-filter-options">
+              {tagOptions.map((option) => (
                 <Tag.CheckableTag
-                  key={option.value}
-                  checked={domainFilter === option.value}
-                  onChange={(checked) => {
-                    if (checked) changeDomain(option.value);
-                  }}
+                  key={option}
+                  checked={selectedTags.includes(option)}
+                  onChange={(checked) => toggleTag(option, checked)}
                 >
-                  {option.label}
+                  {option}
                 </Tag.CheckableTag>
               ))}
             </div>
           </div>
-          {tagOptions.length > 0 ? (
-            <div className="vb-asset-filter-row">
-              <div className="vb-asset-filter-options">
-                {tagOptions.map((option) => (
-                  <Tag.CheckableTag
-                    key={option}
-                    checked={selectedTags.includes(option)}
-                    onChange={(checked) => toggleTag(option, checked)}
-                  >
-                    {option}
-                  </Tag.CheckableTag>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </Space>
+        ) : null}
         <Space wrap size={SPACE.sm}>
           <Checkbox
             checked={includeInactive}
@@ -309,9 +247,9 @@ export function DataAssetsPanel() {
               title: "是否有标签",
               key: "has_tags",
               width: 104,
-              sorter: (a, b) => Number(b.tags.length > 1) - Number(a.tags.length > 1),
+              sorter: (a, b) => Number(b.tags.length > 0) - Number(a.tags.length > 0),
               render: (_, item) =>
-                item.tags.length > 1 ? (
+                item.tags.length > 0 ? (
                   <span className="vb-asset-ok">有</span>
                 ) : (
                   <span className="vb-asset-placeholder">无</span>
@@ -359,7 +297,7 @@ export function DataAssetsPanel() {
             onChange={(event) => setTagKeyword(event.target.value)}
           />
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            已选 {tagSelectedKeys.length} 张表；搜索并勾选表后，再设置业务域和标签。
+            已选 {tagSelectedKeys.length} 张表；搜索并勾选表后，在下方设置标签。
           </Typography.Text>
           <Table<DataAssetItem>
             className="vb-asset-table"
@@ -397,18 +335,16 @@ export function DataAssetsPanel() {
               {
                 title: "当前标签",
                 key: "tags",
-                render: (_, item) => {
-                  const tags = item.tags.slice(1);
-                  return tags.length > 0 ? (
+                render: (_, item) =>
+                  item.tags.length > 0 ? (
                     <Space size={SPACE.xs} wrap>
-                      {tags.map((tag) => (
+                      {item.tags.map((tag) => (
                         <Tag key={tag}>{tag}</Tag>
                       ))}
                     </Space>
                   ) : (
                     <span className="vb-asset-placeholder">未打标签</span>
-                  );
-                },
+                  ),
               },
               {
                 title: "状态",
@@ -420,30 +356,19 @@ export function DataAssetsPanel() {
             ]}
           />
           <div>
-            <Typography.Text style={{ fontSize: 12 }}>业务域</Typography.Text>
-            <Select
-              style={{ width: "100%", marginTop: SPACE.xs }}
-              aria-label="业务域"
-              placeholder="选择业务域"
-              value={tagDomain}
-              onChange={setTagDomain}
-              options={domains.map((domain) => ({ value: domain.code, label: domain.name }))}
-            />
-          </div>
-          <div>
             <Typography.Text style={{ fontSize: 12 }}>标签（可多选或回车新增）</Typography.Text>
             <Select
               mode="tags"
               style={{ width: "100%", marginTop: SPACE.xs }}
               aria-label="标签"
               placeholder="选择或输入标签"
-              value={tagExtraTags}
-              onChange={setTagExtraTags}
-              options={allKnownTags.map((tag) => ({ value: tag, label: tag }))}
+              value={tagValues}
+              onChange={setTagValues}
+              options={tagOptions.map((tag) => ({ value: tag, label: tag }))}
             />
           </div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            保存后会统一覆盖所选表的业务域与标签。
+            保存后会统一覆盖所选表的标签。
           </Typography.Text>
         </Space>
       </Modal>

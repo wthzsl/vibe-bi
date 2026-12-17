@@ -1,4 +1,4 @@
-"""数据资产与业务域权限验收：SQL 表解析、资产同步打标、按域拦截。"""
+"""数据资产与标签权限验收：SQL 表解析、资产同步打标、按标签拦截。"""
 
 import pytest
 from httpx import AsyncClient
@@ -32,7 +32,7 @@ def _h(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-async def _set_domains(db_session, user, value: str) -> None:
+async def _set_scope(db_session, user, value: str) -> None:
     db_session.add(UserAttribute(user_id=user.id, attr_key="data_domains", attr_value=value))
     await db_session.commit()
 
@@ -89,18 +89,16 @@ def test_extract_tables_default_database_and_bad_sql() -> None:
         data_assets.extract_tables("SELECT FROM WHERE", "ads")
 
 
-def test_normalize_tags_and_user_domains() -> None:
+def test_normalize_tags_and_user_scope() -> None:
     assert data_assets.normalize_tags(["FIN", " 核心指标 ", "FIN"]) == ["FIN", "核心指标"]
+    assert data_assets.normalize_tags(["核心指标"]) == ["核心指标"]
     assert data_assets.normalize_tags([]) == []
-    with pytest.raises(ValueError):
-        data_assets.normalize_tags(["核心指标"])
 
-    assert data_assets.normalize_user_domains("") == "ALL"
-    assert data_assets.normalize_user_domains("all") == "ALL"
-    assert data_assets.normalize_user_domains("FIN, QUA") == "FIN,QUA"
-    assert data_assets.normalize_user_domains(",".join(sorted(data_assets.DOMAIN_CODES))) == "ALL"
-    with pytest.raises(ValueError):
-        data_assets.normalize_user_domains("NOPE")
+    assert data_assets.normalize_user_tags("") == "ALL"
+    assert data_assets.normalize_user_tags("all") == "ALL"
+    assert data_assets.normalize_user_tags("FIN, QUA") == "FIN,QUA"
+    assert data_assets.normalize_user_tags("FIN,FIN") == "FIN"
+    assert data_assets.normalize_user_tags("NOPE") == "NOPE"
 
 
 async def test_admin_sync_and_tag_assets(
@@ -108,11 +106,6 @@ async def test_admin_sync_and_tag_assets(
 ) -> None:
     admin = await make_user("admin_assets", "admin")
     headers = _h(create_access_token(admin.id))
-
-    domains = await wired.get("/api/admin/data-domains", headers=headers)
-    assert domains.status_code == 200
-    assert len(domains.json()) == 8
-    assert domains.json()[0]["code"] == "HR"
 
     synced = await wired.post("/api/admin/data-assets/sync", headers=headers)
     assert synced.status_code == 200
@@ -125,8 +118,9 @@ async def test_admin_sync_and_tag_assets(
     assert listed.json()["total"] == 3
     assert all(item["tags"] == [] for item in listed.json()["items"])
 
-    untagged = await wired.get("/api/admin/data-assets?domain=_untagged", headers=headers)
-    assert untagged.json()["total"] == 3
+    empty_tags_before = await wired.get("/api/admin/asset-tags", headers=headers)
+    assert empty_tags_before.status_code == 200
+    assert empty_tags_before.json() == []
 
     tagged = await wired.put(
         "/api/admin/data-assets/tags",
@@ -136,12 +130,13 @@ async def test_admin_sync_and_tag_assets(
     assert tagged.status_code == 200
     assert tagged.json() == {"updated": 1, "tags": ["FIN", "核心指标"]}
 
-    bad = await wired.put(
+    cleared = await wired.put(
         "/api/admin/data-assets/tags",
-        json={"tables": [{"database": "ads", "table": "example_qua"}], "tags": ["核心指标"]},
+        json={"tables": [{"database": "ads", "table": "example_qua"}], "tags": []},
         headers=headers,
     )
-    assert bad.status_code == 400
+    assert cleared.status_code == 200
+    assert cleared.json() == {"updated": 1, "tags": []}
 
     missing = await wired.put(
         "/api/admin/data-assets/tags",
@@ -150,9 +145,9 @@ async def test_admin_sync_and_tag_assets(
     )
     assert missing.status_code == 404
 
-    by_domain = await wired.get("/api/admin/data-assets?domain=FIN", headers=headers)
-    assert by_domain.json()["total"] == 1
-    assert by_domain.json()["items"][0]["table"] == "example_fin"
+    asset_tags = await wired.get("/api/admin/asset-tags", headers=headers)
+    assert asset_tags.status_code == 200
+    assert asset_tags.json() == ["FIN", "核心指标"]
 
     # 再次同步：一张表从 Doris 消失 → 标失效；已有标签保留
     fake_gateway.rows = TABLE_ROWS[:2]
@@ -167,7 +162,7 @@ async def test_admin_sync_and_tag_assets(
     assert fin_item["tags"] == ["FIN", "核心指标"]
 
 
-async def test_admin_attributes_validates_data_domains(wired: AsyncClient, make_user) -> None:
+async def test_admin_attributes_normalizes_data_scope(wired: AsyncClient, make_user) -> None:
     admin = await make_user("admin_attr", "admin")
     target = await make_user("sample.target", "developer")
     headers = _h(create_access_token(admin.id))
@@ -177,17 +172,16 @@ async def test_admin_attributes_validates_data_domains(wired: AsyncClient, make_
     assert ok.status_code == 200
     assert ok.json()["attributes"]["data_domains"] == "FIN,QUA"
 
-    all_domains = await wired.put(
-        url, json={"attributes": {"data_domains": "ALL"}}, headers=headers
-    )
-    assert all_domains.status_code == 200
-    assert all_domains.json()["attributes"]["data_domains"] == "ALL"
+    all_tags = await wired.put(url, json={"attributes": {"data_domains": "ALL"}}, headers=headers)
+    assert all_tags.status_code == 200
+    assert all_tags.json()["attributes"]["data_domains"] == "ALL"
 
-    bad = await wired.put(url, json={"attributes": {"data_domains": "NOPE"}}, headers=headers)
-    assert bad.status_code == 400
+    free = await wired.put(url, json={"attributes": {"data_domains": "NOPE"}}, headers=headers)
+    assert free.status_code == 200
+    assert free.json()["attributes"]["data_domains"] == "NOPE"
 
 
-async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db_session) -> None:
+async def test_dev_query_enforces_tag_scope(wired: AsyncClient, make_user, db_session) -> None:
     await _seed_assets(db_session)
     db_session.add(
         DataAsset(database_name="dwd", table_name="dim_untagged", comment="未打标签", tags="[]")
@@ -195,7 +189,7 @@ async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db
     await db_session.commit()
 
     fin_dev = await make_user("dev_fin_scope", "developer")
-    await _set_domains(db_session, fin_dev, "FIN")
+    await _set_scope(db_session, fin_dev, "FIN")
     fin_headers = _h(create_access_token(fin_dev.id))
 
     allowed = await wired.post(
@@ -209,7 +203,17 @@ async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db
         )
         assert denied.status_code == 403, table
 
-    # 未设置 data_domains（缺省）/ 显式 ALL = 全部域：不做任何拦截，未登记 / 未打标签的表也可访问
+    # 标签在任意位置都算数：非第一个标签也能授权
+    chip_dev = await make_user("dev_chip_scope", "developer")
+    await _set_scope(db_session, chip_dev, "核心指标")
+    chip_ok = await wired.post(
+        "/api/dev/query",
+        json={"sql": "SELECT * FROM ads.example_fin"},
+        headers=_h(create_access_token(chip_dev.id)),
+    )
+    assert chip_ok.status_code == 200
+
+    # 未设置 data_domains（缺省）/ 显式 ALL = 不限：不做任何拦截，未登记 / 未打标签的表也可访问
     default_dev = await make_user("dev_default_scope", "developer")
     default_headers = _h(create_access_token(default_dev.id))
     for table in ("ads.example_qua", "dwd.dim_untagged", "ads.not_registered"):
@@ -219,7 +223,7 @@ async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db
         assert opened.status_code == 200, table
 
     all_dev = await make_user("dev_all_scope", "developer")
-    await _set_domains(db_session, all_dev, "ALL")
+    await _set_scope(db_session, all_dev, "ALL")
     all_headers = _h(create_access_token(all_dev.id))
     all_ok = await wired.post(
         "/api/dev/query", json={"sql": "SELECT * FROM ads.not_registered"}, headers=all_headers
@@ -237,7 +241,7 @@ async def test_dev_query_enforces_domain_scope(wired: AsyncClient, make_user, db
 async def test_dev_tables_and_columns_filtered(wired: AsyncClient, make_user, db_session) -> None:
     await _seed_assets(db_session)
     fin_dev = await make_user("dev_fin_tables", "developer")
-    await _set_domains(db_session, fin_dev, "FIN")
+    await _set_scope(db_session, fin_dev, "FIN")
     fin_headers = _h(create_access_token(fin_dev.id))
 
     listed = await wired.get("/api/dev/tables", headers=fin_headers)
@@ -246,8 +250,7 @@ async def test_dev_tables_and_columns_filtered(wired: AsyncClient, make_user, db
     item = listed.json()["tables"][0]
     assert item["database"] == "ads"
     assert item["table"] == "example_fin"
-    assert item["domain"] == "FIN"
-    assert item["domain_name"] == "财务"
+    assert item["tags"] == ["FIN", "核心指标"]
 
     denied = await wired.get("/api/dev/tables/ads.example_qua/columns", headers=fin_headers)
     assert denied.status_code == 403
@@ -259,12 +262,12 @@ async def test_dev_tables_and_columns_filtered(wired: AsyncClient, make_user, db
     assert everything.json()["total"] == 3
 
 
-async def test_dashboard_save_checks_domain_scope(
+async def test_dashboard_save_checks_tag_scope(
     wired: AsyncClient, make_user, db_session
 ) -> None:
     await _seed_assets(db_session)
     fin_dev = await make_user("dev_dashboard", "developer")
-    await _set_domains(db_session, fin_dev, "FIN")
+    await _set_scope(db_session, fin_dev, "FIN")
     headers = _h(create_access_token(fin_dev.id))
 
     created = await wired.post(
@@ -288,7 +291,7 @@ async def test_dashboard_save_checks_domain_scope(
         headers=headers,
     )
     assert denied_create.status_code == 400
-    assert "质量" in denied_create.json()["detail"]
+    assert "标签" in denied_create.json()["detail"]
 
     denied_save = await wired.put(
         "/api/dashboards/example_fin_report",

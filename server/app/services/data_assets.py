@@ -1,11 +1,11 @@
-"""数据资产与业务域权限：表资产标签、用户可访问域、SQL 表名解析与范围校验。
+"""数据资产与标签权限：表资产标签、用户可访问标签、SQL 表名解析与范围校验。
 
 规则：
 - 资产表里没有任何有效资产（还没同步过表清单）时跳过检查，保持接入前行为
-- tags 为 JSON 数组，第 0 个元素是业务域 code，其余标签暂不参与权限
-- 用户属性 data_domains 缺省 / 空 / ALL = 全部域：不做任何拦截，未登记 / 未打标签的表也可访问
-- 仅当账号限定了具体业务域列表时才按域拦截，未登记 / 未打标签的表对其不可用
-- 查看者不走域检查（由报表可见范围管），只约束开发者
+- tags 为自由标签列表（JSON 数组），管理员在数据资产页自行维护，无预置字典
+- 用户属性 data_domains 缺省 / 空 / ALL = 不限：不做任何拦截，未登记 / 未打标签的表也可访问
+- 仅当账号配置了可访问标签列表时才拦截：表需带任一所选标签，未打标签的表对其不可用
+- 查看者不走标签检查（由报表可见范围管），只约束开发者
 """
 
 from __future__ import annotations
@@ -24,19 +24,6 @@ from app.services.validator import PARAM_PLACEHOLDER, ROW_FILTER_PLACEHOLDER, st
 
 DATA_DOMAINS_ATTR = "data_domains"
 
-BUSINESS_DOMAINS: list[dict[str, str]] = [
-    {"code": "HR", "name": "人力资源"},
-    {"code": "FIN", "name": "财务"},
-    {"code": "SCM", "name": "供应链与采购、仓储"},
-    {"code": "PMC", "name": "计划与物控"},
-    {"code": "OPS", "name": "运营"},
-    {"code": "QUA", "name": "质量"},
-    {"code": "MFG", "name": "生产制造"},
-    {"code": "OTHER", "name": "其他"},
-]
-DOMAIN_CODES = {item["code"] for item in BUSINESS_DOMAINS}
-DOMAIN_NAMES = {item["code"]: item["name"] for item in BUSINESS_DOMAINS}
-
 SYSTEM_SCHEMAS = ("information_schema", "mysql", "__internal_schema", "sys")
 # 非业务库（dbt 测试结果、基准、演示、临时库）不进入数据资产清单
 EXCLUDED_SCHEMAS = (
@@ -51,7 +38,7 @@ EXCLUDED_SCHEMAS = (
 
 
 class DataScopeError(ValueError):
-    """查询超出当前账号的业务域授权范围，对外返回 403。"""
+    """查询超出当前账号的标签授权范围，对外返回 403。"""
 
 
 class TableParseError(ValueError):
@@ -71,28 +58,23 @@ def parse_tags(raw: str | None) -> list[str]:
 
 
 def normalize_tags(tags: list[str]) -> list[str]:
-    """规范化标签列表：去空、去重保序；非空时第一个必须是已知业务域 code。"""
+    """规范化标签列表：去空、去重保序，标签内容由管理员自定。"""
     result: list[str] = []
     for tag in tags:
         cleaned = str(tag).strip()
         if cleaned and cleaned not in result:
             result.append(cleaned)
-    if result and result[0] not in DOMAIN_CODES:
-        raise ValueError(f"第一个标签必须是业务域：{', '.join(sorted(DOMAIN_CODES))}")
     return result
 
 
-def normalize_user_domains(value: str | None) -> str:
-    """校验并规范化用户数据权限属性值：空 / ALL = 全部业务域，否则是逗号分隔的业务域 code。"""
+def normalize_user_tags(value: str | None) -> str:
+    """规范化用户数据权限属性值：空 / ALL = 不限，否则是逗号分隔的标签列表。"""
     raw = (value or "").strip()
     if raw == "" or raw.upper() == "ALL":
         return "ALL"
-    codes = [part.strip() for part in raw.split(",") if part.strip()]
-    unknown = [code for code in codes if code not in DOMAIN_CODES]
-    if unknown:
-        raise ValueError(f"未知业务域：{', '.join(unknown)}")
-    deduped = list(dict.fromkeys(codes))
-    return "ALL" if len(deduped) == len(DOMAIN_CODES) else ",".join(deduped)
+    tags = [part.strip() for part in raw.split(",") if part.strip()]
+    deduped = list(dict.fromkeys(tags))
+    return "ALL" if not deduped else ",".join(deduped)
 
 
 def extract_tables(sql_template: str, default_database: str) -> list[tuple[str, str]]:
@@ -137,10 +119,10 @@ async def assets_enabled(db: AsyncSession) -> bool:
     return bool(total)
 
 
-async def get_user_domain_scope(
+async def get_user_tag_scope(
     db: AsyncSession, user: User, role_codes: set[str] | frozenset[str]
 ) -> set[str] | None:
-    """当前账号可访问的业务域集合；None 表示不受限（管理员或全部域）。"""
+    """当前账号可访问的标签集合；None 表示不受限（管理员或不限）。"""
     if "admin" in role_codes:
         return None
     value = await db.scalar(
@@ -150,9 +132,9 @@ async def get_user_domain_scope(
     )
     raw = (value or "").strip()
     if raw == "" or raw.upper() == "ALL":
-        # 全部域：不做任何拦截校验
+        # 不限：不做任何拦截校验
         return None
-    return {part.strip() for part in raw.split(",") if part.strip() in DOMAIN_CODES}
+    return {part.strip() for part in raw.split(",") if part.strip()}
 
 
 async def fetch_assets(
@@ -177,31 +159,22 @@ async def fetch_assets(
     return mapping
 
 
-def asset_domain(asset: DataAsset) -> str | None:
-    tags = parse_tags(asset.tags)
-    if not tags or tags[0] not in DOMAIN_CODES:
-        return None
-    return tags[0]
-
-
 def can_use_asset(scope: set[str] | None, asset: DataAsset | None) -> bool:
-    """scope=None（管理员 / 全部域）不限制；其余账号需要资产有效且业务域在授权范围内。"""
+    """scope=None（管理员 / 不限）不限制；其余账号需要资产有效且带任一所选标签。"""
     if scope is None:
         return True
     if asset is None or not asset.active:
         return False
-    domain = asset_domain(asset)
-    return domain is not None and domain in scope
+    return bool(set(parse_tags(asset.tags)) & scope)
 
 
 def _deny_reason(scope: set[str], db_name: str, table_name: str, asset: DataAsset | None) -> str:
     if asset is None or not asset.active:
         return f"表 {db_name}.{table_name} 未登记数据资产，仅管理员可访问"
-    domain = asset_domain(asset)
-    if domain is None:
-        return f"表 {db_name}.{table_name} 未标记业务域，仅管理员可访问"
-    name = DOMAIN_NAMES.get(domain, domain)
-    return f"表 {db_name}.{table_name} 属于「{name}」域，当前账号无权限"
+    tags = parse_tags(asset.tags)
+    if not tags:
+        return f"表 {db_name}.{table_name} 未打标签，仅管理员可访问"
+    return f"表 {db_name}.{table_name} 的标签（{'、'.join(tags)}）不在你可访问的标签范围内"
 
 
 async def check_tables_allowed(
@@ -210,10 +183,10 @@ async def check_tables_allowed(
     role_codes: set[str] | frozenset[str],
     tables: list[tuple[str, str]],
 ) -> None:
-    """校验这些表都在当前账号可访问的业务域内，越权抛 DataScopeError。"""
+    """校验这些表都带当前账号可访问的标签，越权抛 DataScopeError。"""
     if not tables:
         return
-    scope = await get_user_domain_scope(db, user, role_codes)
+    scope = await get_user_tag_scope(db, user, role_codes)
     if scope is None or not await assets_enabled(db):
         return
     assets = await fetch_assets(db, tables)
@@ -229,7 +202,7 @@ async def check_sql_allowed(
     role_codes: set[str] | frozenset[str],
     sql_template: str,
 ) -> None:
-    """解析 SQL 引用的表并校验业务域权限。SQL 无法解析抛 TableParseError。"""
+    """解析 SQL 引用的表并校验标签权限。SQL 无法解析抛 TableParseError。"""
     if "admin" in role_codes or not await assets_enabled(db):
         return
     tables = extract_tables(sql_template, get_settings().doris_database)

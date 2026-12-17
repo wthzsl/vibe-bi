@@ -117,13 +117,7 @@ export interface DepartmentItem {
   name: string;
 }
 
-// 业务域字典：数据资产标签第一位可选的业务域
-export interface DomainOption {
-  code: string;
-  name: string;
-}
-
-// 数据资产：一张表一条资产，tags[0] 为业务域 code
+// 数据资产：一张表一条资产，tags 为自由标签列表
 export interface DataAssetItem {
   id: number;
   datasource: string;
@@ -374,11 +368,11 @@ export const api = {
       { method: "PUT", body: JSON.stringify({ attributes }) },
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
-  adminDomains: () => request<DomainOption[]>("/api/admin/data-domains"),
+  adminAssetTags: () => request<string[]>("/api/admin/asset-tags"),
   adminDataAssets: (
-    params: { domain?: string; keyword?: string; include_inactive?: boolean } = {},
+    params: { keyword?: string; include_inactive?: boolean } = {},
   ) =>
-    request<{ items: DataAssetItem[]; total: number; domains: DomainOption[] }>(
+    request<{ items: DataAssetItem[]; total: number }>(
       `/api/admin/data-assets?${auditQueryString(params)}`,
     ),
   adminSyncDataAssets: () =>

@@ -101,20 +101,12 @@
   }
 }
 
-/* 数据资产：业务域 / 标签筛选 + 分页表，选中只换底色不叠阴影 */
+/* 数据资产：标签筛选 + 分页表，选中只换底色不叠阴影 */
 .vb-asset-filter-row {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
-}
-
-.vb-asset-filter-label {
-  flex: none;
-  padding-top: 2px;
-  color: var(--vb-text-secondary);
-  font-size: 12px;
-  line-height: 22px;
 }
 
 .vb-asset-filter-options {

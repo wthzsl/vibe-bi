@@ -680,12 +680,9 @@ async def update_attributes(
     await _get_user_or_404(db, user_id)
 
     if data_assets.DATA_DOMAINS_ATTR in payload.attributes:
-        try:
-            payload.attributes[data_assets.DATA_DOMAINS_ATTR] = data_assets.normalize_user_domains(
-                payload.attributes[data_assets.DATA_DOMAINS_ATTR]
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+        payload.attributes[data_assets.DATA_DOMAINS_ATTR] = data_assets.normalize_user_tags(
+            payload.attributes[data_assets.DATA_DOMAINS_ATTR]
+        )
 
     await db.execute(delete(UserAttribute).where(UserAttribute.user_id == user_id))
     for key, value in payload.attributes.items():
@@ -700,11 +697,6 @@ async def update_attributes(
     )
     await db.commit()
     return {"user_id": user_id, "attributes": payload.attributes}
-
-
-class DomainItem(BaseModel):
-    code: str
-    name: str
 
 
 class AssetTableRef(BaseModel):
@@ -730,21 +722,26 @@ def _asset_item(asset: DataAsset) -> dict:
     }
 
 
-@router.get("/data-domains", response_model=list[DomainItem])
-async def list_data_domains(_: User = Depends(admin_only)) -> list[DomainItem]:
-    """业务域字典：数据资产标签第一位可选的业务域。"""
-    return [DomainItem(**item) for item in data_assets.BUSINESS_DOMAINS]
+@router.get("/asset-tags", response_model=list[str])
+async def list_asset_tags(
+    db: AsyncSession = Depends(get_db), _: User = Depends(admin_only)
+) -> list[str]:
+    """数据资产里已使用的标签（有效资产去重排序），供打标签与数据权限表单选择。"""
+    assets = (await db.scalars(select(DataAsset).where(DataAsset.active.is_(True)))).all()
+    tags: set[str] = set()
+    for asset in assets:
+        tags.update(data_assets.parse_tags(asset.tags))
+    return sorted(tags)
 
 
 @router.get("/data-assets")
 async def list_data_assets(
-    domain: str | None = Query(default=None, max_length=32),
     keyword: str | None = Query(default=None, max_length=128),
     include_inactive: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_only),
 ) -> dict:
-    """数据资产清单：按业务域 / 关键字筛选；domain=_untagged 只看未打标签的表。"""
+    """数据资产清单：按关键字筛选。"""
     assets = (
         await db.scalars(select(DataAsset).order_by(DataAsset.database_name, DataAsset.table_name))
     ).all()
@@ -753,20 +750,13 @@ async def list_data_assets(
     for asset in assets:
         if not include_inactive and not asset.active:
             continue
-        item = _asset_item(asset)
-        domain_value = item["tags"][0] if item["tags"] else ""
-        if domain == "_untagged":
-            if domain_value in data_assets.DOMAIN_CODES:
-                continue
-        elif domain and domain_value != domain:
-            continue
         if kw and not any(
             kw in text.lower()
             for text in (asset.database_name, asset.table_name, asset.comment or "")
         ):
             continue
-        items.append(item)
-    return {"items": items, "total": len(items), "domains": data_assets.BUSINESS_DOMAINS}
+        items.append(_asset_item(asset))
+    return {"items": items, "total": len(items)}
 
 
 @router.post("/data-assets/sync")
@@ -804,11 +794,8 @@ async def update_asset_tags(
     db: AsyncSession = Depends(get_db),
     operator: User = Depends(admin_only),
 ) -> dict:
-    """批量设置数据资产标签：tags 第 0 位必须是业务域 code；空数组清除标签。"""
-    try:
-        tags = data_assets.normalize_tags(payload.tags)
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    """批量设置数据资产标签：自由标签列表，空数组清除标签。"""
+    tags = data_assets.normalize_tags(payload.tags)
     if not payload.tables:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请先选择数据表")
 

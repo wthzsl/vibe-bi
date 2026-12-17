@@ -85,7 +85,7 @@ async def list_tables(
         for row in rows
     ]
     enabled = await data_assets.assets_enabled(db)
-    scope = await data_assets.get_user_domain_scope(db, user, roles) if enabled else None
+    scope = await data_assets.get_user_tag_scope(db, user, roles) if enabled else None
     assets = await data_assets.fetch_assets(db, pairs) if enabled else {}
 
     items: list[dict] = []
@@ -93,16 +93,12 @@ async def list_tables(
         asset = assets.get(key)
         if enabled and not data_assets.can_use_asset(scope, asset):
             continue
-        tags = data_assets.parse_tags(asset.tags) if asset else []
-        domain = tags[0] if tags and tags[0] in data_assets.DOMAIN_CODES else None
         items.append(
             {
                 "database": row.get("table_schema"),
                 "table": row.get("table_name"),
                 "comment": row.get("table_comment") or "",
-                "domain": domain,
-                "domain_name": data_assets.DOMAIN_NAMES.get(domain) if domain else None,
-                "tags": tags,
+                "tags": data_assets.parse_tags(asset.tags) if asset else [],
             }
         )
     return {"tables": items, "total": len(items)}

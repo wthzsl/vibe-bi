@@ -139,17 +139,10 @@ vi.mock("./api", () => {
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
-    adminDomains: vi.fn(async () => [
-      { code: "HR", name: "人力资源" },
-      { code: "FIN", name: "财务" },
-    ]),
+    adminAssetTags: vi.fn(async () => ["核心指标", "财务"]),
     adminDataAssets: vi.fn(async () => ({
       items: [],
       total: 0,
-      domains: [
-        { code: "FIN", name: "财务" },
-        { code: "QUA", name: "质量" },
-      ],
     })),
     adminSyncDataAssets: vi.fn(async () => ({ total: 0, added: 0, updated: 0, inactive: 0 })),
     adminUpdateAssetTags: vi.fn(async (_tables: unknown, tags: string[]) => ({
@@ -844,7 +837,7 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/admin");
 
     fireEvent.click(await screen.findByRole("button", { name: /属\s*性/ }, { timeout: 15000 }));
-    expect(await screen.findByText("财务", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText("FIN", {}, { timeout: 5000 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "全选" }));
     fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
 
@@ -874,10 +867,6 @@ describe("portal 路由守卫与主流程", () => {
         },
       ],
       total: 1,
-      domains: [
-        { code: "FIN", name: "财务" },
-        { code: "QUA", name: "质量" },
-      ],
     });
     vi.mocked(api.adminSyncDataAssets).mockResolvedValue({
       total: 1,
@@ -893,7 +882,7 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(await screen.findByText("核心指标", {}, { timeout: 10000 }));
     expect(await screen.findByText("example_fin", {}, { timeout: 10000 })).toBeInTheDocument();
-    expect(screen.getByText("财务")).toBeInTheDocument();
+    expect(screen.getByText("FIN")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /同步表清单/ }));
     await waitFor(() => expect(api.adminSyncDataAssets).toHaveBeenCalled());
