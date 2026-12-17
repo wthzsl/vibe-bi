@@ -176,23 +176,6 @@
   font-size: 13px;
 }
 
-.vb-asset-tags-cell {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.vb-asset-chip {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--vb-secondary);
-  color: var(--vb-text-secondary);
-  font-size: 11px;
-  line-height: 18px;
-}
-
 .vb-asset-placeholder {
   color: var(--vb-text-placeholder);
 }

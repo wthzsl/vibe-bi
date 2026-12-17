@@ -322,22 +322,6 @@ export function DataAssetsPanel() {
               ),
             },
             {
-              title: "标签",
-              key: "tags",
-              render: (_, item) =>
-                item.tags.length > 1 ? (
-                  <div className="vb-asset-tags-cell">
-                    {item.tags.slice(1).map((tag) => (
-                      <span key={tag} className="vb-asset-chip">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="vb-asset-placeholder">未打标签</span>
-                ),
-            },
-            {
               title: "状态",
               key: "active",
               width: 88,
