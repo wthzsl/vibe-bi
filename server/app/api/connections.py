@@ -22,7 +22,9 @@ from app.services import connections
 from app.services.connections import (
     DEFAULT_PORTS,
     NAME_PATTERN,
+    ConnectionConfig,
     ConnectionConfigError,
+    decrypt_password,
     encrypt_password,
     to_config,
 )
@@ -63,6 +65,20 @@ class ConnectionUpdate(BaseModel):
     password: str | None = Field(default=None, max_length=256)
     is_default: bool | None = None
     enabled: bool | None = None
+
+
+class ConnectionProbe(BaseModel):
+    """编辑表单里未保存的配置试连；password 留空且带 connection_id 时用已保存密码。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection_id: int | None = None
+    type: ConnectionType
+    host: str = Field(min_length=1, max_length=255)
+    port: int = Field(default=0, ge=0, le=65535)
+    database: str = Field(min_length=1, max_length=128)
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(default="", max_length=256)
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -111,6 +127,45 @@ async def list_connections(
         )
     ).all()
     return {"items": [_item(row) for row in rows], "total": len(rows)}
+
+
+async def _probe(config: ConnectionConfig) -> dict:
+    try:
+        await ping_connection(config)
+    except (ConnectionConfigError, ConnectionServiceError) as exc:
+        return {"ok": False, "message": str(exc)}
+    except TimeoutError:
+        return {"ok": False, "message": "连接超时（5 秒）"}
+    except Exception as exc:  # noqa: BLE001 - 驱动异常类型多，原样转成界面提示
+        return {"ok": False, "message": f"连接失败：{exc}"}
+    return {"ok": True, "message": "连接成功"}
+
+
+@router.post("/probe")
+async def probe_connection(
+    payload: ConnectionProbe,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> dict:
+    """按表单当前值试连（不必先保存）；密码留空时编辑场景复用已保存密码。"""
+    password = payload.password
+    if not password and payload.connection_id is not None:
+        saved = await _get_or_404(db, payload.connection_id)
+        try:
+            password = decrypt_password(saved.password_encrypted)
+        except ConnectionConfigError as exc:
+            return {"ok": False, "message": str(exc)}
+    config = ConnectionConfig(
+        id=payload.connection_id,
+        name="probe",
+        type=payload.type,
+        host=payload.host.strip(),
+        port=payload.port or DEFAULT_PORTS[payload.type],
+        database=payload.database.strip(),
+        username=payload.username.strip(),
+        password=password,
+    )
+    return await _probe(config)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -260,11 +315,6 @@ async def test_connection(
     conn = await _get_or_404(db, connection_id)
     try:
         config = to_config(conn)
-        await ping_connection(config)
-    except (ConnectionConfigError, ConnectionServiceError) as exc:
+    except ConnectionConfigError as exc:
         return {"ok": False, "message": str(exc)}
-    except TimeoutError:
-        return {"ok": False, "message": "连接超时（5 秒）"}
-    except Exception as exc:  # noqa: BLE001 - 驱动异常类型多，原样转成界面提示
-        return {"ok": False, "message": f"连接失败：{exc}"}
-    return {"ok": True, "message": "连接成功"}
+    return await _probe(config)

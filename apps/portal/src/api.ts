@@ -433,6 +433,19 @@ export const api = {
     request<{ ok: boolean; message: string }>(`/api/admin/connections/${id}/test`, {
       method: "POST",
     }),
+  adminProbeConnection: (payload: {
+    connection_id?: number;
+    type: "doris" | "oracle";
+    host: string;
+    port?: number;
+    database: string;
+    username: string;
+    password?: string;
+  }) =>
+    request<{ ok: boolean; message: string }>("/api/admin/connections/probe", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   adminDataAssets: (
     params: { keyword?: string; include_inactive?: boolean; connection?: string } = {},
   ) =>

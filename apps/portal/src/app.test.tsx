@@ -176,6 +176,7 @@ vi.mock("./api", () => {
     adminUpdateConnection: vi.fn(async () => undefined),
     adminDeleteConnection: vi.fn(async () => undefined),
     adminTestConnection: vi.fn(async () => ({ ok: true, message: "连接成功" })),
+    adminProbeConnection: vi.fn(async () => ({ ok: true, message: "连接成功" })),
     adminDataAssets: vi.fn(async () => ({
       items: [],
       total: 0,
@@ -948,6 +949,19 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "用户名" }), {
       target: { value: "readonly" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /测试连通/ }));
+    await waitFor(() =>
+      expect(api.adminProbeConnection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connection_id: undefined,
+          type: "doris",
+          host: "10.0.0.8",
+          database: "dw2",
+          username: "readonly",
+          port: 9030,
+        }),
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
 
     await waitFor(() =>

@@ -51,6 +51,7 @@ export function ConnectionsPanel() {
   const [editing, setEditing] = useState<DataConnectionItem | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [probing, setProbing] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);
   const [form] = Form.useForm<ConnectionFormValues>();
   const watchType = Form.useWatch("type", form);
@@ -142,6 +143,33 @@ export function ConnectionsPanel() {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const probe = async () => {
+    let values: ConnectionFormValues;
+    try {
+      values = await form.validateFields(["type", "host", "port", "database", "username"]);
+    } catch {
+      return;
+    }
+    setProbing(true);
+    try {
+      const result = await api.adminProbeConnection({
+        connection_id: editing?.id,
+        type: values.type,
+        host: values.host.trim(),
+        port: values.port ? values.port : undefined,
+        database: values.database.trim(),
+        username: values.username.trim(),
+        password: values.password ? values.password : undefined,
+      });
+      if (result.ok) message.success(result.message);
+      else message.error(result.message);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProbing(false);
     }
   };
 
@@ -255,6 +283,15 @@ export function ConnectionsPanel() {
         width={560}
         onCancel={() => setModalOpen(false)}
         footer={[
+          <Button
+            key="probe"
+            loading={probing}
+            disabled={saving}
+            style={{ marginRight: "auto" }}
+            onClick={() => void probe()}
+          >
+            测试连通
+          </Button>,
           <Button key="cancel" disabled={saving} onClick={() => setModalOpen(false)}>
             取消
           </Button>,

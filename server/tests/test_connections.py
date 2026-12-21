@@ -282,6 +282,70 @@ async def test_admin_connection_crud_and_password_masking(
     assert await connections.get_connection(db_session, "ora_hr") is None
 
 
+async def test_connection_probe_unsaved_and_saved_password(
+    wired: AsyncClient, make_user, monkeypatch
+) -> None:
+    admin_h = await _admin_headers(make_user, "admin_probe")
+    dev = await make_user("dev_probe", "developer")
+    dev_h = _h(create_access_token(dev.id))
+
+    probe_body = {
+        "type": "oracle",
+        "host": "10.0.0.2",
+        "database": "ORCLPDB1",
+        "username": "ro",
+        "password": "fresh",
+    }
+    assert (
+        await wired.post("/api/admin/connections/probe", json=probe_body, headers=dev_h)
+    ).status_code == 403
+    assert (
+        await wired.post(
+            "/api/admin/connections/probe",
+            json={"type": "oracle", "host": "10.0.0.2"},
+            headers=admin_h,
+        )
+    ).status_code == 422
+
+    seen: list[ConnectionConfig] = []
+
+    async def ok_ping(config: ConnectionConfig, timeout: float = 5.0) -> None:
+        seen.append(config)
+
+    monkeypatch.setattr(connections_api, "ping_connection", ok_ping)
+
+    # 新建表单：未保存，直接用表单里的密码与默认端口
+    resp = await wired.post("/api/admin/connections/probe", json=probe_body, headers=admin_h)
+    assert resp.status_code == 200
+    assert resp.json() == {"ok": True, "message": "连接成功"}
+    assert seen[-1].type == "oracle"
+    assert seen[-1].port == 1521
+    assert seen[-1].password == "fresh"
+
+    # 编辑表单：密码留空，复用库里已保存的密码，其余用表单当前值
+    created = (
+        await wired.post("/api/admin/connections", json=_oracle_payload(), headers=admin_h)
+    ).json()
+    resp = await wired.post(
+        "/api/admin/connections/probe",
+        json={
+            "connection_id": created["id"],
+            "type": "oracle",
+            "host": "10.0.0.9",
+            "port": 1522,
+            "database": "ORCL2",
+            "username": "ro2",
+        },
+        headers=admin_h,
+    )
+    assert resp.json()["ok"] is True
+    assert seen[-1].host == "10.0.0.9"
+    assert seen[-1].port == 1522
+    assert seen[-1].database == "ORCL2"
+    assert seen[-1].username == "ro2"
+    assert seen[-1].password == "s3cret"
+
+
 async def test_connection_update_fields_and_audit(wired: AsyncClient, make_user) -> None:
     admin_h = await _admin_headers(make_user, "admin_conn2")
     created = (
