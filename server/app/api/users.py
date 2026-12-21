@@ -20,8 +20,9 @@ picker_only = require_roles("developer", "admin")
 async def search_users(
     q: str = Query("", max_length=64),
     limit: int = Query(30, ge=1, le=100),
+    developer_only: bool = Query(False, description="只搜开发者与管理员，用于转让负责人"),
     _: User = Depends(picker_only),
     db: AsyncSession = Depends(get_db),
 ) -> list[UserOption]:
-    """按姓名、工号、部门搜索启用中的用户；用于可见范围指定用户。"""
-    return await user_directory.search_user_options(db, q, limit)
+    """按姓名、工号、部门搜索启用中的用户；用于可见范围指定用户与负责人转让。"""
+    return await user_directory.search_user_options(db, q, limit, developer_only=developer_only)

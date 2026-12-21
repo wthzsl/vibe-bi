@@ -400,6 +400,75 @@ async def test_other_developer_cannot_edit(wired: AsyncClient, make_user) -> Non
     assert resp.status_code == 403
 
 
+async def test_owner_transfer_locks_old_owner_and_audits(
+    wired: AsyncClient, make_user, db_session
+) -> None:
+    from app.core.security import create_access_token
+
+    owner = await make_user("author_t1", "developer")
+    new_owner = await make_user("author_t2", "developer")
+    token = create_access_token(owner.id)
+    await _create(wired, owner, token, key="sales_t1")
+
+    resp = await wired.post(
+        "/api/dashboards/sales_t1/transfer-owner",
+        json={"user_id": new_owner.id},
+        headers=_h(token),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] == new_owner.id
+
+    # 原负责人失去修改权，新负责人可以修改
+    old_save = await wired.put(
+        "/api/dashboards/sales_t1", json={"config": CONFIG}, headers=_h(token)
+    )
+    assert old_save.status_code == 403
+    new_token = create_access_token(new_owner.id)
+    new_save = await wired.put(
+        "/api/dashboards/sales_t1", json={"config": CONFIG}, headers=_h(new_token)
+    )
+    assert new_save.status_code == 200
+
+    log = await db_session.scalar(
+        select(AuditLog).where(AuditLog.action == "dashboard.transfer_owner")
+    )
+    assert log is not None
+    assert log.target == "sales_t1"
+    assert log.user_id == owner.id
+    assert json.loads(log.detail) == {"from_owner_id": owner.id, "to_owner_id": new_owner.id}
+
+
+async def test_owner_transfer_permissions_and_target_checks(
+    wired: AsyncClient, make_user
+) -> None:
+    from app.core.security import create_access_token
+
+    owner = await make_user("author_t3", "developer")
+    other_dev = await make_user("author_t4", "developer")
+    viewer = await make_user("viewer_t1", "viewer")
+    admin = await make_user("admin_t1", "admin")
+    token = create_access_token(owner.id)
+    await _create(wired, owner, token, key="sales_t2")
+
+    async def transfer(caller, target_id: int):
+        return await wired.post(
+            "/api/dashboards/sales_t2/transfer-owner",
+            json={"user_id": target_id},
+            headers=_h(create_access_token(caller.id)),
+        )
+
+    # 其他开发者（非 owner / admin）不能转让
+    assert (await transfer(other_dev, other_dev.id)).status_code == 403
+    # 目标必须是启用中的开发者或管理员
+    assert (await transfer(owner, viewer.id)).status_code == 400
+    assert (await transfer(owner, owner.id)).status_code == 400
+    assert (await transfer(owner, 999999)).status_code == 400
+    # admin 可以代为转让
+    resp = await transfer(admin, other_dev.id)
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] == other_dev.id
+
+
 async def test_share_requires_online_and_rejects_real_mode(
     wired: AsyncClient, make_user, db_session
 ) -> None:

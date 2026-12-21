@@ -14,6 +14,7 @@ import type { MouseEvent } from "react";
 import { api, type DashboardSummary, type ShareCreated, type VersionItem } from "../api";
 import { copyText } from "../clipboard";
 import { SPACE } from "../theme/layout";
+import { OwnerTransferModal } from "./OwnerTransferModal";
 import { StatusTag } from "./StatusTag";
 import { TimeText } from "./TimeText";
 import { VisibilityModal } from "./VisibilityModal";
@@ -42,6 +43,7 @@ export function ReportActions({
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<VersionItem[] | null>(null);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
+  const [transferOpen, setTransferOpen] = useState(false);
   // 分享链接：每份报表只有一条，打开弹窗先查当前链接，有就显示，没有才给生成表单
   const [shareOpen, setShareOpen] = useState(false);
   const [share, setShare] = useState<ShareCreated | null>(null);
@@ -108,6 +110,7 @@ export function ReportActions({
       disabled: !online,
     },
     { key: "versions", label: "历史版本" },
+    { key: "transfer", label: "转让负责人" },
     { key: "archive", label: "删除", danger: true, disabled: item.status === "archived" },
   ];
 
@@ -117,6 +120,7 @@ export function ReportActions({
     domEvent.stopPropagation();
     if (key === "versions") void openVersions();
     else if (key === "visibility") setVisibilityOpen(true);
+    else if (key === "transfer") setTransferOpen(true);
     else if (key === "share") void openShare();
     else if (key === "archive") archive();
     else if (key === "offline")
@@ -278,6 +282,14 @@ export function ReportActions({
         open={visibilityOpen}
         onClose={() => setVisibilityOpen(false)}
         onSaved={onChanged}
+      />
+      <OwnerTransferModal
+        reportKey={item.report_key}
+        reportName={item.name}
+        currentOwnerId={item.owner_id}
+        open={transferOpen}
+        onClose={() => setTransferOpen(false)}
+        onTransferred={onChanged}
       />
       <Modal
         open={shareOpen}

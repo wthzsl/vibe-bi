@@ -1,7 +1,7 @@
 """报表资产 API：创建、保存版本、上线/下线、回滚、可见范围、分享链接。
 
 权限模型：
-- 创建 / 保存 / 上线下线 / 回滚 / 改状态：author（owner）或 admin
+- 创建 / 保存 / 上线下线 / 回滚 / 改状态 / 转让负责人：author（owner）或 admin
 - 查看：admin / owner / developer（已下线）/ 授权用户（已上线 + 可见范围）
 - 平台只有「已上线 / 已下线」两种状态：保存新版本会移动指针并立即替换当前版本，
   已上线报表保存后仍在线上、无不可见窗口；新报表默认下线，上线必须显式点上线
@@ -38,6 +38,7 @@ from app.schemas.dashboard import (
     DashboardDetail,
     DashboardSummary,
     DashboardUpdate,
+    OwnerTransferRequest,
     RollbackRequest,
     ShareRequest,
     ShareResponse,
@@ -401,6 +402,56 @@ async def update_status(
         await svc.set_status(db, dashboard, payload.status, user, payload.note)
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
+    version = await svc.current_version(db, dashboard)
+    return DashboardDetail(
+        report_key=dashboard.report_key,
+        name=dashboard.name,
+        status=dashboard.status,
+        visibility_scope=dashboard.visibility_scope,
+        visibility=VisibilityRequest(**(await svc.visibility_payload(db, dashboard))),
+        owner_id=dashboard.owner_id,
+        current_version=_version_item(version, dashboard.current_version_id),
+        config=json.loads(version.config_json) if version else None,
+    )
+
+
+@router.post("/{report_key}/transfer-owner", response_model=DashboardDetail)
+async def transfer_owner(
+    report_key: str,
+    payload: OwnerTransferRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> DashboardDetail:
+    """转让负责人：当前作者或 admin 可转给另一个开发者/管理员，写审计留痕。"""
+    dashboard, _ = await _get_owned(db, report_key, user)
+    target = await db.get(User, payload.user_id)
+    if target is None or target.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="目标用户不存在或已停用"
+        )
+    target_roles = await get_user_role_codes(db, target.id)
+    if not target_roles & {"developer", "admin"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="只能转让给开发者或管理员"
+        )
+    if dashboard.owner_id == target.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="该用户已是报表负责人")
+
+    previous_owner_id = dashboard.owner_id
+    dashboard.owner_id = target.id
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            action="dashboard.transfer_owner",
+            target=report_key,
+            detail=json.dumps(
+                {"from_owner_id": previous_owner_id, "to_owner_id": target.id},
+                ensure_ascii=False,
+            ),
+        )
+    )
+    await db.commit()
 
     version = await svc.current_version(db, dashboard)
     return DashboardDetail(

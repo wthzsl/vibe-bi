@@ -183,6 +183,14 @@ class StatusRequest(BaseModel):
     note: str | None = Field(default=None, max_length=255)
 
 
+class OwnerTransferRequest(BaseModel):
+    """转让负责人：只能转给开发者或管理员。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: int = Field(gt=0)
+
+
 class VisibilityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

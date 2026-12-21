@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import User, UserAttribute
+from app.models import Role, User, UserAttribute, UserRole
 from app.schemas.user import UserOption
 
 
@@ -48,8 +48,17 @@ async def list_user_options(db: AsyncSession, user_ids: list[int]) -> list[UserO
     return [_to_option(u, employee_ids.get(u.id)) for u in users]
 
 
-async def search_user_options(db: AsyncSession, query: str, limit: int = 30) -> list[UserOption]:
+async def search_user_options(
+    db: AsyncSession, query: str, limit: int = 30, *, developer_only: bool = False
+) -> list[UserOption]:
     stmt = select(User).where(User.status == "active")
+    if developer_only:
+        developer_ids = (
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.code.in_(("developer", "admin")))
+        )
+        stmt = stmt.where(User.id.in_(developer_ids))
     term = query.strip()
     if term:
         like = f"%{term}%"

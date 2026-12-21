@@ -458,7 +458,16 @@ export const api = {
     return body.rows ?? [];
   },
 
-  searchUsers: (q: string) => request<UserOption[]>(`/api/users/search?q=${encodeURIComponent(q)}`),
+  searchUsers: (q: string, developerOnly = false) =>
+    request<UserOption[]>(
+      `/api/users/search?q=${encodeURIComponent(q)}${developerOnly ? "&developer_only=true" : ""}`,
+    ),
+
+  transferOwner: (key: string, userId: number) =>
+    request<DashboardDetail>(`/api/dashboards/${key}/transfer-owner`, {
+      method: "POST",
+      body: JSON.stringify({ user_id: userId }),
+    }),
 
   getVisibility: (key: string) => request<VisibilityInfo>(`/api/dashboards/${key}/visibility`),
 

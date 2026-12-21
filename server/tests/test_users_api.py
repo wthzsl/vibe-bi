@@ -53,3 +53,21 @@ async def test_search_users_requires_developer_or_admin(client: AsyncClient, mak
     viewer = await make_user("viewer_picker", "viewer")
     resp = await client.get("/api/users/search", params={"q": "示例"}, headers=_h(viewer))
     assert resp.status_code == 403
+
+
+async def test_search_users_developer_only_filters_candidates(
+    client: AsyncClient, make_user
+) -> None:
+    dev = await make_user("picker_dev", "developer")
+    admin = await make_user("picker_admin", "admin")
+    viewer = await make_user("picker_viewer", "viewer")
+
+    resp = await client.get(
+        "/api/users/search",
+        params={"q": "", "developer_only": "true"},
+        headers=_h(dev),
+    )
+    assert resp.status_code == 200
+    ids = {item["id"] for item in resp.json()}
+    assert {dev.id, admin.id} <= ids
+    assert viewer.id not in ids
