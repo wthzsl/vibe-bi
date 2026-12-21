@@ -69,9 +69,12 @@ async def upload_asset(
             detail="；".join(violations),
         )
 
-    version = await svc.create_version(
-        db, dashboard, payload.manifest, user, payload.note, asset_html=payload.html
-    )
+    try:
+        version = await svc.create_version(
+            db, dashboard, payload.manifest, user, payload.note, asset_html=payload.html
+        )
+    except svc.DashboardNameConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
     db.add(
         AuditLog(
             user_id=user.id,

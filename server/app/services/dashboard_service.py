@@ -30,6 +30,21 @@ class DashboardConfigError(ValueError):
     """配置不合法，对外 400。"""
 
 
+class DashboardNameConflictError(DashboardConfigError):
+    """报表名称已被未删除的报表占用，对外 409。"""
+
+
+async def ensure_name_available(
+    db: AsyncSession, name: str, *, exclude_id: int | None = None
+) -> None:
+    """报表名称唯一：已删除（archived）的不算在内。"""
+    stmt = select(Dashboard.id).where(Dashboard.name == name, Dashboard.status != "archived")
+    if exclude_id is not None:
+        stmt = stmt.where(Dashboard.id != exclude_id)
+    if await db.scalar(stmt) is not None:
+        raise DashboardNameConflictError(f"报表名称「{name}」已存在，请换一个名称")
+
+
 def validate_config(config: DashboardConfig) -> None:
     """保存期校验：每条 SQL 通过模板校验（表/列权限由 Doris 只读账号负责）。"""
     fields = {rf.field for rf in config.row_filters}
@@ -143,6 +158,7 @@ async def create_version(
             DashboardVersion.dashboard_id == dashboard.id
         )
     )
+    await ensure_name_available(db, config.name or dashboard.name, exclude_id=dashboard.id)
     version = DashboardVersion(
         dashboard_id=dashboard.id,
         version=(max_version or 0) + 1,
@@ -210,6 +226,8 @@ async def set_status(
     if status in {"active", "offline"} and dashboard.current_version_id is None:
         raise DashboardConfigError("报表还没有保存版本，请先保存版本再上线/下线")
     previous = dashboard.status
+    if previous == "archived" and status != "archived":
+        await ensure_name_available(db, dashboard.name, exclude_id=dashboard.id)
     dashboard.status = status
     db.add(
         AuditLog(

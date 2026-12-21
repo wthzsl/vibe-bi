@@ -469,6 +469,52 @@ async def test_owner_transfer_permissions_and_target_checks(
     assert resp.json()["owner_id"] == other_dev.id
 
 
+async def test_dashboard_name_unique_excluding_archived(
+    wired: AsyncClient, make_user
+) -> None:
+    from app.core.security import create_access_token
+
+    owner = await make_user("author_n1", "developer")
+    other = await make_user("author_n2", "developer")
+    token = create_access_token(owner.id)
+    other_token = create_access_token(other.id)
+    await _create(wired, owner, token, key="sales_n1")
+
+    # 不同 report_key 但同名：409
+    dup = await _create(wired, other, other_token, key="sales_n2")
+    assert dup["status"] == 409
+    assert "已存在" in dup["body"]["detail"]
+
+    # 改名（保存新版本时带 name）撞名：409
+    renamed = CONFIG | {"name": "销售报表"}
+    other_created = await _create(
+        wired, other, other_token, key="sales_n3", config=CONFIG | {"name": "另一张报表"}
+    )
+    assert other_created["status"] == 201
+    conflict_save = await wired.put(
+        "/api/dashboards/sales_n3", json={"config": renamed}, headers=_h(other_token)
+    )
+    assert conflict_save.status_code == 409
+    # 保存配置名与自身一致不受影响
+    same_save = await wired.put(
+        "/api/dashboards/sales_n1", json={"config": CONFIG}, headers=_h(token)
+    )
+    assert same_save.status_code == 200
+
+    # 原报表删除（archived）后名称释放，可重新使用
+    await wired.patch(
+        "/api/dashboards/sales_n1/status", json={"status": "archived"}, headers=_h(token)
+    )
+    reused = await _create(wired, other, other_token, key="sales_n4")
+    assert reused["status"] == 201
+
+    # 恢复已删除报表时名称已被占用：409
+    restore = await wired.patch(
+        "/api/dashboards/sales_n1/status", json={"status": "offline"}, headers=_h(token)
+    )
+    assert restore.status_code == 409
+
+
 async def test_share_requires_online_and_rejects_real_mode(
     wired: AsyncClient, make_user, db_session
 ) -> None:

@@ -62,9 +62,9 @@ async def _seed_assets(db_session) -> None:
     await db_session.commit()
 
 
-def _config(table: str, models: list[str] | None = None) -> dict:
+def _config(table: str, models: list[str] | None = None, name: str = "示例报表") -> dict:
     return {
-        "name": "示例报表",
+        "name": name,
         "models": models if models is not None else [table],
         "queries": {"q1": {"sql": f"SELECT * FROM {table}", "params": []}},
     }
@@ -306,7 +306,7 @@ async def test_dashboard_save_checks_tag_scope(
         json={
             "report_key": "example_qua_report",
             "name": "质量示例报表",
-            "config": _config("ads.example_qua"),
+            "config": _config("ads.example_qua", name="质量示例报表"),
         },
         headers=_h(create_access_token(admin.id)),
     )

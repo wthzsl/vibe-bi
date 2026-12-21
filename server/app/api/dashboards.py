@@ -114,6 +114,10 @@ async def create_dashboard(
     if payload.config is not None:
         _validate(payload.config)
         await _validate_scope(db, payload.config, user)
+    try:
+        await svc.ensure_name_available(db, payload.config.name if payload.config else payload.name)
+    except svc.DashboardNameConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
 
     dashboard = Dashboard(
         report_key=payload.report_key,
@@ -291,7 +295,10 @@ async def save_dashboard(
     _validate(payload.config)
     await _validate_scope(db, payload.config, user)
 
-    version = await svc.create_version(db, dashboard, payload.config, user, payload.note)
+    try:
+        version = await svc.create_version(db, dashboard, payload.config, user, payload.note)
+    except svc.DashboardNameConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
     db.add(
         AuditLog(
             user_id=user.id,
@@ -364,9 +371,12 @@ async def rollback_dashboard(
 
     config = DashboardConfig.model_validate(json.loads(target.config_json))
     note = payload.note or f"rollback to v{target.version}"
-    version = await svc.create_version(
-        db, dashboard, config, user, note, asset_html=target.asset_html
-    )
+    try:
+        version = await svc.create_version(
+            db, dashboard, config, user, note, asset_html=target.asset_html
+        )
+    except svc.DashboardNameConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
     db.add(
         AuditLog(
             user_id=user.id,
@@ -400,6 +410,8 @@ async def update_status(
     dashboard, _ = await _get_owned(db, report_key, user)
     try:
         await svc.set_status(db, dashboard, payload.status, user, payload.note)
+    except svc.DashboardNameConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from None
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
