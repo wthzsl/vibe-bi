@@ -1,6 +1,6 @@
 # Vibe-BI
 
-**AI-native BI for the data warehouse.** AI agents author dashboards as self-contained HTML assets. The platform governs SQL, row-level access, versioning and audit.
+**AI-native BI for the data warehouse — with no drag-and-drop designer.** AI agents author dashboards as self-contained HTML assets. The platform governs SQL, row-level access, versioning and audit, so what the AI produces can be reviewed, rolled back and shipped.
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -14,12 +14,13 @@
 
 ## Why Vibe-BI
 
-BI teams spend most of their time on the same loop: take a requirement, write SQL, assemble a chart, hand it over, then repeat for every tweak. Vibe-BI changes who does the building — and keeps the guardrails where they matter.
+BI teams spend most of their time on the same loop: take a requirement, write SQL, drag widgets in a designer, assemble a chart, hand it over, then repeat for every tweak. Vibe-BI changes who does the building — and drops the drag-and-drop designer entirely: dashboards are written as code assets by AI, with the guardrails enforced by the platform.
 
-- **AI builds, the platform governs.** A developer describes a dashboard to an AI agent (Qoder, Claude, or any MCP client). The agent writes two files — a data contract (`asset.json`) and a self-contained `index.html` — straight into the platform workspace. The platform validates, previews, publishes and serves it.
+- **No designer, no layout ceiling.** A developer describes a dashboard to an AI agent (Qoder, Claude, or any MCP client). The agent writes two files — a data contract (`asset.json`) and a self-contained `index.html` — straight into the platform workspace. No widget library to learn: any layout or interaction (detail tables, merged cells, custom visuals) is just code.
+- **AI builds, the platform governs.** Validation, sandboxed preview, publishing, versioning and rollback are all handled by the platform; generated output passes through them before reaching production.
 - **SQL never leaves the server.** The browser only sends a dashboard ID, query ID and parameters. SQL lives on the platform side and is executed by the gateway. Table-level access is bounded by a read-only warehouse account.
 - **Access control down to the row.** Dashboards filter every query by the viewer's role and attributes (e.g. department), so each business user sees only the slice they are entitled to.
-- **Dashboards are assets, not screenshots.** Every dashboard is versioned, can be published, rolled back, shared by link and audited like any other production artifact.
+- **Dashboards are assets, not screenshots.** Every dashboard is versioned, can be published, rolled back, shared by link and audited like any other production artifact — every AI-generated change is traceable and reversible.
 
 ## How it works
 
