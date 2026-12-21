@@ -36,13 +36,24 @@ def _extract_tables(sql: str) -> set[str]:
 
 
 class QueryDef(BaseModel):
-    """一条受控查询：SQL 模板 + 声明的参数 + 缓存时长。"""
+    """一条受控查询：SQL 模板 + 声明的参数 + 缓存时长 + 绑定的数据连接。"""
 
     model_config = ConfigDict(extra="forbid")
 
     sql: str = Field(min_length=5, max_length=20000)
     params: list[str] = Field(default_factory=list)
     cache_ttl: int = Field(default=60, ge=0, le=3600)
+    # 数据连接名（如 doris / oracle_erp）；不填走平台默认连接
+    connection: str | None = Field(default=None, max_length=32)
+
+    @field_validator("connection")
+    @classmethod
+    def _check_connection(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not IDENTIFIER.match(value):
+            raise ValueError(f"connection 必须是数据连接名（小写字母/数字/下划线）: {value}")
+        return value
 
 
 class RowFilterDef(BaseModel):

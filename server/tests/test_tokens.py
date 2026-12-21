@@ -33,7 +33,7 @@ async def _developer(client: AsyncClient, make_user, username: str, key: str) ->
     session = create_access_token(owner.id)
     resp = await client.post(
         "/api/dashboards",
-        json={"report_key": key, "name": "令牌测试看板"},
+        json={"report_key": key, "name": f"令牌测试看板-{key}"},
         headers=_h(session),
     )
     assert resp.status_code == 201

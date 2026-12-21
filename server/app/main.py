@@ -9,6 +9,7 @@ from app.api import (
     admin,
     assets,
     auth,
+    connections,
     dashboards,
     dev,
     query,
@@ -22,6 +23,7 @@ from app.core.config import cors_origin_list, get_settings
 from app.core.db import SessionLocal
 from app.core.seed import ensure_dev_admin, ensure_seed_roles, ensure_single_role
 from app.mcp_gateway import mount_mcp
+from app.services.connections import ensure_default_connection
 
 
 @asynccontextmanager
@@ -39,6 +41,7 @@ async def lifespan(app: FastAPI):
                         f"开发管理员 {settings.dev_admin_username} 尚未设置密码，无法登录"
                     )
             await ensure_single_role(db)
+            await ensure_default_connection(db, settings)
     except Exception as exc:  # noqa: BLE001 - 启动阶段记录后继续
         print(f"[WARN] 角色种子写入失败（请确认已执行 alembic upgrade head）: {exc}")
     # MCP 走无状态 Streamable HTTP，会话管理器仍要在进程生命周期内运行
@@ -68,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(users.router)
     app.include_router(tokens.router)
     app.include_router(admin.router)
+    app.include_router(connections.router)
     app.include_router(sso_diag.router)
     app.include_router(dashboards.router)
     app.include_router(shares.router)

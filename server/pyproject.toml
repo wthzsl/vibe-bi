@@ -18,6 +18,10 @@ dependencies = [
     "mcp>=2.3",
     # SQL 语法树解析：提取 SQL 引用的真实表，做业务域数据权限校验
     "sqlglot>=30",
+    # Oracle 数据连接驱动（thin 模式，免装 Instant Client）
+    "oracledb>=2.0",
+    # 数据连接密码落库加密（Fernet）
+    "cryptography>=43",
 ]
 
 [project.optional-dependencies]
@@ -42,4 +46,5 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "doris: 需要真实 Doris 连接的测试（默认跳过需显式启用）",
+    "oracle: 需要真实 Oracle 连接的测试（默认跳过需显式启用）",
 ]

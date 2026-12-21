@@ -8,7 +8,7 @@
 
 工具清单：
 - 工作区：list_reports / create_report / list_files / read_file / write_file
-- 取数开发：list_tables / describe_table / run_query（实时查 Doris 元数据与试跑 SQL）
+- 取数开发：list_connections / list_tables / describe_table / run_query（实时查数据连接元数据与试跑 SQL）
 - 保存链：save_version（复用平台校验与审计；已上线报表保存即替换线上版本，新报表保存后仍下线）
 - 预览：preview_url（草稿 + 样例数据，浏览器直接打开）
 """
@@ -106,26 +106,51 @@ def create_server() -> MCPServer:
         )
 
     @mcp.tool()
-    def list_tables(ctx: Context, database: str | None = None, keyword: str | None = None) -> dict:
-        """列出 Doris 可访问的表（库名.表名 + 表注释）。
+    def list_connections(ctx: Context) -> dict:
+        """列出可用的数据连接（名称/类型/默认库）：报表 SQL 的 connection 字段填其中的 name。
 
-        database 只看某个库（如 dwd）；keyword 按表名模糊搜索。找取数表时先用它。
+        不传 connection 的查询走默认连接；Doris 与 Oracle 连接并存时先用它确认连接名。
         """
-        params = {k: v for k, v in {"database": database, "keyword": keyword}.items() if v}
+        return _request(ctx, "GET", "/api/dev/connections")
+
+    @mcp.tool()
+    def list_tables(
+        ctx: Context,
+        database: str | None = None,
+        keyword: str | None = None,
+        connection: str | None = None,
+    ) -> dict:
+        """列出某数据连接里可访问的表（库名.表名 + 表注释）。
+
+        connection 为连接名（不传走默认连接）；database 只看某个库/模式（如 dwd）；
+        keyword 按表名模糊搜索。找取数表时先用它。
+        """
+        params = {
+            k: v
+            for k, v in {"database": database, "keyword": keyword, "connection": connection}.items()
+            if v
+        }
         return _request(ctx, "GET", "/api/dev/tables", params=params)
 
     @mcp.tool()
-    def describe_table(ctx: Context, table: str) -> dict:
-        """查看表字段（名称/类型/是否可空/字段注释），table 写成 库名.表名。"""
-        return _request(ctx, "GET", f"/api/dev/tables/{table}/columns")
+    def describe_table(ctx: Context, table: str, connection: str | None = None) -> dict:
+        """查看表字段（名称/类型/是否可空/字段注释），table 写成 库名.表名（Oracle 为 模式.表）。"""
+        params = {"connection": connection} if connection else None
+        return _request(ctx, "GET", f"/api/dev/tables/{table}/columns", params=params)
 
     @mcp.tool()
-    def run_query(ctx: Context, sql: str, limit: int = 200) -> dict:
-        """试跑一条只读 SQL（单条、禁 DML/DDL、强制 LIMIT），返回列与行。
+    def run_query(
+        ctx: Context, sql: str, limit: int = 200, connection: str | None = None
+    ) -> dict:
+        """试跑一条只读 SQL（单条、禁 DML/DDL、强制分页），返回列与行。
 
-        用于开发时确认表结构、口径与样例数据；真实权限由 Doris 只读账号决定。
+        connection 为连接名（不传走默认连接）；SQL 语法按连接类型适配
+        （Doris 用 LIMIT，Oracle 用 FETCH FIRST）。真实权限由数据连接只读账号决定。
         """
-        return _request(ctx, "POST", "/api/dev/query", {"sql": sql, "limit": limit})
+        body: dict = {"sql": sql, "limit": limit}
+        if connection:
+            body["connection"] = connection
+        return _request(ctx, "POST", "/api/dev/query", body)
 
     @mcp.tool()
     def save_version(ctx: Context, report_key: str, note: str | None = None) -> dict:

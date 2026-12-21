@@ -140,6 +140,42 @@ vi.mock("./api", () => {
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
     adminAssetTags: vi.fn(async () => ["核心指标", "财务"]),
+    adminConnections: vi.fn(async () => ({
+      items: [
+        {
+          id: 1,
+          name: "doris",
+          type: "doris" as const,
+          host: "127.0.0.1",
+          port: 9030,
+          database: "dw",
+          username: "readonly",
+          is_default: true,
+          enabled: true,
+          has_password: true,
+          created_at: null,
+          updated_at: null,
+        },
+      ],
+      total: 1,
+    })),
+    adminCreateConnection: vi.fn(async () => ({
+      id: 2,
+      name: "ora_hr",
+      type: "oracle" as const,
+      host: "127.0.0.1",
+      port: 1521,
+      database: "ORCLPDB1",
+      username: "readonly",
+      is_default: false,
+      enabled: true,
+      has_password: true,
+      created_at: null,
+      updated_at: null,
+    })),
+    adminUpdateConnection: vi.fn(async () => undefined),
+    adminDeleteConnection: vi.fn(async () => undefined),
+    adminTestConnection: vi.fn(async () => ({ ok: true, message: "连接成功" })),
     adminDataAssets: vi.fn(async () => ({
       items: [],
       total: 0,
@@ -888,6 +924,48 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /同步表清单/ }));
     await waitFor(() => expect(api.adminSyncDataAssets).toHaveBeenCalled());
+  }, 60000);
+
+  it("管理页数据连接页签展示连接、新建并测试连接", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "数据连接" }, { timeout: 15000 }));
+    expect(await screen.findByText("127.0.0.1:9030", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByText("doris")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /新建连接/ }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "连接名" }), {
+      target: { value: "ora_new" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "主机地址" }), {
+      target: { value: "10.0.0.8" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "数据库名" }), {
+      target: { value: "dw2" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "用户名" }), {
+      target: { value: "readonly" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.adminCreateConnection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "ora_new",
+          type: "doris",
+          host: "10.0.0.8",
+          database: "dw2",
+          username: "readonly",
+          port: 9030,
+          enabled: true,
+        }),
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
+    await waitFor(() => expect(api.adminTestConnection).toHaveBeenCalledWith(1));
   }, 60000);
 
   it("管理页删除账号要先过二次确认", async () => {

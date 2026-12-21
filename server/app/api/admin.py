@@ -38,7 +38,7 @@ from app.schemas.user import (
     UpdateUserRequest,
     UserListItem,
 )
-from app.services import data_assets
+from app.services import connections, data_assets
 from app.services.gateway import QueryExecutor, get_gateway
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -700,6 +700,7 @@ async def update_attributes(
 
 
 class AssetTableRef(BaseModel):
+    connection: str = "doris"
     database: str
     table: str
 
@@ -737,14 +738,16 @@ async def list_asset_tags(
 @router.get("/data-assets")
 async def list_data_assets(
     keyword: str | None = Query(default=None, max_length=128),
+    connection: str | None = Query(default=None, max_length=32, description="只看某个数据连接"),
     include_inactive: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_only),
 ) -> dict:
-    """数据资产清单：按关键字筛选。"""
-    assets = (
-        await db.scalars(select(DataAsset).order_by(DataAsset.database_name, DataAsset.table_name))
-    ).all()
+    """数据资产清单：按连接与关键字筛选。"""
+    stmt = select(DataAsset).order_by(DataAsset.database_name, DataAsset.table_name)
+    if connection:
+        stmt = stmt.where(DataAsset.datasource == connection)
+    assets = (await db.scalars(stmt)).all()
     kw = (keyword or "").strip().lower()
     items: list[dict] = []
     for asset in assets:
@@ -761,18 +764,25 @@ async def list_data_assets(
 
 @router.post("/data-assets/sync")
 async def sync_data_assets(
+    connection: str | None = Query(
+        default=None, max_length=32, description="数据连接名，不传走默认"
+    ),
     db: AsyncSession = Depends(get_db),
     gateway: QueryExecutor = Depends(get_gateway),
     operator: User = Depends(admin_only),
 ) -> dict:
-    """从 Doris 同步表清单：只增改表信息，不动已有标签；消失的表标失效。"""
+    """从指定数据连接同步表清单：只增改表信息，不动已有标签；消失的表标失效。"""
     try:
-        result = await data_assets.sync_assets(db, gateway)
+        config = await connections.resolve(db, connection)
+    except connections.ConnectionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+    try:
+        result = await data_assets.sync_assets(db, gateway, config)
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="元数据查询超时"
         ) from None
-    except Exception as exc:  # noqa: BLE001 - Doris 错误统一转 502
+    except Exception as exc:  # noqa: BLE001 - 数据库错误统一转 502
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"同步表清单失败：{exc}"
         ) from None
@@ -780,7 +790,7 @@ async def sync_data_assets(
         AuditLog(
             user_id=operator.id,
             action="data_asset.sync",
-            target="doris",
+            target=config.name,
             detail=json.dumps(result, ensure_ascii=False),
         )
     )
@@ -803,6 +813,7 @@ async def update_asset_tags(
     for ref in payload.tables:
         asset = await db.scalar(
             select(DataAsset).where(
+                DataAsset.datasource == ref.connection,
                 func.lower(DataAsset.database_name) == ref.database.strip().lower(),
                 func.lower(DataAsset.table_name) == ref.table.strip().lower(),
             )

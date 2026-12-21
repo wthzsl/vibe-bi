@@ -1,10 +1,14 @@
-"""SQL 校验与编译：黑名单、多语句阻断、强制 LIMIT、行级过滤注入。
+"""SQL 校验与编译：黑名单、多语句阻断、分页改写、行级过滤注入（按数据库方言分支）。
+
+方言（dialect）：
+- mysql（Doris）：分页尾部 LIMIT n；绑定占位符 %s
+- oracle：分页尾部 FETCH FIRST n ROWS ONLY（12c+）；绑定占位符 :1, :2（按参数顺序编号）
 
 安全原则：
 - 浏览器永不接触 SQL；SQL 来自平台托管的报表配置
-- 表级权限交给 Doris 只读账号本身（库内存不存在、授没授权由账号决定）
+- 表级权限交给数据连接的只读账号本身（库里有没有、授没授权由账号决定）
 - DML/DDL 关键字一律拒绝
-- 行级过滤使用参数化绑定（%s），禁止字符串拼接
+- 行级过滤使用参数化绑定，禁止字符串拼接
 - 用户未配置行级属性时按全部数据处理（当前平台未启用数据权限）
 """
 
@@ -21,6 +25,9 @@ TABLE_REF = re.compile(r"\b(?:from|join)\s+([`\"\w][`\"\w.]*)", re.IGNORECASE)
 ROW_FILTER_PLACEHOLDER = re.compile(r"\{\{\s*row_filter:(\w+)\s*\}\}")
 PARAM_PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 LIMIT_TAIL = re.compile(r"\blimit\s+(\d+)\s*$", re.IGNORECASE)
+ORACLE_FETCH_TAIL = re.compile(
+    r"\bfetch\s+(?:first|next)\s+(\d+)\s+rows?\s+only\s*$", re.IGNORECASE
+)
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -51,13 +58,34 @@ def _check_single_statement(sql: str) -> None:
         raise QueryValidationError("禁止多语句执行")
 
 
-def _enforce_limit(sql: str, limit: int) -> str:
+def _enforce_limit(sql: str, limit: int, dialect: str = "mysql") -> str:
+    if dialect == "oracle":
+        tail = ORACLE_FETCH_TAIL.search(sql)
+        if tail is None:
+            return f"{sql} FETCH FIRST {limit} ROWS ONLY"
+        if int(tail.group(1)) > limit:
+            return sql[: tail.start(1)] + str(limit) + sql[tail.end(1) :]
+        return sql
     tail = LIMIT_TAIL.search(sql)
     if tail is None:
         return f"{sql} LIMIT {limit}"
     if int(tail.group(1)) > limit:
         return sql[: tail.start(1)] + str(limit)
     return sql
+
+
+class _ParamSink:
+    """按方言生成绑定占位符并按顺序收集参数值。"""
+
+    def __init__(self, dialect: str = "mysql") -> None:
+        self.dialect = dialect
+        self.values: list = []
+
+    def add(self, value: object) -> str:
+        self.values.append(value)
+        if self.dialect == "oracle":
+            return f":{len(self.values)}"
+        return "%s"
 
 
 def _attr_key(source: str) -> str:
@@ -69,8 +97,9 @@ def _inject_row_filters(
     sql: str,
     row_filters: list[dict],
     user_attrs: dict[str, str],
+    sink: _ParamSink,
     bypass: bool = False,
-) -> tuple[str, list]:
+) -> str:
     """把 {{row_filter:field}} 替换为参数化 IN 条件。
 
     - 属性值 ALL 或缺省表示豁免（替换 1=1）；当前平台未启用数据权限
@@ -78,7 +107,6 @@ def _inject_row_filters(
     - bypass=True 时整体豁免：开发者/分享链接按全量数据取数
     """
     by_field = {rf["field"]: rf for rf in row_filters}
-    bound: list = []
 
     def replace(match: re.Match) -> str:
         field = match.group(1)
@@ -95,16 +123,13 @@ def _inject_row_filters(
             return "1=1"
 
         values = [v.strip() for v in str(value).split(",") if v.strip()]
-        bound.extend(values)
-        placeholders = ", ".join(["%s"] * len(values))
+        placeholders = ", ".join(sink.add(v) for v in values)
         return f"{field} IN ({placeholders})"
 
-    return ROW_FILTER_PLACEHOLDER.sub(replace, sql), bound
+    return ROW_FILTER_PLACEHOLDER.sub(replace, sql)
 
 
-def _bind_params(sql: str, params: dict) -> tuple[str, list]:
-    bound: list = []
-
+def _bind_params(sql: str, params: dict, sink: _ParamSink) -> str:
     def replace(match: re.Match) -> str:
         key = match.group(1)
         if key not in params:
@@ -112,10 +137,9 @@ def _bind_params(sql: str, params: dict) -> tuple[str, list]:
         value = params[key]
         if isinstance(value, (dict, list)):
             raise QueryValidationError(f"参数类型不支持: {key}")
-        bound.append(value)
-        return "%s"
+        return sink.add(value)
 
-    return PARAM_PLACEHOLDER.sub(replace, sql), bound
+    return PARAM_PLACEHOLDER.sub(replace, sql)
 
 
 def compile_query(
@@ -126,39 +150,40 @@ def compile_query(
     limit: int = 5000,
     *,
     bypass_row_filters: bool = False,
+    dialect: str = "mysql",
 ) -> CompiledQuery:
     """把报表配置中的 SQL 模板编译为可执行 SQL + 参数。
 
-    流程：去注释 → 行级过滤注入 → 参数绑定 → 关键字黑名单 → 单语句 → 强制 LIMIT。
+    流程：去注释 → 行级过滤注入 → 参数绑定 → 关键字黑名单 → 单语句 → 强制分页。
     bypass_row_filters 供分享链接使用：开发者权限即全部数据，行级占位符一律按 1=1 处理。
+    dialect 由数据连接类型决定（mysql=Doris，oracle=Oracle 12c+）。
     """
     sql = strip_comments(sql_template).strip()
     if not sql:
         raise QueryValidationError("SQL 为空")
 
-    sql, row_params = _inject_row_filters(
-        sql, row_filters or [], user_attrs, bypass=bypass_row_filters
-    )
-    sql, bound_params = _bind_params(sql, params)
+    sink = _ParamSink(dialect)
+    sql = _inject_row_filters(sql, row_filters or [], user_attrs, sink, bypass=bypass_row_filters)
+    sql = _bind_params(sql, params, sink)
 
     _check_blocked_keywords(sql)
     _check_single_statement(sql)
-    sql = _enforce_limit(sql, limit)
+    sql = _enforce_limit(sql, limit, dialect)
 
-    return CompiledQuery(sql=sql, params=tuple(row_params + bound_params))
+    return CompiledQuery(sql=sql, params=tuple(sink.values))
 
 
-def prepare_live_sql(sql_template: str, limit: int = 5000) -> str:
-    """开发通道的直接 SQL：去注释 → 关键字黑名单 → 单语句 → 强制 LIMIT。
+def prepare_live_sql(sql_template: str, limit: int = 5000, dialect: str = "mysql") -> str:
+    """开发通道的直接 SQL：去注释 → 关键字黑名单 → 单语句 → 强制分页。
 
-    与报表模板不同，这里没有行级过滤与参数占位符，权限完全交给 Doris 只读账号。
+    与报表模板不同，这里没有行级过滤与参数占位符，权限完全交给数据连接只读账号。
     """
     sql = strip_comments(sql_template).strip()
     if not sql:
         raise QueryValidationError("SQL 为空")
     _check_blocked_keywords(sql)
     _check_single_statement(sql)
-    return _enforce_limit(sql, limit)
+    return _enforce_limit(sql, limit, dialect)
 
 
 def validate_sql_template(

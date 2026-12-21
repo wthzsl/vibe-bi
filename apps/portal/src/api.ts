@@ -154,6 +154,34 @@ export interface DataAssetSyncResult {
   inactive: number;
 }
 
+// 数据连接：SQL 绑定到连接名；密码只写不读
+export interface DataConnectionItem {
+  id: number;
+  name: string;
+  type: "doris" | "oracle";
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  is_default: boolean;
+  enabled: boolean;
+  has_password: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DataConnectionPayload {
+  name?: string;
+  type?: "doris" | "oracle";
+  host: string;
+  port?: number;
+  database: string;
+  username: string;
+  password?: string;
+  is_default: boolean;
+  enabled: boolean;
+}
+
 export interface AuditItem {
   id: number;
   user_id: number | null;
@@ -387,13 +415,39 @@ export const api = {
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
   adminAssetTags: () => request<string[]>("/api/admin/asset-tags"),
-  adminDataAssets: (params: { keyword?: string; include_inactive?: boolean } = {}) =>
+  adminConnections: () =>
+    request<{ items: DataConnectionItem[]; total: number }>("/api/admin/connections"),
+  adminCreateConnection: (payload: DataConnectionPayload) =>
+    request<DataConnectionItem>("/api/admin/connections", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateConnection: (id: number, payload: Omit<DataConnectionPayload, "name" | "type">) =>
+    request<DataConnectionItem>(`/api/admin/connections/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteConnection: (id: number) =>
+    request<void>(`/api/admin/connections/${id}`, { method: "DELETE" }),
+  adminTestConnection: (id: number) =>
+    request<{ ok: boolean; message: string }>(`/api/admin/connections/${id}/test`, {
+      method: "POST",
+    }),
+  adminDataAssets: (
+    params: { keyword?: string; include_inactive?: boolean; connection?: string } = {},
+  ) =>
     request<{ items: DataAssetItem[]; total: number }>(
       `/api/admin/data-assets?${auditQueryString(params)}`,
     ),
-  adminSyncDataAssets: () =>
-    request<DataAssetSyncResult>("/api/admin/data-assets/sync", { method: "POST" }),
-  adminUpdateAssetTags: (tables: { database: string; table: string }[], tags: string[]) =>
+  adminSyncDataAssets: (connection?: string) =>
+    request<DataAssetSyncResult>(
+      `/api/admin/data-assets/sync${connection ? `?${auditQueryString({ connection })}` : ""}`,
+      { method: "POST" },
+    ),
+  adminUpdateAssetTags: (
+    tables: { database: string; table: string; connection?: string }[],
+    tags: string[],
+  ) =>
     request<{ updated: number; tags: string[] }>("/api/admin/data-assets/tags", {
       method: "PUT",
       body: JSON.stringify({ tables, tags }),

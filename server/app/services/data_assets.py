@@ -18,23 +18,29 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlglot import exp
 
-from app.core.config import get_settings
 from app.models import DataAsset, User, UserAttribute
+from app.services.connections import ConnectionConfig, legacy_doris_config
+from app.services.db_metadata import EXCLUDED_SCHEMAS, fetch_tables
 from app.services.validator import PARAM_PLACEHOLDER, ROW_FILTER_PLACEHOLDER, strip_comments
 
 DATA_DOMAINS_ATTR = "data_domains"
 
-SYSTEM_SCHEMAS = ("information_schema", "mysql", "__internal_schema", "sys")
-# 非业务库（dbt 测试结果、基准、演示、临时库）不进入数据资产清单
-EXCLUDED_SCHEMAS = (
-    *SYSTEM_SCHEMAS,
-    "benchmark_db",
-    "test_failures",
-    "test_db",
-    "demo",
-    "mj_chat",
-    "tmp",
-)
+__all__ = [
+    "EXCLUDED_SCHEMAS",
+    "DataScopeError",
+    "TableParseError",
+    "assets_enabled",
+    "can_use_asset",
+    "check_sql_allowed",
+    "check_tables_allowed",
+    "extract_tables",
+    "fetch_assets",
+    "get_user_tag_scope",
+    "normalize_tags",
+    "normalize_user_tags",
+    "parse_tags",
+    "sync_assets",
+]
 
 
 class DataScopeError(ValueError):
@@ -77,17 +83,20 @@ def normalize_user_tags(value: str | None) -> str:
     return "ALL" if not deduped else ",".join(deduped)
 
 
-def extract_tables(sql_template: str, default_database: str) -> list[tuple[str, str]]:
+def extract_tables(
+    sql_template: str, default_database: str, dialect: str = "doris"
+) -> list[tuple[str, str]]:
     """解析 SQL 引用的真实表，返回小写归一、去重后的 (库, 表) 列表。
 
     - 占位符先替换成可解析的字面量；CTE 名称不算真实表
-    - 不带库前缀的表按默认库补齐
+    - 不带库前缀的表按默认库/模式补齐（由连接类型决定）
+    - dialect 按连接类型传入：doris / oracle
     """
     sql = strip_comments(sql_template)
     sql = ROW_FILTER_PLACEHOLDER.sub("1=1", sql)
     sql = PARAM_PLACEHOLDER.sub("'x'", sql)
     try:
-        tree = sqlglot.parse_one(sql, read="doris")
+        tree = sqlglot.parse_one(sql, read=dialect)
     except Exception as exc:  # noqa: BLE001 - 解析器异常类型多，统一转业务错误
         raise TableParseError(f"SQL 无法解析，无法校验数据权限：{exc}") from exc
     if tree is None:
@@ -138,9 +147,9 @@ async def get_user_tag_scope(
 
 
 async def fetch_assets(
-    db: AsyncSession, tables: list[tuple[str, str]]
+    db: AsyncSession, tables: list[tuple[str, str]], connection_name: str = "doris"
 ) -> dict[tuple[str, str], DataAsset]:
-    """按小写 (库, 表) 批量取资产记录。"""
+    """按数据连接名 + 小写 (库, 表) 批量取资产记录。"""
     if not tables:
         return {}
     databases = {db_name for db_name, _ in tables}
@@ -148,6 +157,7 @@ async def fetch_assets(
     rows = (
         await db.scalars(
             select(DataAsset).where(
+                DataAsset.datasource == connection_name,
                 func.lower(DataAsset.database_name).in_(databases),
                 func.lower(DataAsset.table_name).in_(names),
             )
@@ -182,6 +192,7 @@ async def check_tables_allowed(
     user: User,
     role_codes: set[str] | frozenset[str],
     tables: list[tuple[str, str]],
+    connection_name: str = "doris",
 ) -> None:
     """校验这些表都带当前账号可访问的标签，越权抛 DataScopeError。"""
     if not tables:
@@ -189,7 +200,7 @@ async def check_tables_allowed(
     scope = await get_user_tag_scope(db, user, role_codes)
     if scope is None or not await assets_enabled(db):
         return
-    assets = await fetch_assets(db, tables)
+    assets = await fetch_assets(db, tables, connection_name=connection_name)
     for db_name, table_name in tables:
         asset = assets.get((db_name, table_name))
         if not can_use_asset(scope, asset):
@@ -201,46 +212,47 @@ async def check_sql_allowed(
     user: User,
     role_codes: set[str] | frozenset[str],
     sql_template: str,
+    connection: ConnectionConfig | None = None,
 ) -> None:
     """解析 SQL 引用的表并校验标签权限。SQL 无法解析抛 TableParseError。"""
     if "admin" in role_codes or not await assets_enabled(db):
         return
-    tables = extract_tables(sql_template, get_settings().doris_database)
-    await check_tables_allowed(db, user, role_codes, tables)
+    config = connection or legacy_doris_config()
+    tables = extract_tables(sql_template, config.default_schema, config.parse_dialect)
+    await check_tables_allowed(db, user, role_codes, tables, connection_name=config.name)
 
 
-async def sync_assets(db: AsyncSession, gateway) -> dict[str, int]:
-    """从 Doris 同步表清单：新表插入（无标签）、已有表刷新注释、Doris 里消失的表标失效。"""
-    placeholders = ", ".join(["%s"] * len(EXCLUDED_SCHEMAS))
-    sql = (
-        "SELECT table_schema, table_name, table_comment "
-        "FROM information_schema.tables "
-        f"WHERE table_schema NOT IN ({placeholders})"
-    )
-    _, rows = await gateway.execute(sql, tuple(EXCLUDED_SCHEMAS))
+async def sync_assets(
+    db: AsyncSession, gateway, connection: ConnectionConfig | None = None
+) -> dict[str, int]:
+    """同步表清单：新表插入（无标签）、已有表刷新注释、库里消失的表标失效（按连接隔离）。"""
+    config = connection or legacy_doris_config()
+    rows = await fetch_tables(gateway, config)
 
     existing = {
         (asset.database_name.lower(), asset.table_name.lower()): asset
-        for asset in (await db.scalars(select(DataAsset))).all()
+        for asset in (
+            await db.scalars(select(DataAsset).where(DataAsset.datasource == config.name))
+        ).all()
     }
     now = datetime.now(UTC).replace(tzinfo=None)
     seen: set[tuple[str, str]] = set()
     added = updated = 0
     for row in rows:
-        db_name = str(row.get("table_schema") or "").strip()
-        table_name = str(row.get("table_name") or "").strip()
+        db_name = str(row.get("database") or "").strip()
+        table_name = str(row.get("table") or "").strip()
         if not db_name or not table_name:
             continue
         key = (db_name.lower(), table_name.lower())
         if key in seen:
             continue
         seen.add(key)
-        comment = str(row.get("table_comment") or "")
+        comment = str(row.get("comment") or "")
         asset = existing.get(key)
         if asset is None:
             db.add(
                 DataAsset(
-                    datasource="doris",
+                    datasource=config.name,
                     database_name=db_name,
                     table_name=table_name,
                     comment=comment,

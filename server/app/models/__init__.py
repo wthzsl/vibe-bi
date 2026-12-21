@@ -2,6 +2,7 @@
 
 from app.models.audit import AuditLog
 from app.models.base import Base
+from app.models.connection import DataConnection
 from app.models.dashboard import (
     Dashboard,
     DashboardVersion,
@@ -36,6 +37,7 @@ __all__ = [
     "GroupAttribute",
     "Department",
     "DataAsset",
+    "DataConnection",
     "Favorite",
     "Folder",
     "AuditLog",

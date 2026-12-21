@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-secret-change-me-0123456789abcdef0123456789abcdef"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 120
+    # 数据连接密码加密密钥；留空时从 JWT_SECRET 派生，单独配置可避免换 JWT 密钥后已存密码解不开
+    connection_secret: str = ""
 
     # 登录方式：逗号分隔，local（工号密码）/ wecom（企业微信）
     auth_providers: str = "local"

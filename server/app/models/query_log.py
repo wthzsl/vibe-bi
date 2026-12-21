@@ -17,6 +17,8 @@ class QueryLog(Base):
     user_id: Mapped[int] = mapped_column(index=True)
     report_id: Mapped[str] = mapped_column(String(128), index=True)
     query_id: Mapped[str] = mapped_column(String(128))
+    # 执行该查询的数据连接名
+    connection: Mapped[str] = mapped_column(String(32), default="doris", server_default="doris")
     # 编译后的 SQL（已注入行级过滤，参数化占位）
     sql_text: Mapped[str] = mapped_column(Text)
     row_count: Mapped[int] = mapped_column(default=0)

@@ -58,6 +58,7 @@ async def upload_asset(
     try:
         svc.validate_config(payload.manifest)
         roles = await get_user_role_codes(db, user.id)
+        await svc.validate_config_connections(db, payload.manifest)
         await svc.validate_config_scope(db, payload.manifest, user, roles)
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None

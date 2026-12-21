@@ -1,7 +1,7 @@
 """查询网关 API：浏览器只发 report_id/query_id/params，SQL 永不离开服务端。
 
-执行链路：登录校验 → 报表/查询存在性 → 用户属性 → 行级过滤注入 →
-黑名单/LIMIT 校验 → 缓存 → Doris 执行 → 审计。
+执行链路：登录校验 → 报表/查询存在性 → 解析数据连接 → 用户属性 → 行级过滤注入 →
+黑名单/分页改写（按连接方言）→ 缓存 → 连接对应数据库执行 → 审计。
 """
 
 from __future__ import annotations
@@ -22,9 +22,10 @@ from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
 from app.models import Dashboard, QueryLog, User
+from app.services import connections, data_assets
 from app.services import dashboard_service as dashboard_svc
-from app.services import data_assets
 from app.services.cache import TTLCache
+from app.services.connections import ConnectionConfig
 from app.services.dashboard_store import (
     DashboardNotFoundError,
     DashboardStore,
@@ -33,7 +34,7 @@ from app.services.dashboard_store import (
 )
 from app.services.gateway import QueryExecutor, get_gateway
 from app.services.user_attrs import load_user_attributes
-from app.services.validator import QueryValidationError, compile_query
+from app.services.validator import CompiledQuery, QueryValidationError, compile_query
 
 router = APIRouter(prefix="/api/query", tags=["query"])
 
@@ -77,6 +78,7 @@ async def _write_query_log(
     user_id: int,
     report_id: str,
     query_id: str,
+    connection: str,
     sql_text: str,
     row_count: int,
     duration_ms: int,
@@ -87,6 +89,7 @@ async def _write_query_log(
             user_id=user_id,
             report_id=report_id,
             query_id=query_id,
+            connection=connection,
             sql_text=sql_text,
             row_count=row_count,
             duration_ms=duration_ms,
@@ -105,8 +108,8 @@ async def _prepare(
     *,
     viewer_roles: set[str] | None = None,
     bypass_row_filters: bool = False,
-) -> tuple[dict, dict, object]:
-    """加载 manifest → 定位 query → 行级过滤注入 + LIMIT 编译。
+) -> tuple[dict, dict, CompiledQuery, ConnectionConfig]:
+    """加载 manifest → 定位 query → 解析数据连接 → 行级过滤注入 + 分页改写。
 
     查询与导出共用同一执行链路，权限只发生在这里（运行态）；
     limit 默认走交互查询护栅，导出时可放宽（export_limit）。
@@ -135,11 +138,18 @@ async def _prepare(
     if query_def is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="查询不存在")
 
+    try:
+        connection = await connections.resolve(db, query_def.get("connection"))
+    except connections.ConnectionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
+
     # 数据权限只约束开发者（试跑/草稿预览/预览）；查看者由报表可见范围管，分享链接不检查
     roles = viewer_roles or frozenset()
     if "developer" in roles:
         try:
-            await data_assets.check_sql_allowed(db, user, roles, query_def["sql"])
+            await data_assets.check_sql_allowed(
+                db, user, roles, query_def["sql"], connection=connection
+            )
         except data_assets.TableParseError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
         except data_assets.DataScopeError as exc:
@@ -156,10 +166,11 @@ async def _prepare(
             user_attrs=user_attrs,
             limit=limit if limit is not None else settings.query_limit,
             bypass_row_filters=bypass_row_filters,
+            dialect=connection.dialect,
         )
     except QueryValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
-    return config, query_def, compiled
+    return config, query_def, compiled, connection
 
 
 async def run_query_core(
@@ -172,13 +183,13 @@ async def run_query_core(
     viewer_roles: set[str] | None = None,
     bypass_row_filters: bool = False,
 ) -> QueryResponse:
-    """取数主链路：权限注入 → 缓存 → Doris → 审计；登录态与分享链接共用。
+    """取数主链路：权限注入 → 缓存 → 数据连接执行 → 审计；登录态与分享链接共用。
 
     viewer_roles 仅登录态传入，用于作者/管理员预览已下线报表；分享链接不传。
     bypass_row_filters 仅分享链接传入：按生成人（开发者）的全量权限取数。
     """
     settings = get_settings()
-    config, query_def, compiled = await _prepare(
+    config, query_def, compiled, connection = await _prepare(
         payload,
         user,
         db,
@@ -188,7 +199,7 @@ async def run_query_core(
     )
 
     ttl = int(query_def.get("cache_ttl", settings.cache_ttl_seconds))
-    cache_key = _query_cache.make_key(compiled.sql, compiled.params)
+    cache_key = _query_cache.make_key(f"{connection.name}\x00{compiled.sql}", compiled.params)
 
     if ttl > 0:
         cached = _query_cache.get(cache_key)
@@ -198,6 +209,7 @@ async def run_query_core(
                 user.id,
                 payload.report_id,
                 payload.query_id,
+                connection.name,
                 compiled.sql,
                 cached["row_count"],
                 0,
@@ -207,7 +219,7 @@ async def run_query_core(
 
     started = time.monotonic()
     try:
-        columns, rows = await gateway.execute(compiled.sql, compiled.params)
+        columns, rows = await gateway.execute(compiled.sql, compiled.params, connection)
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="查询超时，请缩小筛选范围"
@@ -228,6 +240,7 @@ async def run_query_core(
         user.id,
         payload.report_id,
         payload.query_id,
+        connection.name,
         compiled.sql,
         len(rows),
         duration_ms,
@@ -274,6 +287,7 @@ async def _log_export(
     user_id: int,
     report_id: str,
     query_id: str,
+    connection: str,
     sql_text: str,
     row_count: int,
     duration_ms: int,
@@ -286,6 +300,7 @@ async def _log_export(
                     user_id=user_id,
                     report_id=report_id,
                     query_id=query_id,
+                    connection=connection,
                     sql_text=sql_text,
                     row_count=row_count,
                     duration_ms=duration_ms,
@@ -312,7 +327,7 @@ async def export_csv(
     """
     settings = get_settings()
     roles = await get_user_role_codes(db, user.id)
-    config, _query_def, compiled = await _prepare(
+    config, _query_def, compiled, connection = await _prepare(
         payload, user, db, store, limit=settings.export_limit, viewer_roles=roles
     )
 
@@ -329,6 +344,7 @@ async def export_csv(
         compiled.params,
         batch_size=settings.export_batch_size,
         timeout=settings.export_timeout_seconds,
+        connection=connection,
     )
     # 先拉第一批：失败（超时/SQL 错误）能在发响应头之前返回准确状态码
     try:
@@ -338,7 +354,7 @@ async def export_csv(
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="导出超时，请缩小筛选范围"
         ) from None
-    except Exception as exc:  # noqa: BLE001 - Doris 执行错误统一转 502
+    except Exception as exc:  # noqa: BLE001 - 数据库执行错误统一转 502
         await source.aclose()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=f"导出失败：{exc}"
@@ -364,6 +380,7 @@ async def export_csv(
                 user.id,
                 payload.report_id,
                 payload.query_id,
+                connection.name,
                 compiled.sql,
                 total,
                 int((time.monotonic() - started) * 1000),

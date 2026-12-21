@@ -17,7 +17,7 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { api, type DataAssetItem } from "../api";
+import { api, type DataAssetItem, type DataConnectionItem } from "../api";
 import { EmptyHint } from "../components/EmptyState";
 import { StatusTag } from "../components/StatusTag";
 import { SPACE } from "../theme/layout";
@@ -31,6 +31,8 @@ const compareText = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
 export function DataAssetsPanel() {
   const { message } = App.useApp();
   const [items, setItems] = useState<DataAssetItem[]>([]);
+  const [connections, setConnections] = useState<DataConnectionItem[]>([]);
+  const [connection, setConnection] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -44,12 +46,26 @@ export function DataAssetsPanel() {
   const [tagValues, setTagValues] = useState<string[]>([]);
   const [tagSaving, setTagSaving] = useState(false);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await api.adminConnections();
+        setConnections(data.items);
+        const preferred = data.items.find((item) => item.is_default) ?? data.items[0];
+        if (preferred) setConnection(preferred.name);
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, [message]);
+
   const load = useCallback(
-    async (withInactive: boolean) => {
+    async (withInactive: boolean, conn: string) => {
       setLoading(true);
       try {
         const data = await api.adminDataAssets({
           include_inactive: withInactive || undefined,
+          connection: conn,
         });
         setItems(data.items);
       } catch (err) {
@@ -64,8 +80,8 @@ export function DataAssetsPanel() {
   useEffect(() => {
     setSelectedTags([]);
     setPage(1);
-    void load(includeInactive);
-  }, [includeInactive, load]);
+    if (connection) void load(includeInactive, connection);
+  }, [connection, includeInactive, load]);
 
   const tagOptions = useMemo(() => {
     const tags = new Set<string>();
@@ -114,13 +130,14 @@ export function DataAssetsPanel() {
   };
 
   const sync = async () => {
+    if (!connection) return;
     setSyncing(true);
     try {
-      const result = await api.adminSyncDataAssets();
+      const result = await api.adminSyncDataAssets(connection);
       message.success(
         `同步完成：共 ${result.total} 张表，新增 ${result.added}，更新 ${result.updated}，失效 ${result.inactive}`,
       );
-      await load(includeInactive);
+      await load(includeInactive, connection);
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -156,15 +173,16 @@ export function DataAssetsPanel() {
     }
     const selected = new Set(tagSelectedKeys);
     const targets = items.filter((item) => selected.has(assetKey(item)));
+    if (!connection) return;
     setTagSaving(true);
     try {
       const result = await api.adminUpdateAssetTags(
-        targets.map((item) => ({ database: item.database, table: item.table })),
+        targets.map((item) => ({ database: item.database, table: item.table, connection })),
         [...new Set(tags)],
       );
       message.success(`已更新 ${result.updated} 张表的标签`);
       setTagOpen(false);
-      await load(includeInactive);
+      await load(includeInactive, connection);
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -191,6 +209,18 @@ export function DataAssetsPanel() {
           </div>
         ) : null}
         <Space wrap size={SPACE.sm}>
+          {connections.length > 0 ? (
+            <Select
+              aria-label="数据连接"
+              style={{ width: 140 }}
+              value={connection}
+              onChange={setConnection}
+              options={connections.map((item) => ({
+                value: item.name,
+                label: item.is_default ? `${item.name}（默认）` : item.name,
+              }))}
+            />
+          ) : null}
           <Checkbox
             checked={includeInactive}
             onChange={(event) => setIncludeInactive(event.target.checked)}

@@ -95,6 +95,7 @@ def _validate(config: DashboardConfig) -> None:
 async def _validate_scope(db: AsyncSession, config: DashboardConfig, user: User) -> None:
     roles = await get_user_role_codes(db, user.id)
     try:
+        await svc.validate_config_connections(db, config)
         await svc.validate_config_scope(db, config, user, roles)
     except svc.DashboardConfigError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
@@ -371,6 +372,10 @@ async def rollback_dashboard(
 
     config = DashboardConfig.model_validate(json.loads(target.config_json))
     note = payload.note or f"rollback to v{target.version}"
+    try:
+        await svc.validate_config_connections(db, config)
+    except svc.DashboardConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
     try:
         version = await svc.create_version(
             db, dashboard, config, user, note, asset_html=target.asset_html

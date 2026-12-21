@@ -17,7 +17,7 @@ from app.models import (
     User,
 )
 from app.schemas.dashboard import DashboardConfig
-from app.services import data_assets
+from app.services import connections, data_assets
 from app.services.user_attrs import load_user_attributes
 from app.services.validator import QueryValidationError, validate_sql_template
 
@@ -59,18 +59,36 @@ def validate_config(config: DashboardConfig) -> None:
             raise DashboardConfigError(f"query {query_id}: {exc}") from exc
 
 
+async def validate_config_connections(db: AsyncSession, config: DashboardConfig) -> None:
+    """保存期连接校验：显式写了 connection 的查询，连接必须存在且启用。"""
+    for query_id, query in config.queries.items():
+        if not query.connection:
+            continue
+        conn = await connections.get_connection(db, query.connection)
+        if conn is None:
+            raise DashboardConfigError(f"query {query_id}: 数据连接不存在: {query.connection}")
+        if not conn.enabled:
+            raise DashboardConfigError(f"query {query_id}: 数据连接已停用: {query.connection}")
+
+
 async def validate_config_scope(
     db: AsyncSession,
     config: DashboardConfig,
     user: User,
     role_codes: set[str] | frozenset[str],
 ) -> None:
-    """保存期数据域校验：SQL 引用的表必须都在作者的业务域授权范围内。"""
-    if "admin" in role_codes:
-        return
+    """保存期数据域校验：SQL 引用的表必须都在作者的业务域授权范围内（按各自连接解析表名）。"""
     for query_id, query in config.queries.items():
         try:
-            await data_assets.check_sql_allowed(db, user, role_codes, query.sql)
+            connection = await connections.resolve(db, query.connection)
+        except connections.ConnectionError as exc:
+            raise DashboardConfigError(f"query {query_id}: {exc}") from exc
+        if "admin" in role_codes:
+            continue
+        try:
+            await data_assets.check_sql_allowed(
+                db, user, role_codes, query.sql, connection=connection
+            )
         except (data_assets.TableParseError, data_assets.DataScopeError) as exc:
             raise DashboardConfigError(f"query {query_id}: {exc}") from exc
 
