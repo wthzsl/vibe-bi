@@ -111,14 +111,9 @@ else
   step "2/5 构建前端（跳过：$FRONTEND_REASON）"
 fi
 
-if [ -n "${VIBE_BI_PREV_SHA:-}" ] \
-   && ! git diff --quiet "$VIBE_BI_PREV_SHA" HEAD -- \
-        server/pyproject.toml packages/vibe_mcp; then
-  step "3/5 安装 Python 依赖（server/pyproject.toml 或 MCP 包有变化）"
-  venv/bin/pip install ./packages/vibe_mcp ./server
-else
-  step "3/5 安装 Python 依赖（依赖声明未变，跳过）"
-fi
+# 每次部署都安装：幂等且能修复上次安装失败留下的缺包
+step "3/5 安装 Python 依赖"
+venv/bin/pip install -i "${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}" ./packages/vibe_mcp ./server
 
 step "4/5 数据库迁移"
 ( cd server && ../venv/bin/alembic upgrade head )
