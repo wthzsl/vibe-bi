@@ -36,6 +36,12 @@ async def _online(client: AsyncClient, owner, key: str) -> None:
     await client.patch(
         f"/api/dashboards/{key}/status", json={"status": "active"}, headers=_h(owner)
     )
+    granted = await client.put(
+        f"/api/dashboards/{key}/visibility",
+        json={"scope": "all", "targets": []},
+        headers=_h(owner),
+    )
+    assert granted.status_code == 200
 
 
 async def _events(db: AsyncSession, report_key: str) -> list[ReportEvent]:

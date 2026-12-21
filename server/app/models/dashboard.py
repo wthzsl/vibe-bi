@@ -26,8 +26,8 @@ class Dashboard(Base):
     # 当前生效版本；不设外键以避开 dashboards ↔ dashboard_versions 的建表顺序循环
     # 保存/回滚都会把指针指向新版本；指针为空表示还没有保存过版本
     current_version_id: Mapped[int | None] = mapped_column(default=None)
-    # 可见范围：all（所有登录用户）| restricted（明细见 dashboard_visibility）
-    visibility_scope: Mapped[str] = mapped_column(String(16), default="all")
+    # 可见范围：all（所有登录用户）| restricted（默认仅开发者和管理员，可追加指定用户）
+    visibility_scope: Mapped[str] = mapped_column(String(16), default="restricted")
     # 累计访问次数：打开报表或分享页各 +1，只留总数、不记明细
     view_count: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

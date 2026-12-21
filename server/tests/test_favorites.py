@@ -25,6 +25,12 @@ async def _publish(client: AsyncClient, owner, key: str = "sales") -> None:
     await client.patch(
         f"/api/dashboards/{key}/status", json={"status": "active"}, headers=_h(owner)
     )
+    granted = await client.put(
+        f"/api/dashboards/{key}/visibility",
+        json={"scope": "all", "targets": []},
+        headers=_h(owner),
+    )
+    assert granted.status_code == 200
 
 
 async def _listed(client: AsyncClient, user) -> list[dict]:
@@ -74,11 +80,12 @@ async def test_cannot_favorite_invisible_report(client: AsyncClient, make_user) 
     owner = await make_user("author_fav3", "developer")
     viewer = await make_user("viewer_fav3", "viewer")
     await _publish(client, owner, key="sales3")
-    await client.put(
+    denied = await client.put(
         "/api/dashboards/sales3/visibility",
-        json={"scope": "roles", "targets": ["admin"]},
+        json={"scope": "restricted", "targets": []},
         headers=_h(owner),
     )
+    assert denied.status_code == 200
 
     resp = await client.put("/api/dashboards/sales3/favorite", headers=_h(viewer))
     assert resp.status_code == 403

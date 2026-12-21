@@ -15,12 +15,14 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
-from app.models import QueryLog, User
+from app.models import Dashboard, QueryLog, User
+from app.services import dashboard_service as dashboard_svc
 from app.services import data_assets
 from app.services.cache import TTLCache
 from app.services.dashboard_store import (
@@ -118,6 +120,16 @@ async def _prepare(
         )
     except DashboardNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="报表不存在") from None
+
+    # 登录态取数/导出与页面共用可见范围校验；分享链接以 bypass_row_filters 走独立通道
+    if not bypass_row_filters and viewer_roles is not None:
+        dashboard = await db.scalar(
+            select(Dashboard).where(Dashboard.report_key == payload.report_id)
+        )
+        if dashboard is not None and not await dashboard_svc.can_view(
+            db, dashboard, user, set(viewer_roles)
+        ):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="无权查看该报表")
 
     query_def = (config.get("queries") or {}).get(payload.query_id)
     if query_def is None:

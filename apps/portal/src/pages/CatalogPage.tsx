@@ -16,6 +16,7 @@ import { PageState } from "../components/PageState";
 import { ReportActions } from "../components/ReportActions";
 import { TimeText } from "../components/TimeText";
 import { reportStatusMeta } from "../reportStatus";
+import { visibilityMeta } from "../reportVisibility";
 import { parseServerTime } from "../time";
 import { SPACE } from "../theme/layout";
 
@@ -200,6 +201,7 @@ export function CatalogPage() {
             dataSource={visibleItems}
             renderItem={(item) => {
               const meta = reportStatusMeta(item);
+              const visibility = visibilityMeta(item);
               return (
                 <List.Item>
                   <Card
@@ -280,6 +282,16 @@ export function CatalogPage() {
                           />
                           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             {meta.text}
+                          </Typography.Text>
+                          <Typography.Text
+                            type="secondary"
+                            style={{ fontSize: 12 }}
+                            aria-hidden="true"
+                          >
+                            ·
+                          </Typography.Text>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {visibility.text}
                           </Typography.Text>
                         </span>
                         <span className="vb-card-arrow" aria-hidden="true">

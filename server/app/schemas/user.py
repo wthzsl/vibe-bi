@@ -72,3 +72,12 @@ class RoleItem(BaseModel):
     id: int
     code: str
     name: str
+
+
+class UserOption(BaseModel):
+    """可见范围搜索候选项：只暴露选人所需字段。"""
+
+    id: int
+    name: str
+    employee_id: str
+    department: str | None = None

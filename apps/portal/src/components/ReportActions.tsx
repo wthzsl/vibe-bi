@@ -1,5 +1,5 @@
 /**
- * 报表操作菜单（只给作者本人与 admin 渲染）：上线 / 下线 / 历史版本回滚 / 删除 / 生成分享链接。
+ * 报表操作菜单（只给作者本人与 admin 渲染）：上线 / 下线 / 历史版本回滚 / 删除 / 可见范围 / 生成分享链接。
  * 状态语义与后端一致：active=已上线、offline=已下线（业务用户隐身但保留线上版本）、
  * archived=已删除（软删除）。回滚统一走 /rollback：把选中版本的配置复制成新版本号并立即生效，
  * 已上线报表会被旧版本覆盖，因此确认弹窗要明确提示覆盖；历史链只追加，不会因为替换而削掉更新的快照。
@@ -16,6 +16,7 @@ import { copyText } from "../clipboard";
 import { SPACE } from "../theme/layout";
 import { StatusTag } from "./StatusTag";
 import { TimeText } from "./TimeText";
+import { VisibilityModal } from "./VisibilityModal";
 
 /** 阻止冒泡到卡片 onClick，避免点操作按钮时跳进报表页 */
 function stop(event: MouseEvent) {
@@ -40,6 +41,7 @@ export function ReportActions({
   const { message, modal } = App.useApp();
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [versions, setVersions] = useState<VersionItem[] | null>(null);
+  const [visibilityOpen, setVisibilityOpen] = useState(false);
   // 分享链接：每份报表只有一条，打开弹窗先查当前链接，有就显示，没有才给生成表单
   const [shareOpen, setShareOpen] = useState(false);
   const [share, setShare] = useState<ShareCreated | null>(null);
@@ -98,6 +100,7 @@ export function ReportActions({
     online
       ? { key: "offline", label: "下线" }
       : { key: "online", label: "上线", disabled: !hasVersion },
+    { key: "visibility", label: "可见范围" },
     {
       key: "share",
       label: "生成分享链接",
@@ -113,6 +116,7 @@ export function ReportActions({
   const onMenuClick: MenuProps["onClick"] = ({ key, domEvent }) => {
     domEvent.stopPropagation();
     if (key === "versions") void openVersions();
+    else if (key === "visibility") setVisibilityOpen(true);
     else if (key === "share") void openShare();
     else if (key === "archive") archive();
     else if (key === "offline")
@@ -268,6 +272,13 @@ export function ReportActions({
           />
         </div>
       </Modal>
+      <VisibilityModal
+        reportKey={item.report_key}
+        reportName={item.name}
+        open={visibilityOpen}
+        onClose={() => setVisibilityOpen(false)}
+        onSaved={onChanged}
+      />
       <Modal
         open={shareOpen}
         title={`分享链接 · ${item.name}`}

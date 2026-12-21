@@ -189,6 +189,8 @@ vi.mock("./api", () => {
       },
     })),
     revokeToken: vi.fn(async () => undefined),
+    searchUsers: vi.fn(async () => []),
+    getVisibility: vi.fn(async () => ({ scope: "restricted", targets: [], users: [] })),
     updateVisibility: vi.fn(async () => undefined),
     updateStatus: vi.fn(async () => undefined),
     listVersions: vi.fn(async () => [
@@ -1018,6 +1020,105 @@ describe("portal 路由守卫与主流程", () => {
       timeout: 10000,
     });
   }, 90000);
+
+  it("卡片菜单的可见范围弹窗可回显并保存默认配置", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.listDashboards).mockResolvedValueOnce([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "restricted",
+        visibility_count: 0,
+        current_version: 1,
+        updated_at: "2026-12-01T09:30:00",
+      },
+    ]);
+    vi.mocked(api.getVisibility).mockResolvedValueOnce({
+      scope: "restricted",
+      targets: [],
+      users: [],
+    });
+    renderAt("/");
+
+    expect(await screen.findByText("仅开发者和管理员")).toBeInTheDocument();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "可见范围" }));
+
+    await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
+    expect(await screen.findByText("仅开发者和管理员（默认）")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /仅开发者和管理员（默认）/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.updateVisibility).toHaveBeenCalledWith("sales_overview", "restricted", []),
+    );
+  }, 90000);
+
+  it("可见范围选指定用户时可搜索并保存用户 id", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.getVisibility).mockResolvedValueOnce({
+      scope: "restricted",
+      targets: [],
+      users: [],
+    });
+    vi.mocked(api.searchUsers).mockResolvedValue([
+      { id: 9, name: "示例用户", employee_id: "EMP001", department: "示例部门" },
+    ]);
+    renderAt("/");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "可见范围" }));
+    await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
+
+    fireEvent.click(await screen.findByRole("radio", { name: "指定用户" }));
+    await waitFor(() => expect(api.searchUsers).toHaveBeenCalled());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "指定用户" }));
+    fireEvent.click(await screen.findByText("示例用户（EMP001） · 示例部门"));
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.updateVisibility).toHaveBeenCalledWith("sales_overview", "users", ["9"]),
+    );
+  }, 90000);
+
+  it("管理页可见范围页签显示范围摘要并回显指定用户", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.listDashboards).mockResolvedValueOnce([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "restricted",
+        visibility_count: 2,
+        current_version: 1,
+        updated_at: "2026-12-01T09:30:00",
+      },
+    ]);
+    vi.mocked(api.getVisibility).mockResolvedValueOnce({
+      scope: "users",
+      targets: ["9"],
+      users: [{ id: 9, name: "示例用户", employee_id: "EMP001", department: "示例部门" }],
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "报表可见范围" }, { timeout: 15000 }));
+    expect(await screen.findByText("指定 2 人")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /配\s*置/ }));
+
+    await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
+    expect(await screen.findByText("示例用户（EMP001） · 示例部门")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "指定用户" })).toBeChecked();
+  }, 60000);
 
   it("工作台上手指引给的是远程 MCP 配置，不再要求本机 vibe-mcp", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");

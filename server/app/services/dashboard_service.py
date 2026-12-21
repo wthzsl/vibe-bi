@@ -230,22 +230,44 @@ async def replace_visibility(
     targets: list[str],
     operator: User,
 ) -> None:
-    """全量替换可见范围：all 清空明细，其余按 subject_type 落行。"""
+    """全量替换可见范围。
+
+    all = 全员可见；restricted = 仅开发者和管理员；users = 在默认基础上追加指定用户。
+    """
+    user_ids: list[int] = []
+    if scope == "users":
+        seen: set[int] = set()
+        for target in targets:
+            try:
+                user_id = int(target)
+            except ValueError:
+                raise DashboardConfigError(f"无效的用户标识: {target}") from None
+            if user_id not in seen:
+                seen.add(user_id)
+                user_ids.append(user_id)
+        if not user_ids:
+            raise DashboardConfigError("指定用户时至少需要选择一个用户")
+        active_ids = set(
+            (
+                await db.scalars(
+                    select(User.id).where(User.id.in_(user_ids), User.status == "active")
+                )
+            ).all()
+        )
+        missing = [str(uid) for uid in user_ids if uid not in active_ids]
+        if missing:
+            raise DashboardConfigError(f"用户不存在或已停用: {', '.join(missing)}")
+    elif scope not in {"all", "restricted"}:
+        raise DashboardConfigError("不再支持按角色/部门/姓名配置可见范围，请改用指定用户")
+
     await db.execute(
         delete(DashboardVisibility).where(DashboardVisibility.dashboard_id == dashboard.id)
     )
-    if scope != "all":
-        subject_type = {
-            "roles": "role",
-            "departments": "department",
-            "employee_ids": "employee_id",
-            "names": "name",
-            "users": "user",
-        }[scope]
-        for target in targets:
+    if scope == "users":
+        for user_id in user_ids:
             db.add(
                 DashboardVisibility(
-                    dashboard_id=dashboard.id, subject_type=subject_type, subject_value=target
+                    dashboard_id=dashboard.id, subject_type="user", subject_value=str(user_id)
                 )
             )
     dashboard.visibility_scope = "all" if scope == "all" else "restricted"
@@ -261,12 +283,15 @@ async def replace_visibility(
 
 
 async def visibility_payload(db: AsyncSession, dashboard: Dashboard) -> dict:
-    rows = await db.scalars(
-        select(DashboardVisibility).where(DashboardVisibility.dashboard_id == dashboard.id)
-    )
-    rows = rows.all()
-    if not rows:
+    if dashboard.visibility_scope == "all":
         return {"scope": "all", "targets": []}
+    rows = (
+        await db.scalars(
+            select(DashboardVisibility).where(DashboardVisibility.dashboard_id == dashboard.id)
+        )
+    ).all()
+    if not rows:
+        return {"scope": "restricted", "targets": []}
     mapping = {
         "user": "users",
         "role": "roles",
@@ -274,7 +299,7 @@ async def visibility_payload(db: AsyncSession, dashboard: Dashboard) -> dict:
         "employee_id": "employee_ids",
         "name": "names",
     }
-    scope = mapping[rows[0].subject_type]
+    scope = mapping.get(rows[0].subject_type, "restricted")
     return {"scope": scope, "targets": sorted(r.subject_value for r in rows)}
 
 

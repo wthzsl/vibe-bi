@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.user import UserOption
 from app.services.validator import TABLE_REF, strip_comments
 
 IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -185,13 +186,22 @@ class StatusRequest(BaseModel):
 class VisibilityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # users 仅保留给历史授权数据读取，界面与新请求不再提供（权限按用户属性判定）
-    scope: Literal["all", "roles", "departments", "employee_ids", "names", "users"]
+    # restricted = 仅开发者和管理员（默认）；users = 在默认基础上追加指定用户
+    # roles/departments/employee_ids/names 仅保留给历史数据读取，新配置不再写入
+    scope: Literal[
+        "all",
+        "restricted",
+        "users",
+        "roles",
+        "departments",
+        "employee_ids",
+        "names",
+    ]
     targets: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_targets(self) -> VisibilityRequest:
-        if self.scope != "all" and not self.targets:
+        if self.scope not in {"all", "restricted"} and not self.targets:
             raise ValueError(f"scope={self.scope} 时必须提供 targets")
         return self
 
@@ -211,6 +221,7 @@ class DashboardSummary(BaseModel):
     owner_id: int | None = None
     owner_name: str | None = None
     visibility_scope: str
+    visibility_count: int = 0
     current_version: int | None = None
     updated_at: str | None = None
     is_favorite: bool = False
@@ -234,6 +245,12 @@ class DashboardDetail(BaseModel):
     owner_id: int | None = None
     current_version: VersionItem | None = None
     config: dict | None = None
+
+
+class VisibilityInfo(VisibilityRequest):
+    """可见范围详情：users 为 targets 里的用户资料，供编辑弹窗回显姓名与工号。"""
+
+    users: list[UserOption] = Field(default_factory=list)
 
 
 class ShareResponse(BaseModel):

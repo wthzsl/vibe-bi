@@ -17,13 +17,21 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models import AuditLog, Dashboard, DashboardVersion, Favorite, Share, User
+from app.models import (
+    AuditLog,
+    Dashboard,
+    DashboardVersion,
+    DashboardVisibility,
+    Favorite,
+    Share,
+    User,
+)
 from app.schemas.dashboard import (
     DashboardConfig,
     DashboardCreate,
@@ -35,9 +43,11 @@ from app.schemas.dashboard import (
     ShareResponse,
     StatusRequest,
     VersionItem,
+    VisibilityInfo,
     VisibilityRequest,
 )
 from app.services import dashboard_service as svc
+from app.services import user_directory
 
 router = APIRouter(prefix="/api/dashboards", tags=["dashboards"])
 
@@ -110,6 +120,7 @@ async def create_dashboard(
         folder_id=payload.folder_id,
         owner_id=user.id,
         status="offline",
+        visibility_scope="restricted",
     )
     db.add(dashboard)
     await db.flush()
@@ -133,7 +144,7 @@ async def create_dashboard(
         name=dashboard.name,
         status=dashboard.status,
         visibility_scope=dashboard.visibility_scope,
-        visibility=VisibilityRequest(scope="all"),
+        visibility=VisibilityRequest(scope="restricted", targets=[]),
         owner_id=dashboard.owner_id,
         current_version=_version_item(
             await svc.current_version(db, dashboard), dashboard.current_version_id
@@ -158,6 +169,15 @@ async def list_dashboards(
     favorite_ids = set(
         (await db.scalars(select(Favorite.dashboard_id).where(Favorite.user_id == user.id))).all()
     )
+    visibility_counts = dict(
+        (
+            await db.execute(
+                select(DashboardVisibility.dashboard_id, func.count()).group_by(
+                    DashboardVisibility.dashboard_id
+                )
+            )
+        ).all()
+    )
     items: list[DashboardSummary] = []
     for dashboard in dashboards:
         # 默认列表藏掉归档；带 include_archived 时只看归档（便于捞回误删的报表）
@@ -177,6 +197,11 @@ async def list_dashboards(
                 owner_id=dashboard.owner_id,
                 owner_name=owner_names.get(dashboard.owner_id),
                 visibility_scope=dashboard.visibility_scope,
+                visibility_count=(
+                    0
+                    if dashboard.visibility_scope == "all"
+                    else visibility_counts.get(dashboard.id, 0)
+                ),
                 current_version=version.version if version else None,
                 updated_at=svc.iso(dashboard.updated_at),
                 is_favorite=dashboard.id in favorite_ids,
@@ -390,6 +415,22 @@ async def update_status(
     )
 
 
+@router.get("/{report_key}/visibility", response_model=VisibilityInfo)
+async def get_visibility(
+    report_key: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> VisibilityInfo:
+    """读取可见范围配置（作者或管理员），供编辑弹窗回显当前选中用户。"""
+    dashboard, _ = await _get_owned(db, report_key, user)
+    payload = await svc.visibility_payload(db, dashboard)
+    users = []
+    if payload["scope"] == "users":
+        user_ids = [int(t) for t in payload["targets"] if t.isdigit()]
+        users = await user_directory.list_user_options(db, user_ids)
+    return VisibilityInfo(**payload, users=users)
+
+
 @router.put("/{report_key}/visibility", response_model=DashboardDetail)
 async def update_visibility(
     report_key: str,
@@ -397,9 +438,12 @@ async def update_visibility(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DashboardDetail:
-    """设置可见范围；scope=all 对所有登录用户开放。"""
+    """设置可见范围：全员 / 仅开发者和管理员 / 指定用户。"""
     dashboard, _ = await _get_owned(db, report_key, user)
-    await svc.replace_visibility(db, dashboard, payload.scope, payload.targets, user)
+    try:
+        await svc.replace_visibility(db, dashboard, payload.scope, payload.targets, user)
+    except svc.DashboardConfigError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
     version = await svc.current_version(db, dashboard)
     return DashboardDetail(

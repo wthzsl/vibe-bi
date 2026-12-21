@@ -118,6 +118,12 @@ async def test_save_moves_pointer_and_keeps_online(wired: AsyncClient, make_user
 
     # 已上线报表保存新版本：指针前进、状态保持上线，业务用户不受影响
     await wired.patch("/api/dashboards/sales3/status", json={"status": "active"}, headers=_h(token))
+    granted = await wired.put(
+        "/api/dashboards/sales3/visibility",
+        json={"scope": "all", "targets": []},
+        headers=_h(token),
+    )
+    assert granted.status_code == 200
     renamed = {**CONFIG, "name": "销售报表 v2"}
     resp = await wired.put(
         "/api/dashboards/sales3", json={"config": renamed, "note": "改标题"}, headers=_h(token)
@@ -227,39 +233,51 @@ async def test_prune_keeps_current_version_after_rollback(wired: AsyncClient, ma
     assert [v for v in listed.json() if v["is_current"]][0]["version"] == 7
 
 
-async def test_visibility_restricted_blocks_other_viewer(wired: AsyncClient, make_user) -> None:
+async def test_new_report_defaults_to_restricted(wired: AsyncClient, make_user) -> None:
+    """新报表默认仅开发者和管理员可见：业务用户目录/详情都看不到，显式放开才可见。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author6", "developer")
     token = create_access_token(owner.id)
-    await _create(wired, owner, token, key="sales6")
+    created = await _create(wired, owner, token, key="sales6")
+    assert created["body"]["visibility"] == {"scope": "restricted", "targets": []}
     await wired.patch("/api/dashboards/sales6/status", json={"status": "active"}, headers=_h(token))
 
     viewer = await make_user("viewer6", "viewer")
     viewer_token = create_access_token(viewer.id)
 
-    # 默认 all：业务用户可见
-    assert (await wired.get("/api/dashboards/sales6", headers=_h(viewer_token))).status_code == 200
+    assert (await wired.get("/api/dashboards/sales6", headers=_h(viewer_token))).status_code == 403
+    assert (await wired.get("/api/dashboards", headers=_h(viewer_token))).json() == []
+    assert (
+        await wired.get("/api/dashboards/sales6/asset", headers=_h(viewer_token))
+    ).status_code == 403
 
-    resp = await wired.put(
+    # 目录里对开发者可见，并带出可见范围摘要
+    listed = (await wired.get("/api/dashboards", headers=_h(token))).json()
+    assert listed[0]["visibility_scope"] == "restricted"
+    assert listed[0]["visibility_count"] == 0
+
+    turned_on = await wired.put(
         "/api/dashboards/sales6/visibility",
-        json={"scope": "roles", "targets": ["admin"]},
+        json={"scope": "all", "targets": []},
         headers=_h(token),
     )
-    assert resp.status_code == 200
-    assert resp.json()["visibility"] == {"scope": "roles", "targets": ["admin"]}
+    assert turned_on.status_code == 200
+    assert turned_on.json()["visibility"] == {"scope": "all", "targets": []}
+    assert (await wired.get("/api/dashboards/sales6", headers=_h(viewer_token))).status_code == 200
 
-    denied = await wired.get("/api/dashboards/sales6", headers=_h(viewer_token))
-    assert denied.status_code == 403
+    # 收回到默认：业务用户立刻不可见
+    revoked = await wired.put(
+        "/api/dashboards/sales6/visibility",
+        json={"scope": "restricted", "targets": []},
+        headers=_h(token),
+    )
+    assert revoked.status_code == 200
+    assert (await wired.get("/api/dashboards/sales6", headers=_h(viewer_token))).status_code == 403
 
-    listed = await wired.get("/api/dashboards", headers=_h(viewer_token))
-    assert listed.json() == []
 
-
-async def test_visibility_matches_user_attributes(
-    wired: AsyncClient, make_user, db_session
-) -> None:
-    """可见范围按属性判定：姓名、工号、部门，不再按登录账号。"""
+async def test_visibility_grants_specified_users(wired: AsyncClient, make_user, db_session) -> None:
+    """指定用户：按平台用户 id 授权业务用户，支持回显姓名/工号，并可随时撤销。"""
     from app.core.security import create_access_token
 
     owner = await make_user("author6c", "developer")
@@ -270,29 +288,90 @@ async def test_visibility_matches_user_attributes(
     )
 
     viewer = await make_user("viewer6c", "viewer")
-    viewer.department = "示例部门"
+    viewer.name = "示例用户"
     db_session.add(UserAttribute(user_id=viewer.id, attr_key="employee_id", attr_value="EMP100"))
     await db_session.commit()
     viewer_token = create_access_token(viewer.id)
 
-    async def set_scope(scope: str, targets: list[str]):
+    resp = await wired.put(
+        "/api/dashboards/sales6c/visibility",
+        json={"scope": "users", "targets": [str(viewer.id)]},
+        headers=_h(token),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["visibility"] == {"scope": "users", "targets": [str(viewer.id)]}
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+
+    listed = (await wired.get("/api/dashboards", headers=_h(viewer_token))).json()
+    assert len(listed) == 1
+    assert listed[0]["visibility_scope"] == "restricted"
+    assert listed[0]["visibility_count"] == 1
+
+    info = await wired.get("/api/dashboards/sales6c/visibility", headers=_h(token))
+    assert info.status_code == 200
+    body = info.json()
+    assert body["scope"] == "users"
+    assert body["targets"] == [str(viewer.id)]
+    assert body["users"] == [
+        {
+            "id": viewer.id,
+            "name": "示例用户",
+            "employee_id": "EMP100",
+            "department": None,
+        }
+    ]
+
+    # 其他开发者不受指定用户限制，始终能看到已上线报表
+    peer = await make_user("peer6c", "developer")
+    assert (
+        await wired.get("/api/dashboards/sales6c", headers=_h(create_access_token(peer.id)))
+    ).status_code == 200
+
+    revoked = await wired.put(
+        "/api/dashboards/sales6c/visibility",
+        json={"scope": "restricted", "targets": []},
+        headers=_h(token),
+    )
+    assert revoked.status_code == 200
+    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 403
+    info = await wired.get("/api/dashboards/sales6c/visibility", headers=_h(token))
+    assert info.json() == {"scope": "restricted", "targets": [], "users": []}
+
+
+async def test_visibility_rejects_invalid_targets_and_legacy_scopes(
+    wired: AsyncClient, make_user, db_session
+) -> None:
+    """只接受 all/restricted/users；写接口拒绝旧的按角色/部门/姓名配置与非法用户。"""
+    from app.core.security import create_access_token
+
+    owner = await make_user("author6d", "developer")
+    token = create_access_token(owner.id)
+    await _create(wired, owner, token, key="sales6d")
+
+    async def put_visibility(payload: dict):
         return await wired.put(
-            "/api/dashboards/sales6c/visibility",
-            json={"scope": scope, "targets": targets},
-            headers=_h(token),
+            "/api/dashboards/sales6d/visibility", json=payload, headers=_h(token)
         )
 
-    assert (await set_scope("names", ["viewer6c"])).status_code == 200
-    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+    legacy = await put_visibility({"scope": "roles", "targets": ["admin"]})
+    assert legacy.status_code == 400
+    assert "不再支持" in legacy.json()["detail"]
+    assert (
+        await put_visibility({"scope": "departments", "targets": ["示例部门"]})
+    ).status_code == 400
+    assert (await put_visibility({"scope": "names", "targets": ["示例用户"]})).status_code == 400
 
-    assert (await set_scope("employee_ids", ["EMP100"])).status_code == 200
-    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
+    # 指定用户校验：空列表 422、非数字 400、不存在 400、停用 400
+    assert (await put_visibility({"scope": "users", "targets": []})).status_code == 422
+    assert (await put_visibility({"scope": "users", "targets": ["abc"]})).status_code == 400
+    assert (await put_visibility({"scope": "users", "targets": ["99999"]})).status_code == 400
 
-    assert (await set_scope("departments", ["示例部门"])).status_code == 200
-    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 200
-
-    assert (await set_scope("employee_ids", ["EMP999"])).status_code == 200
-    assert (await wired.get("/api/dashboards/sales6c", headers=_h(viewer_token))).status_code == 403
+    inactive = await make_user("viewer6d", "viewer")
+    inactive.status = "inactive"
+    await db_session.commit()
+    blocked = await put_visibility({"scope": "users", "targets": [str(inactive.id)]})
+    assert blocked.status_code == 400
+    assert "停用" in blocked.json()["detail"]
 
 
 async def test_offline_hidden_from_viewer(wired: AsyncClient, make_user) -> None:
@@ -361,16 +440,33 @@ async def test_query_api_serves_online_config(
     analyst = await make_user("analyst10", "viewer")
     db_session.add(UserAttribute(user_id=analyst.id, attr_key="dept_id", attr_value="D007"))
     await db_session.commit()
+    analyst_token = create_access_token(analyst.id)
+    payload = {"report_id": "sales10", "query_id": "q_sales", "params": {"start": "2026-10-01"}}
 
-    resp = await wired.post(
-        "/api/query",
-        json={"report_id": "sales10", "query_id": "q_sales", "params": {"start": "2026-10-01"}},
-        headers=_h(create_access_token(analyst.id)),
+    # 默认仅开发者和管理员可见：业务用户取数/导出都被拒
+    assert (
+        await wired.post("/api/query", json=payload, headers=_h(analyst_token))
+    ).status_code == 403
+    assert (
+        await wired.post("/api/query/export/csv", json=payload, headers=_h(analyst_token))
+    ).status_code == 403
+    assert fake_gateway.calls == []
+
+    granted = await wired.put(
+        "/api/dashboards/sales10/visibility",
+        json={"scope": "users", "targets": [str(analyst.id)]},
+        headers=_h(token),
     )
+    assert granted.status_code == 200
+
+    resp = await wired.post("/api/query", json=payload, headers=_h(analyst_token))
     assert resp.status_code == 200
     sql, params = fake_gateway.calls[0]
     assert "dept_id IN (%s)" in sql
     assert params == ("D007", "2026-10-01")
+
+    exported = await wired.post("/api/query/export/csv", json=payload, headers=_h(analyst_token))
+    assert exported.status_code == 200
 
 
 async def test_query_and_export_preview_offline_report(
@@ -525,6 +621,12 @@ async def test_archive_hides_report_from_catalog(wired: AsyncClient, make_user) 
     await wired.patch(
         "/api/dashboards/sales12/status", json={"status": "active"}, headers=_h(token)
     )
+    granted = await wired.put(
+        "/api/dashboards/sales12/visibility",
+        json={"scope": "all", "targets": []},
+        headers=_h(token),
+    )
+    assert granted.status_code == 200
 
     viewer = await make_user("viewer12", "viewer")
     viewer_token = create_access_token(viewer.id)
@@ -622,6 +724,12 @@ async def test_offline_hides_from_viewer_keeps_developer(wired: AsyncClient, mak
     await wired.patch(
         "/api/dashboards/sales16/status", json={"status": "active"}, headers=_h(token)
     )
+    granted = await wired.put(
+        "/api/dashboards/sales16/visibility",
+        json={"scope": "all", "targets": []},
+        headers=_h(token),
+    )
+    assert granted.status_code == 200
 
     off = await wired.patch(
         "/api/dashboards/sales16/status", json={"status": "offline"}, headers=_h(token)

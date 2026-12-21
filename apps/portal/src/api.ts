@@ -43,9 +43,27 @@ export interface DashboardSummary {
   owner_id: number | null;
   owner_name?: string | null;
   visibility_scope: string;
+  visibility_count?: number;
   current_version: number | null;
   updated_at: string | null;
   is_favorite?: boolean;
+}
+
+// 可见范围：all = 全员可见；restricted = 仅开发者和管理员；users = 默认 + 指定用户
+export type VisibilityScope = "all" | "restricted" | "users";
+
+// 选人候选项：只含可见范围需要的字段
+export interface UserOption {
+  id: number;
+  name: string;
+  employee_id: string;
+  department: string | null;
+}
+
+export interface VisibilityInfo {
+  scope: string;
+  targets: string[];
+  users: UserOption[];
 }
 
 // 版本快照：后端只保留最近几个（平台留存策略），is_current 标记的是当前线上版本
@@ -369,9 +387,7 @@ export const api = {
     ),
   adminDepartments: () => request<DepartmentItem[]>("/api/admin/departments"),
   adminAssetTags: () => request<string[]>("/api/admin/asset-tags"),
-  adminDataAssets: (
-    params: { keyword?: string; include_inactive?: boolean } = {},
-  ) =>
+  adminDataAssets: (params: { keyword?: string; include_inactive?: boolean } = {}) =>
     request<{ items: DataAssetItem[]; total: number }>(
       `/api/admin/data-assets?${auditQueryString(params)}`,
     ),
@@ -442,7 +458,11 @@ export const api = {
     return body.rows ?? [];
   },
 
-  updateVisibility: (key: string, scope: string, targets: string[]) =>
+  searchUsers: (q: string) => request<UserOption[]>(`/api/users/search?q=${encodeURIComponent(q)}`),
+
+  getVisibility: (key: string) => request<VisibilityInfo>(`/api/dashboards/${key}/visibility`),
+
+  updateVisibility: (key: string, scope: VisibilityScope, targets: string[]) =>
     request<DashboardDetail>(`/api/dashboards/${key}/visibility`, {
       method: "PUT",
       body: JSON.stringify({ scope, targets }),

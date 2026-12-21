@@ -31,6 +31,8 @@ import {
 import { PageShell } from "../components/PageShell";
 import { StatusTag } from "../components/StatusTag";
 import { TimeText } from "../components/TimeText";
+import { VisibilityModal } from "../components/VisibilityModal";
+import { visibilityMeta } from "../reportVisibility";
 import { DataAssetsPanel } from "./DataAssetsPanel";
 
 // 角色层级：管理 > 开发 > 查看
@@ -126,8 +128,7 @@ function UsersTab() {
       } else {
         delete attrs.email;
       }
-      attrs.data_domains =
-        selectedTags.length === domains.length ? "ALL" : selectedTags.join(",");
+      attrs.data_domains = selectedTags.length === domains.length ? "ALL" : selectedTags.join(",");
       await api.adminUpdateAttributes(editing.id, attrs);
       message.success(`已保存 ${values.name} 的资料与属性`);
       setEditing(null);
@@ -721,12 +722,10 @@ function AuditTab() {
 }
 
 function VisibilityTab() {
-  const { message } = App.useApp();
   const [items, setItems] = useState<DashboardSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<DashboardSummary | null>(null);
-  const [scope, setScope] = useState<"all" | "users" | "roles" | "departments">("all");
-  const [targets, setTargets] = useState<string[]>([]);
+  const closeEditing = useCallback(() => setEditing(null), []);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -741,23 +740,6 @@ function VisibilityTab() {
     void reload();
   }, [reload]);
 
-  const save = async () => {
-    if (!editing) return;
-    if (scope !== "all" && targets.length === 0) {
-      message.error("指定范围至少需要一个对象标识");
-      return;
-    }
-    try {
-      await api.updateVisibility(editing.report_key, scope, scope === "all" ? [] : targets);
-      message.success(`${editing.name} 可见范围已更新`);
-      setEditing(null);
-      setTargets([]);
-      await reload();
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
   return (
     <>
       <Table<DashboardSummary>
@@ -770,68 +752,30 @@ function VisibilityTab() {
           { title: "标识", dataIndex: "report_key" },
           {
             title: "可见范围",
-            dataIndex: "visibility_scope",
-            render: (v: string) => (
-              <StatusTag tone={v === "all" ? "success" : "warning"}>
-                {v === "all" ? "全员" : "指定范围"}
-              </StatusTag>
-            ),
+            key: "visibility",
+            render: (_: unknown, row) => {
+              const meta = visibilityMeta(row);
+              return <StatusTag tone={meta.tone}>{meta.text}</StatusTag>;
+            },
           },
           {
             title: "操作",
             key: "action",
             render: (_: unknown, row) => (
-              <Button
-                size="small"
-                onClick={() => {
-                  setEditing(row);
-                  setScope("all");
-                  setTargets([]);
-                }}
-              >
+              <Button size="small" onClick={() => setEditing(row)}>
                 配置
               </Button>
             ),
           },
         ]}
       />
-      <Modal
-        open={!!editing}
-        title={`可见范围 · ${editing?.name ?? ""}`}
-        onCancel={() => setEditing(null)}
-        onOk={() => void save()}
-        okText="保存"
-      >
-        <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-          可见范围按用户属性判定（角色、部门、账号、姓名）。姓名可能重名，给具体人员授权请优先用账号。
-        </Typography.Paragraph>
-        <Space direction="vertical" style={{ width: "100%" }}>
-          <Select
-            style={{ width: "100%" }}
-            aria-label="可见类型"
-            value={scope}
-            onChange={(value) => setScope(value)}
-            options={[
-              { value: "all", label: "全员可见" },
-              { value: "roles", label: "指定角色" },
-              { value: "departments", label: "指定部门" },
-              { value: "employee_ids", label: "指定账号" },
-              { value: "names", label: "指定姓名" },
-            ]}
-          />
-          {scope !== "all" && (
-            <Select
-              mode="tags"
-              style={{ width: "100%" }}
-              placeholder="输入标识后回车"
-              aria-label="可见对象"
-              value={targets}
-              onChange={setTargets}
-              options={[]}
-            />
-          )}
-        </Space>
-      </Modal>
+      <VisibilityModal
+        reportKey={editing?.report_key ?? ""}
+        reportName={editing?.name ?? ""}
+        open={editing !== null}
+        onClose={closeEditing}
+        onSaved={reload}
+      />
     </>
   );
 }
