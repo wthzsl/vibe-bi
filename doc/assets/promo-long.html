@@ -24,6 +24,9 @@ h1 span { color: #0a6cf5; }
 .steps { display: flex; align-items: stretch; }
 .step { flex: 1; background: #ffffff; border: 1px solid #e5e8ef; border-radius: 8px; padding: 10px 10px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: center; }
 .arw { color: #b0b6bf; font-size: 16px; padding: 0 6px; align-self: center; }
+.shot { border: 1px solid #e5e8ef; border-radius: 12px; overflow: hidden; background: #f5f7fa; }
+.shot img { display: block; width: 100%; }
+.cap { font-size: 12px; color: #9aa0a8; margin-top: 8px; text-align: center; }
 .card-row { display: flex; gap: 12px; }
 .card { flex: 1; background: #f5f7fa; border-radius: 12px; padding: 18px 16px; }
 .card .no { color: #0a6cf5; font-weight: 700; font-size: 14px; }
@@ -79,6 +82,12 @@ h1 span { color: #0a6cf5; }
 
   <div class="divider"></div>
 
+  <div class="sec-title"><span class="tag">眼见为实</span>门户界面长这样</div>
+  <div class="shot"><img src="preview.svg" alt="Vibe-BI 门户界面示意"></div>
+  <div class="cap">门户界面示意，报表名与数值均为合成示例数据</div>
+
+  <div class="divider"></div>
+
   <div class="sec-title"><span class="tag">好处</span>对业务的三点实在价值</div>
   <div class="card-row">
     <div class="card">
@@ -94,7 +103,7 @@ h1 span { color: #0a6cf5; }
     <div class="card">
       <div class="no">03</div>
       <div class="t">数据有保障</div>
-      <div class="d">只能看授权数据；系统对数据只读不写；谁看过、导出过全程留痕；改错了一键退回。</div>
+      <div class="d">数据默认按权限过滤（分享链接除外）；系统只读不写、全程留痕，改错了一键退回。</div>
     </div>
   </div>
 
@@ -110,11 +119,11 @@ h1 span { color: #0a6cf5; }
       </ul>
     </div>
     <div class="col no">
-      <div class="t">先说清楚，现在做不到的</div>
+      <div class="t">产品边界与试用建议</div>
       <ul>
-        <li>业务自助拖拽查数（这里是讲需求、AI 做表）</li>
-        <li>数据填报、大屏制作模块暂未包含</li>
-        <li>测试阶段：建议先挑几张真实报表试用</li>
+        <li>不做拖拽设计器：报表由 AI 生成代码资产，非自助拖拉拽路线</li>
+        <li>暂不含填报与大屏模块：聚焦数仓报表，库表仅内置 Doris / Oracle（默认本地登录，SSO 需扩展）</li>
+        <li>试点建议：当前为 Beta 版，先挑 2–3 张真实报表跑通再推广</li>
       </ul>
     </div>
   </div>
@@ -127,9 +136,9 @@ h1 span { color: #0a6cf5; }
 
   <div class="foot">
     <div class="main">开源免费 · 可部署在自己公司的服务器</div>
-    <div class="fsub">GitHub 搜索 Vibe-BI ｜ 商务合作与私有化部署：GitHub 主页联系维护者</div>
+    <div class="fsub">业务看效果，IT / 数据团队看开源仓库与部署文档 · GitHub 搜索 Vibe-BI ｜ 商务合作：GitHub 主页联系维护者</div>
   </div>
-  <div class="note">页面中报表名称与数值均为合成示例数据；产品当前为 Beta 测试版，功能持续完善中。</div>
+  <div class="note">使用前需由 IT 完成数据仓库连接配置；页面中报表名称与数值均为合成示例数据；产品当前为 Beta 测试版，功能持续完善中。</div>
 
 </div>
 </body>
