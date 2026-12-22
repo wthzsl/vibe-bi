@@ -20,7 +20,7 @@ Traditional BI is bound to its tooling: a change request usually means going bac
 | --- | --- | --- |
 | Authoring | Learn the designer, drag widgets | Describe the requirement; AI generates `asset.json` and `index.html` |
 | Layout | Limited by the widget library | Code-level freedom: detail tables, merged cells and custom interactions |
-| Change & traceability | Rebuilt in place, hard to trace | Save = new version; publish, rollback and full audit |
+| Change & traceability | Changes restored from backups; no record of what changed | Save = new version; publish, rollback and full audit |
 
 ## Dashboards as assets
 
