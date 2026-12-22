@@ -5,6 +5,8 @@ import { buildSrcdoc } from "./reportBridge";
 function runBridge(srcdoc: string, sent: Record<string, unknown>[]) {
   const script = /<script>([\s\S]*)<\/script>/.exec(srcdoc)?.[1] ?? "";
   expect(script).not.toBe("");
+  // 注入的桥接脚本是纯 JS 字符串，测试需在新作用域执行它（照浏览器 iframe 的方式）
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
   new Function("parent", script)({
     postMessage: (msg: Record<string, unknown>) => sent.push(msg),
   });
