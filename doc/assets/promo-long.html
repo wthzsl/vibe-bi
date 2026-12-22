@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Vibe-BI 一页长图</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { width: 750px; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1f2329; background: #ffffff; }
+.wrap { padding: 50px 44px 34px; }
+.brand { color: #0a6cf5; font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+.brand small { font-size: 14px; color: #646a73; font-weight: 400; margin-left: 10px; letter-spacing: 0; }
+h1 { font-size: 33px; line-height: 1.4; margin-top: 18px; }
+h1 span { color: #0a6cf5; }
+.sub { margin-top: 14px; font-size: 16px; line-height: 1.75; color: #646a73; }
+.divider { height: 1px; background: #e5e8ef; margin: 30px 0; }
+.sec-title { font-size: 20px; font-weight: 700; margin-bottom: 14px; }
+.sec-title .tag { display: inline-block; background: #0a6cf5; color: #ffffff; font-size: 13px; font-weight: 400; padding: 3px 10px; border-radius: 4px; margin-right: 10px; vertical-align: 3px; }
+.flow { background: #f5f7fa; border-radius: 12px; padding: 18px 20px; }
+.flow + .flow { margin-top: 12px; }
+.flow .label { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+.flow.old .label { color: #646a73; }
+.flow.new { background: #eef4ff; }
+.flow.new .label { color: #0a6cf5; }
+.steps { display: flex; align-items: stretch; }
+.step { flex: 1; background: #ffffff; border: 1px solid #e5e8ef; border-radius: 8px; padding: 10px 10px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: center; }
+.arw { color: #b0b6bf; font-size: 16px; padding: 0 6px; align-self: center; }
+.card-row { display: flex; gap: 12px; }
+.card { flex: 1; background: #f5f7fa; border-radius: 12px; padding: 18px 16px; }
+.card .no { color: #0a6cf5; font-weight: 700; font-size: 14px; }
+.card .t { font-size: 17px; font-weight: 700; margin: 6px 0 8px; }
+.card .d { font-size: 13.5px; color: #646a73; line-height: 1.7; }
+.two-col { display: flex; gap: 12px; }
+.col { flex: 1; border-radius: 12px; padding: 18px; }
+.col.fit { background: #eef4ff; }
+.col.no { background: #f5f7fa; }
+.col .t { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+.col.fit .t { color: #0a6cf5; }
+.col.no .t { color: #646a73; }
+.col ul { list-style: none; }
+.col li { font-size: 13.5px; line-height: 1.7; padding-left: 14px; position: relative; }
+.col li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: #0a6cf5; }
+.col.no li::before { background: #b0b6bf; }
+.speak { background: #0a6cf5; color: #ffffff; border-radius: 12px; padding: 22px 26px; font-size: 16.5px; line-height: 1.85; }
+.speak b { font-size: 18px; }
+.foot { margin-top: 26px; text-align: center; }
+.foot .main { font-size: 15px; font-weight: 700; }
+.foot .fsub { font-size: 13px; color: #646a73; margin-top: 6px; }
+.note { margin-top: 20px; font-size: 11px; color: #9aa0a8; line-height: 1.7; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">Vibe-BI <small>面向数据仓库的 AI 报表平台</small></div>
+  <h1>没有拖拽设计器，<br>只有<span>可交付的报表资产</span>。</h1>
+  <div class="sub">把想看的数据说清楚，AI 把报表做出来，系统负责检查和把关——确认上线，同事就能直接用。</div>
+
+  <div class="divider"></div>
+
+  <div class="sec-title"><span class="tag">对比</span>做一张报表，有什么不一样</div>
+  <div class="flow old">
+    <div class="label">以前：排期、拖组件、来回返工</div>
+    <div class="steps">
+      <div class="step">提需求，排队等 IT</div><div class="arw">→</div>
+      <div class="step">报表软件里拖图表、调样式</div><div class="arw">→</div>
+      <div class="step">业务改一版，从头再来</div><div class="arw">→</div>
+      <div class="step">复杂版式只能导 Excel 手工凑</div>
+    </div>
+  </div>
+  <div class="flow new">
+    <div class="label">现在：说需求，AI 做表，平台把关</div>
+    <div class="steps">
+      <div class="step">把需求直接讲给 AI</div><div class="arw">→</div>
+      <div class="step">AI 查数据、出初稿</div><div class="arw">→</div>
+      <div class="step">预览微调到满意</div><div class="arw">→</div>
+      <div class="step">点「上线」，同事直接用</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="sec-title"><span class="tag">好处</span>对业务的三点实在价值</div>
+  <div class="card-row">
+    <div class="card">
+      <div class="no">01</div>
+      <div class="t">改得快</div>
+      <div class="d">不用学一套制图软件；改一版不用从头重来，AI 在原来的基础上改。</div>
+    </div>
+    <div class="card">
+      <div class="no">02</div>
+      <div class="t">版式不设限</div>
+      <div class="d">明细表、合并单元格、自定义图表和交互都能做，手工拼的复杂表可以直接在线化。</div>
+    </div>
+    <div class="card">
+      <div class="no">03</div>
+      <div class="t">数据有保障</div>
+      <div class="d">只能看授权数据；系统对数据只读不写；谁看过、导出过全程留痕；改错了一键退回。</div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="two-col">
+    <div class="col fit">
+      <div class="t">适合什么样的企业</div>
+      <ul>
+        <li>报表靠 IT / 数据同事承接，需求经常排队</li>
+        <li>明细表、台账类、复杂版式报表多</li>
+        <li>数据要留在自己内网，不出公司</li>
+      </ul>
+    </div>
+    <div class="col no">
+      <div class="t">先说清楚，现在做不到的</div>
+      <ul>
+        <li>业务自助拖拽查数（这里是讲需求、AI 做表）</li>
+        <li>数据填报、大屏制作模块暂未包含</li>
+        <li>测试阶段：建议先挑几张真实报表试用</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="speak">
+    说白了：业务同事缺的从来不是拖拽，是有人把需求变成表。<b>Vibe-BI 就是那个“有人”</b>——AI 出活，平台把关，数据不出厂。
+  </div>
+
+  <div class="foot">
+    <div class="main">开源免费 · 可部署在自己公司的服务器</div>
+    <div class="fsub">GitHub 搜索 Vibe-BI ｜ 商务合作与私有化部署：GitHub 主页联系维护者</div>
+  </div>
+  <div class="note">页面中报表名称与数值均为合成示例数据；产品当前为 Beta 测试版，功能持续完善中。</div>
+
+</div>
+</body>
+</html>
