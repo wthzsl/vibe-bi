@@ -113,6 +113,7 @@ Have a commercial question, enterprise licensing inquiry, or partnership proposa
 
 | Document | Contents |
 |---|---|
+| [doc/product-manual.md](doc/product-manual.md) | Product manual (Chinese): positioning, capabilities, permission model, scope |
 | [doc/configuration.md](doc/configuration.md) | All environment variables, required settings, MySQL switch, security notes |
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | Single-process same-origin deployment (no Docker / no Nginx) |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | Design document (may lag behind implementation; code is the source of truth) |

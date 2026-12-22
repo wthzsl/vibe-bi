@@ -113,6 +113,7 @@ Vibe-BI 核心基于 [MIT](LICENSE) 开源，可免费自托管、修改并用�
 
 | 文档 | 内容 |
 |---|---|
+| [doc/product-manual.md](doc/product-manual.md) | 产品说明书：定位、核心能力、权限模型、适用边界 |
 | [doc/configuration.md](doc/configuration.md) | 全部环境变量、必填项、MySQL 切换、安全注意 |
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | 单进程同源部署（无 Docker / 无 Nginx） |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | 设计文档（部分内容可能滞后于实现，以代码为准） |
