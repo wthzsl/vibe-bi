@@ -126,6 +126,7 @@ The core is MIT-licensed: free to self-host, modify and use commercially. Enterp
 | Document | Contents |
 | --- | --- |
 | [doc/product-manual.md](doc/product-manual.md) | Product manual (Chinese) |
+| [doc/product-brief.md](doc/product-brief.md) | Product brief (Chinese, plain-language version for non-technical readers) |
 | [doc/configuration.md](doc/configuration.md) | All environment variables, required settings, MySQL switch, security notes |
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | Single-process same-origin deployment (no Docker / no Nginx) |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | Design document (may lag behind implementation; code is the source of truth) |

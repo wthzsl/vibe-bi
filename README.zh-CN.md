@@ -126,6 +126,7 @@ Beta 阶段契约与接口可能调整，建议先小范围试点再推广。
 | 文档 | 说明 |
 | --- | --- |
 | [doc/product-manual.md](doc/product-manual.md) | 产品说明书 |
+| [doc/product-brief.md](doc/product-brief.md) | 产品说明（业务版，面向非技术读者） |
 | [doc/configuration.md](doc/configuration.md) | 全部环境变量、必填项、MySQL 切换、安全注意 |
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | 单进程同源部署步骤 |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | 设计文档（可能滞后于实现，以代码为准） |
