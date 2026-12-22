@@ -113,7 +113,7 @@ pnpm --filter @vibe/portal build
 ## Scope & boundaries
 
 - **Fits**: organizations where data/IT teams take the lead on reporting, complex layouts and custom interactions, and intranet / local-model requirements.
-- **Not included (Beta)**: drag-and-drop self-service analyst designer, data-entry forms and big-screen modules, built-in connectors beyond Doris/Oracle, enterprise SSO enabled by default (local username/password login is the default).
+- **Not included (Beta)**: drag-and-drop self-service analyst designer, data-entry forms, the full-screen presentation entry for big screens (big-screen pages themselves can be produced by AI), built-in connectors beyond Doris/Oracle, enterprise SSO enabled by default (local username/password login is the default).
 
 The contract format and APIs may change during Beta — pilot on a small scale first.
 
