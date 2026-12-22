@@ -54,4 +54,4 @@
 仓库地址（顺手点个 Star，Beta 期反馈优先处理）：
 
 - GitHub：<https://github.com/wthzsl/vibe-bi>
-- Gitee：（同步中，建好后补链接）
+- Gitee：<https://gitee.com/wu-qing3/vibe-bi>
