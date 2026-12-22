@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     # 版本留存：每次保存/回滚后，单条报表最多保留的历史版本数（含当前版本；<=0 = 不裁剪）
     version_retention: int = 5
 
+    # AI 点评护栏：发给模型的汇总行数上限、单次调用超时、并发上限
+    insight_max_rows: int = 50
+    insight_timeout_seconds: int = 60
+    insight_max_concurrency: int = 4
+
     # 报表资源路径（相对 server/ 工作目录）；表/列元数据实时查 Doris，不再落本地快照
     reports_root: str = "../reports"
     # 云端工作区文件目录：看板文件由平台托管，开发者本地零依赖

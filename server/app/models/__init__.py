@@ -1,5 +1,6 @@
 """ORM 模型统一导出：Alembic autogenerate 与 create_all 依赖此处导入全部模型。"""
 
+from app.models.ai_model import AiModel
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.connection import DataConnection
@@ -38,6 +39,7 @@ __all__ = [
     "Department",
     "DataAsset",
     "DataConnection",
+    "AiModel",
     "Favorite",
     "Folder",
     "AuditLog",

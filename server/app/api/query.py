@@ -182,18 +182,22 @@ async def run_query_core(
     *,
     viewer_roles: set[str] | None = None,
     bypass_row_filters: bool = False,
+    limit: int | None = None,
 ) -> QueryResponse:
     """取数主链路：权限注入 → 缓存 → 数据连接执行 → 审计；登录态与分享链接共用。
 
     viewer_roles 仅登录态传入，用于作者/管理员预览已下线报表；分享链接不传。
     bypass_row_filters 仅分享链接传入：按生成人（开发者）的全量权限取数。
+    limit 不传走交互查询护栅；AI 点评等内部调用可收紧，避免把大结果集发给模型。
     """
     settings = get_settings()
+    effective_limit = limit if limit is not None else settings.query_limit
     config, query_def, compiled, connection = await _prepare(
         payload,
         user,
         db,
         store,
+        limit=effective_limit,
         viewer_roles=viewer_roles,
         bypass_row_filters=bypass_row_filters,
     )
@@ -230,7 +234,7 @@ async def run_query_core(
         "columns": columns,
         "rows": rows,
         "row_count": len(rows),
-        "truncated": len(rows) >= settings.query_limit,
+        "truncated": len(rows) >= effective_limit,
     }
     if ttl > 0:
         _query_cache.set(cache_key, result, ttl)

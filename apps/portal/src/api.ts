@@ -182,6 +182,43 @@ export interface DataConnectionPayload {
   enabled: boolean;
 }
 
+// AI 模型：管理员维护的 OpenAI 兼容模型，AI 点评使用默认且启用的模型；密钥只写不读
+export interface AiModelItem {
+  id: number;
+  name: string;
+  base_url: string;
+  model: string;
+  is_default: boolean;
+  enabled: boolean;
+  has_api_key: boolean;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface AiModelPayload {
+  name: string;
+  base_url: string;
+  model: string;
+  api_key?: string;
+  is_default: boolean;
+  enabled: boolean;
+}
+
+export interface AiModelProbePayload {
+  model_id?: number;
+  base_url: string;
+  model: string;
+  api_key?: string;
+}
+
+// AI 点评结果：text 为文字解读，model 为实际使用的模型名
+export interface InsightResult {
+  text: string;
+  model: string;
+  cache_hit: boolean;
+  generated_at: string;
+}
+
 export interface AuditItem {
   id: number;
   user_id: number | null;
@@ -352,6 +389,13 @@ export const api = {
     return body.rows ?? [];
   },
 
+  // AI 点评：按当前筛选条件让默认模型解读报表汇总数据（只读、走同一套行级权限）
+  insight: (reportId: string, params: Record<string, unknown>) =>
+    request<InsightResult>("/api/insight", {
+      method: "POST",
+      body: JSON.stringify({ report_id: reportId, params }),
+    }),
+
   async exportCsv(
     reportId: string,
     queryId: string,
@@ -443,6 +487,28 @@ export const api = {
     password?: string;
   }) =>
     request<{ ok: boolean; message: string }>("/api/admin/connections/probe", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adminAiModels: () => request<{ items: AiModelItem[]; total: number }>("/api/admin/ai-models"),
+  adminCreateAiModel: (payload: AiModelPayload) =>
+    request<AiModelItem>("/api/admin/ai-models", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  adminUpdateAiModel: (id: number, payload: Partial<AiModelPayload>) =>
+    request<AiModelItem>(`/api/admin/ai-models/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteAiModel: (id: number) =>
+    request<void>(`/api/admin/ai-models/${id}`, { method: "DELETE" }),
+  adminTestAiModel: (id: number) =>
+    request<{ ok: boolean; message: string }>(`/api/admin/ai-models/${id}/test`, {
+      method: "POST",
+    }),
+  adminProbeAiModel: (payload: AiModelProbePayload) =>
+    request<{ ok: boolean; message: string }>("/api/admin/ai-models/probe", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

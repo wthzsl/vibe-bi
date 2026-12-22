@@ -33,6 +33,7 @@ import { StatusTag } from "../components/StatusTag";
 import { TimeText } from "../components/TimeText";
 import { VisibilityModal } from "../components/VisibilityModal";
 import { visibilityMeta } from "../reportVisibility";
+import { AIModelsPanel } from "./AIModelsPanel";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { DataAssetsPanel } from "./DataAssetsPanel";
 
@@ -788,6 +789,7 @@ export function AdminPage() {
         items={[
           { key: "users", label: "用户与角色", children: <UsersTab /> },
           { key: "connections", label: "数据连接", children: <ConnectionsPanel /> },
+          { key: "ai-models", label: "AI 模型", children: <AIModelsPanel /> },
           { key: "assets", label: "数据资产", children: <DataAssetsPanel /> },
           { key: "visibility", label: "报表可见范围", children: <VisibilityTab /> },
           { key: "audit", label: "审计日志", children: <AuditTab /> },

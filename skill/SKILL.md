@@ -36,6 +36,10 @@
 - `queries`：`{ query_id: { sql, params[], cache_ttl, connection? } }`，SQL 内嵌 `{{param}}` 与 `{{row_filter:字段}}` 占位符。`connection` 可选，填数据连接名（由管理员在门户「数据连接」页维护，类型 Doris / Oracle）；不填走默认连接。SQL 方言随连接切换：Doris 用 `LIMIT n`，Oracle 用 12c+ `FETCH FIRST n ROWS ONLY`，绑定占位符由平台按连接自动生成，SQL 里照常写 `{{param}}`。
 - `row_filters`：`[{ field, source: "user.attribute.xxx" }]`，行级权限字段 ↔ 用户属性映射。
 - `export`：`{ enabled, queries[], column_labels }`，可导出的 query_id 与中文表头映射（后端生成 CSV）。
+- `insights`（可选）：AI 点评配置 `{ query, description, title?, cache_ttl? }`。
+  - `query` 引用 `queries` 里的 query_id，**单独写一条只返回汇总结果的小 SQL**（不要指向明细查询，平台最多只取 50 行发给模型）。
+  - `description` 写清每个字段代表什么、口径/公式、重点看什么（如“环比下滑超 10% 算异常”）；模型只看「这条说明 + 汇总数字 + 当前筛选条件」，不看报表 HTML。
+  - 配好后门户会在报表右上角自动注入「AI 点评」按钮（点击按当前筛选条件生成文字解读）；页面也可自行调用 `window.vibeInsight(params)` 拿到 `{ text, model }` 自行渲染。免登录分享页不提供点评。
 
 > 布局、组件、主题、栅格一律不再由平台定义 —— 那是你在 HTML 里的自由。
 

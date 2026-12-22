@@ -27,6 +27,42 @@
       "title": "ExportDef",
       "type": "object"
     },
+    "InsightDef": {
+      "additionalProperties": false,
+      "description": "AI 点评：用报表里一条汇总查询的结果生成文字解读。\n\nquery 引用 queries 里的 query_id（建议单独写一条只返回聚合结果的 SQL）；\ndescription 写清字段含义、口径与关注点，随汇总数据一起发给模型；\ncache_ttl 为点评文字缓存秒数（同一筛选条件与数据在 TTL 内不重复调模型）。",
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "title": {
+          "default": "AI 点评",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "cache_ttl": {
+          "default": 300,
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Cache Ttl",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query",
+        "description"
+      ],
+      "title": "InsightDef",
+      "type": "object"
+    },
     "QueryDef": {
       "additionalProperties": false,
       "description": "一条受控查询：SQL 模板 + 声明的参数 + 缓存时长 + 绑定的数据连接。",
@@ -144,6 +180,17 @@
     },
     "export": {
       "$ref": "#/$defs/ExportDef"
+    },
+    "insights": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InsightDef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

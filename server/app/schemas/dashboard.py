@@ -89,6 +89,22 @@ class ExportDef(BaseModel):
     column_labels: dict[str, str] = Field(default_factory=dict)
 
 
+class InsightDef(BaseModel):
+    """AI 点评：用报表里一条汇总查询的结果生成文字解读。
+
+    query 引用 queries 里的 query_id（建议单独写一条只返回聚合结果的 SQL）；
+    description 写清字段含义、口径与关注点，随汇总数据一起发给模型；
+    cache_ttl 为点评文字缓存秒数（同一筛选条件与数据在 TTL 内不重复调模型）。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str
+    description: str = Field(min_length=1, max_length=4000)
+    title: str = Field(default="AI 点评", min_length=1, max_length=64)
+    cache_ttl: int = Field(default=300, ge=0, le=86400)
+
+
 class DashboardConfig(BaseModel):
     """一张报表的资产 manifest（存进 dashboard_versions.config_json）。
 
@@ -104,6 +120,7 @@ class DashboardConfig(BaseModel):
     queries: dict[str, QueryDef] = Field(min_length=1)
     row_filters: list[RowFilterDef] = Field(default_factory=list)
     export: ExportDef = Field(default_factory=ExportDef)
+    insights: InsightDef | None = None
 
     @field_validator("queries")
     @classmethod
@@ -148,6 +165,9 @@ class DashboardConfig(BaseModel):
         for key in self.export.queries:
             if key not in self.queries:
                 raise ValueError(f"导出列表引用了不存在的 query: {key}")
+        # insights 只能引用已存在的 query
+        if self.insights is not None and self.insights.query not in self.queries:
+            raise ValueError(f"insights 引用了不存在的 query: {self.insights.query}")
         return self
 
 

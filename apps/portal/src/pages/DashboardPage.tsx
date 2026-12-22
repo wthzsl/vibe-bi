@@ -9,13 +9,17 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import { api, ApiError, type AssetPayload } from "../api";
 import { EmptyState } from "../components/EmptyState";
-import { buildSrcdoc, REPORT_KEY_PATTERN } from "../reportBridge";
+import { buildSrcdoc, type InsightConfig, REPORT_KEY_PATTERN } from "../reportBridge";
 import { SPACE } from "../theme/layout";
 import { ForbiddenPage } from "./ForbiddenPage";
 
 interface ExportDef {
   enabled?: boolean;
   queries?: string[];
+}
+
+interface InsightDef {
+  title?: string;
 }
 
 export function DashboardPage() {
@@ -35,9 +39,16 @@ export function DashboardPage() {
     return def.enabled ? (def.queries ?? []) : [];
   }, [asset]);
 
+  const insight = useMemo<InsightConfig | null>(() => {
+    if (!asset) return null;
+    const def = asset.manifest?.insights as InsightDef | null | undefined;
+    if (!def || typeof def !== "object") return null;
+    return { title: def.title || "AI 点评" };
+  }, [asset]);
+
   const srcdoc = useMemo(
-    () => (asset ? buildSrcdoc(asset.html, exportQueries) : ""),
-    [asset, exportQueries],
+    () => (asset ? buildSrcdoc(asset.html, exportQueries, insight) : ""),
+    [asset, exportQueries, insight],
   );
 
   useEffect(() => {
@@ -86,6 +97,21 @@ export function DashboardPage() {
       }
       if (data.type === "export") {
         await handleExport(data.queryId ?? "", data.params ?? {});
+        return;
+      }
+      if (data.type === "insight") {
+        const replyInsight = (payload: Record<string, unknown>) =>
+          frame.contentWindow?.postMessage({ type: "vibe:insight-result", ...payload }, "*");
+        try {
+          const result = await api.insight(reportKey, data.params ?? {});
+          replyInsight({ id: data.id, ok: true, text: result.text, model: result.model });
+        } catch (err: unknown) {
+          replyInsight({
+            id: data.id,
+            ok: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
         return;
       }
       if (data.type !== "query") return;

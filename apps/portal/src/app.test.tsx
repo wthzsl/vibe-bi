@@ -177,6 +177,33 @@ vi.mock("./api", () => {
     adminDeleteConnection: vi.fn(async () => undefined),
     adminTestConnection: vi.fn(async () => ({ ok: true, message: "连接成功" })),
     adminProbeConnection: vi.fn(async () => ({ ok: true, message: "连接成功" })),
+    adminAiModels: vi.fn(async () => ({
+      items: [
+        {
+          id: 1,
+          name: "local_qwen",
+          base_url: "http://127.0.0.1:11434/v1",
+          model: "qwen2.5:7b",
+          is_default: true,
+          enabled: true,
+          has_api_key: false,
+          created_at: null,
+          updated_at: null,
+        },
+      ],
+      total: 1,
+    })),
+    adminCreateAiModel: vi.fn(async () => undefined),
+    adminUpdateAiModel: vi.fn(async () => undefined),
+    adminDeleteAiModel: vi.fn(async () => undefined),
+    adminTestAiModel: vi.fn(async () => ({ ok: true, message: "连接成功，模型回复：pong" })),
+    adminProbeAiModel: vi.fn(async () => ({ ok: true, message: "连接成功，模型回复：pong" })),
+    insight: vi.fn(async () => ({
+      text: "示例点评：D001 合计 120，本期无异常。",
+      model: "qwen2.5:7b",
+      cache_hit: false,
+      generated_at: "2026-12-22T09:00:00+00:00",
+    })),
     adminDataAssets: vi.fn(async () => ({
       items: [],
       total: 0,
@@ -478,6 +505,47 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.queryByPlaceholderText("请输入账号")).toBeNull();
   });
 
+  it("manifest 配了 insights 时桥接注入点评能力，经父窗口代理 /api/insight 回传结果", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.getAsset).mockResolvedValueOnce({
+      report_key: "sales_overview",
+      entry: "index.html",
+      html: ASSET_HTML,
+      manifest: {
+        ...MANIFEST,
+        insights: { query: "q_kpi", description: "total_amt 为示例销售额合计", title: "经营点评" },
+      },
+    });
+    renderAt("/dashboards/sales_overview");
+
+    const frame = (await screen.findByTitle("index.html")) as HTMLIFrameElement;
+    expect(frame.srcdoc).toContain("window.vibeInsight");
+    expect(frame.srcdoc).toContain('"title":"经营点评"');
+    const postSpy = vi.spyOn(frame.contentWindow!, "postMessage");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow as Window,
+        data: { source: "vibe-bridge", type: "insight", id: "i1", params: { month: "2026-10" } },
+      }),
+    );
+
+    await waitFor(() =>
+      expect(api.insight).toHaveBeenCalledWith("sales_overview", { month: "2026-10" }),
+    );
+    await waitFor(() =>
+      expect(postSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "vibe:insight-result",
+          id: "i1",
+          ok: true,
+          text: "示例点评：D001 合计 120，本期无异常。",
+          model: "qwen2.5:7b",
+        }),
+        "*",
+      ),
+    );
+  }, 20000);
+
   it("报表内导出请求经 postMessage 走后端 CSV 导出端点", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     Object.defineProperty(window.URL, "createObjectURL", {
@@ -666,6 +734,8 @@ describe("portal 路由守卫与主流程", () => {
       { timeout: 8000 },
     )) as HTMLIFrameElement;
     expect(frame.srcdoc).toContain("window.vibeQuery");
+    // 分享页不注入 insights 配置，桥接不会出现 AI 点评按钮
+    expect(frame.srcdoc).toContain("var INSIGHT = null;");
     // 不需要登录：没有跳去登录页，也不拉用户画像
     expect(screen.queryByPlaceholderText("请输入账号")).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
@@ -980,6 +1050,52 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
     await waitFor(() => expect(api.adminTestConnection).toHaveBeenCalledWith(1));
+  }, 60000);
+
+  it("管理页 AI 模型页签展示模型、新建并测试连通", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "AI 模型" }, { timeout: 15000 }));
+    expect(await screen.findByText("local_qwen", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByText("http://127.0.0.1:11434/v1")).toBeInTheDocument();
+    expect(screen.getByText("qwen2.5:7b")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /新建模型/ }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "名称" }), {
+      target: { value: "vllm_main" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "接口地址" }), {
+      target: { value: "http://127.0.0.1:8000/v1" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "模型名" }), {
+      target: { value: "qwen2.5:14b" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /测试连通/ }));
+    await waitFor(() =>
+      expect(api.adminProbeAiModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          base_url: "http://127.0.0.1:8000/v1",
+          model: "qwen2.5:14b",
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(api.adminCreateAiModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "vllm_main",
+          base_url: "http://127.0.0.1:8000/v1",
+          model: "qwen2.5:14b",
+          enabled: true,
+          is_default: false,
+        }),
+      ),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
+    await waitFor(() => expect(api.adminTestAiModel).toHaveBeenCalledWith(1));
   }, 60000);
 
   it("管理页删除账号要先过二次确认", async () => {

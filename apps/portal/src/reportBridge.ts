@@ -10,6 +10,10 @@
  *
  * 平台内报表跳转：报表给链接标 data-vibe-report="report_key"（或调 window.vibeOpenReport），
  * 桥接拦下点击、交给父窗口用平台路由打开目标报表；普通链接不受影响，仍按外链白名单开新标签。
+ *
+ * AI 点评：报表 manifest 配了 insights 时，注入右上角「AI 点评」按钮与浮层面板，
+ * 点击后经 postMessage 交父窗口调 /api/insight（分享页不传配置即不出现）；报表也可直接
+ * 调 window.vibeInsight(params) 拿到 {text, model}。
  */
 export const BRIDGE_SCRIPT = `
 <style>
@@ -20,11 +24,32 @@ export const BRIDGE_SCRIPT = `
 .vibe-export-btn svg{display:block}
 .vibe-export-host{position:relative}
 .vibe-export-host:hover .vibe-export-btn,.vibe-export-btn:focus-visible{opacity:1;pointer-events:auto}
+.vibe-insight-btn{position:fixed;top:10px;right:12px;z-index:81;height:30px;padding:0 14px;
+  display:inline-flex;align-items:center;gap:6px;border:none;border-radius:15px;cursor:pointer;
+  background:#0a6cf5;color:#fff;font-size:13px;line-height:1;
+  box-shadow:0 2px 10px rgba(10,108,245,.28)}
+.vibe-insight-btn:hover{background:#075fd6}
+.vibe-insight-panel{position:fixed;top:10px;right:12px;z-index:82;width:340px;max-width:calc(100vw - 24px);
+  max-height:calc(100vh - 20px);overflow:auto;background:#fff;color:#1f2937;
+  border:1px solid #d0d7e2;border-radius:10px;padding:14px 16px;
+  box-shadow:0 8px 28px rgba(15,20,35,.16);font-size:13px;line-height:1.7;text-align:left}
+.vibe-insight-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.vibe-insight-title{font-size:14px;font-weight:600;color:#111827}
+.vibe-insight-close{border:none;background:transparent;color:#6b7280;font-size:18px;line-height:1;
+  cursor:pointer;padding:0 2px}
+.vibe-insight-close:hover{color:#111827}
+.vibe-insight-body{white-space:pre-wrap;word-break:break-word}
+.vibe-insight-body.is-muted{color:#6b7280}
+.vibe-insight-foot{margin-top:10px;padding-top:8px;border-top:1px solid #eef1f6;color:#9aa4b2;font-size:12px}
 </style>
 <script>
 (function () {
   var EXPORT_QUERIES = __VIBE_EXPORT_QUERIES__;
+  var INSIGHT = __VIBE_INSIGHT__;
   var LAST_PARAMS = {};
+  var INSIGHT_PARAMS = {};
+  var INSIGHT_PENDING = {};
+  var INSIGHT_PANEL = null;
   var PENDING = [];
   var ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#345fad" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
   function mount(btn, box) {
@@ -89,8 +114,77 @@ export const BRIDGE_SCRIPT = `
     });
     flushPending();
   }
-  if (document.readyState === "complete") setTimeout(bindAll, 400);
-  else window.addEventListener("load", function () { setTimeout(bindAll, 400); });
+  function hasParams(p) {
+    if (!p) return false;
+    for (var k in p) { if (Object.prototype.hasOwnProperty.call(p, k)) return true; }
+    return false;
+  }
+  function currentInsightParams() {
+    if (typeof window.__vibeInsightParams__ === "function") {
+      try { return window.__vibeInsightParams__() || INSIGHT_PARAMS; } catch (err) { /* 钩子失败用最近取数参数 */ }
+    }
+    return INSIGHT_PARAMS;
+  }
+  function requestInsight(params) {
+    return new Promise(function (resolve, reject) {
+      var seq = (window.__insightSeq = (window.__insightSeq || 0) + 1);
+      var id = "i" + seq;
+      INSIGHT_PENDING[id] = { resolve: resolve, reject: reject };
+      parent.postMessage(
+        { source: "vibe-bridge", type: "insight", id: id, params: params || {} },
+        "*"
+      );
+    });
+  }
+  function closeInsightPanel() {
+    if (INSIGHT_PANEL && INSIGHT_PANEL.parentNode) INSIGHT_PANEL.parentNode.removeChild(INSIGHT_PANEL);
+    INSIGHT_PANEL = null;
+  }
+  function openInsightPanel() {
+    if (INSIGHT_PANEL) { closeInsightPanel(); return; }
+    var panel = document.createElement("div");
+    panel.className = "vibe-insight-panel";
+    panel.innerHTML = '<div class="vibe-insight-head"><span class="vibe-insight-title"></span><button type="button" class="vibe-insight-close" aria-label="关闭">×</button></div><div class="vibe-insight-body is-muted"></div><div class="vibe-insight-foot">内容由 AI 生成，仅供参考</div>';
+    panel.querySelector(".vibe-insight-title").textContent = (INSIGHT && INSIGHT.title) || "AI 点评";
+    panel.querySelector(".vibe-insight-close").addEventListener("click", function (e) {
+      e.stopPropagation();
+      closeInsightPanel();
+    });
+    document.body.appendChild(panel);
+    INSIGHT_PANEL = panel;
+    var body = panel.querySelector(".vibe-insight-body");
+    body.textContent = "正在生成点评…";
+    requestInsight(currentInsightParams()).then(function (res) {
+      body.classList.remove("is-muted");
+      body.textContent = (res && res.text) || "暂无点评";
+    }).catch(function (err) {
+      body.classList.remove("is-muted");
+      body.textContent = "点评生成失败：" + ((err && err.message) || "请稍后重试");
+    });
+  }
+  function mountInsight() {
+    if (!INSIGHT) return;
+    if (document.getElementById("vibe-insight-btn")) return;
+    var btn = document.createElement("button");
+    btn.id = "vibe-insight-btn";
+    btn.type = "button";
+    btn.className = "vibe-insight-btn";
+    btn.textContent = INSIGHT.title || "AI 点评";
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      openInsightPanel();
+    });
+    document.body.appendChild(btn);
+  }
+  function init() {
+    bindAll();
+    try { mountInsight(); } catch (e) { /* 按钮挂载失败不影响取数 */ }
+  }
+  if (document.readyState === "complete") setTimeout(init, 400);
+  else window.addEventListener("load", function () { setTimeout(init, 400); });
+  window.vibeInsight = function (params) {
+    return requestInsight(params || currentInsightParams());
+  };
   window.vibeOpenReport = function (reportKey) {
     if (!reportKey) return;
     parent.postMessage({ source: "vibe-bridge", type: "open-report", reportKey: String(reportKey) }, "*");
@@ -111,6 +205,7 @@ export const BRIDGE_SCRIPT = `
   }, true);
   window.vibeQuery = function (queryId, params) {
     LAST_PARAMS[queryId] = params || {};
+    if (hasParams(params)) INSIGHT_PARAMS = params;
     try { bindExport(queryId); } catch (e) { /* 按钮绑定失败不影响取数 */ }
     return new Promise(function (resolve, reject) {
       var seq = (window.__vibeSeq = (window.__vibeSeq || 0) + 1);
@@ -125,7 +220,16 @@ export const BRIDGE_SCRIPT = `
   };
   window.addEventListener("message", function (e) {
     var d = e.data;
-    if (!d || d.type !== "vibe:query-result") return;
+    if (!d) return;
+    if (d.type === "vibe:insight-result") {
+      var ip = INSIGHT_PENDING[d.id];
+      if (!ip) return;
+      delete INSIGHT_PENDING[d.id];
+      if (d.ok) ip.resolve({ text: d.text || "", model: d.model || "" });
+      else ip.reject(new Error(d.error || "AI 点评失败"));
+      return;
+    }
+    if (d.type !== "vibe:query-result") return;
     var p = (window.__vibePending || {})[d.id];
     if (!p) return;
     delete window.__vibePending[d.id];
@@ -138,8 +242,19 @@ export const BRIDGE_SCRIPT = `
 /** 平台内报表标识：只允许字母数字与 . _ -，避免拼出站外路径。 */
 export const REPORT_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
+export interface InsightConfig {
+  title: string;
+}
+
 /** 拼出 iframe srcdoc：桥接脚本 + 自包含 HTML（报表内相对链接一律开新窗口） */
-export function buildSrcdoc(html: string, exportQueries: string[]): string {
-  const bridge = BRIDGE_SCRIPT.replace("__VIBE_EXPORT_QUERIES__", JSON.stringify(exportQueries));
+export function buildSrcdoc(
+  html: string,
+  exportQueries: string[],
+  insight: InsightConfig | null = null,
+): string {
+  const bridge = BRIDGE_SCRIPT.replace(
+    "__VIBE_EXPORT_QUERIES__",
+    JSON.stringify(exportQueries),
+  ).replace("__VIBE_INSIGHT__", () => JSON.stringify(insight).replace(/</g, "\\u003c"));
   return `<base target="_blank">${bridge}${html}`;
 }

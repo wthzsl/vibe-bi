@@ -7,11 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     admin,
+    ai_models,
     assets,
     auth,
     connections,
     dashboards,
     dev,
+    insight,
     query,
     shares,
     sso_diag,
@@ -72,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(tokens.router)
     app.include_router(admin.router)
     app.include_router(connections.router)
+    app.include_router(ai_models.router)
     app.include_router(sso_diag.router)
     app.include_router(dashboards.router)
     app.include_router(shares.router)
@@ -79,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(workspace.router)
     app.include_router(dev.router)
     app.include_router(query.router)
+    app.include_router(insight.router)
 
     # AI 编辑器远程接入口：同一地址 /mcp，令牌走请求头，服务所有终端
     mount_mcp(app)

@@ -91,6 +91,19 @@ def test_entry_rejects_path_and_non_html() -> None:
         _config(entry="page.txt")
 
 
+def test_insights_defaults_and_query_must_exist() -> None:
+    config = _config(insights={"query": "q_sales", "description": "total 为销售额合计"})
+    assert config.insights is not None
+    assert config.insights.title == "AI 点评"
+    assert config.insights.cache_ttl == 300
+
+    with pytest.raises(ValidationError, match="insights 引用了不存在的 query"):
+        _config(insights={"query": "nope", "description": "口径"})
+
+    with pytest.raises(ValidationError):
+        _config(insights={"query": "q_sales", "description": ""})
+
+
 def test_schema_export_is_up_to_date() -> None:
     """JSON Schema 产物必须与模型一致，防止 skill 拿到过期约束。"""
     repo_root = Path(__file__).resolve().parents[2]
