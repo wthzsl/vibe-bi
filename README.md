@@ -1,6 +1,6 @@
 # Vibe-BI
 
-**AI-native BI for the data warehouse — no drag-and-drop designer, only deliverable dashboard assets.** Agents output self-contained HTML dashboards directly; the platform handles SQL governance, row-level access, versioning and audit, so every generation can be reviewed, rolled back and safely shipped.
+**No drag-and-drop designer — only deliverable dashboard assets.** Vibe-BI is an AI-native BI platform for the data warehouse. It turns dashboards from black-box designer configs into versioned, reviewable code assets.
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -12,25 +12,52 @@
 
 ![Vibe-BI overview](doc/assets/cover.svg)
 
-## Why Vibe-BI
+## Core value & trade-offs
 
-BI teams spend most of their time on the same loop: take a requirement, write SQL, drag widgets in a designer, assemble a chart, hand it over, then do it all over again for the next revision.
+Traditional BI is bound to its tooling: a change request usually means going back to the designer and rebuilding, complex layouts are constrained, and revision history is hard to trace. Vibe-BI replaces that loop with **"describe in natural language → AI writes the assets → the platform validates and publishes"**:
 
-Vibe-BI changes who does the building — and cuts out the designer step entirely: dashboards are written as code assets by AI, while the platform guards every gate to production.
+| Aspect | Traditional BI | Vibe-BI |
+| --- | --- | --- |
+| Authoring | Learn the designer, drag widgets | Describe the requirement; AI generates `asset.json` and `index.html` |
+| Layout | Limited by the widget library | Code-level freedom: detail tables, merged cells and custom interactions |
+| Change & traceability | Rebuilt in place, hard to trace | Save = new version; publish, rollback and full audit |
 
-- **No designer, no layout ceiling.** Describe what you need in Qoder, Claude, or any MCP client, and the agent writes two files straight into the platform workspace: a data contract (`asset.json`) and a self-contained page (`index.html`). No widget library to learn — detail tables, merged cells, and any custom interaction or visual are just code.
-- **AI builds, the platform governs.** Validation, sandboxed preview, publishing, versioning and rollback are all handled by the platform — generated output has to pass through these gates before reaching production.
-- **SQL never leaves the server.** The browser only sends a dashboard ID, query ID and parameters; SQL lives on the platform side and is executed by the gateway, with table-level access bounded by a read-only warehouse account.
-- **Access control down to the row.** Every query is filtered by the viewer's role and user attributes (e.g. department), so each business user sees only the data they are entitled to.
-- **Dashboards are assets, not screenshots.** Every dashboard is managed like production code: versioned, published, rolled back, shared by link and audited — every AI change is traceable and reversible.
+## Dashboards as assets
 
-## How it works
+Each dashboard lives in `reports/<id>/` and consists of two files:
+
+- **`asset.json` (data contract)**: declares the data source, query SQL, parameters, row-filter mapping, export and insight settings — no business data inside.
+- **`index.html` (self-contained page)**: owns layout and interaction; at runtime it only requests data through `window.vibeQuery(queryId, params)` — no direct database access, no SQL exposure.
+
+An AI agent generates these two files from the requirement; the platform handles validation, SQL governance, permission injection, versioning and audit — fast delivery with deterministic release.
 
 ![Vibe-BI architecture](doc/assets/architecture.svg)
 
-1. **Author** — An AI agent connects to the built-in `/mcp` endpoint with a personal token, explores the warehouse schema, tests read-only SQL and writes the dashboard asset into the workspace. Developers can also upload and preview in the browser portal.
-2. **Publish** — The platform validates the asset, previews it in a sandboxed iframe and swaps the live version without downtime. Previous versions remain available for rollback.
-3. **Consume** — Business users open dashboards from the portal catalog, apply filters and export CSV. Every query passes through the gateway, where row-level filters are applied and the action is audited.
+## Capabilities
+
+### Authoring & delivery
+
+- **Code assets & MCP access**: built-in `/mcp` (Streamable HTTP) endpoint; Qoder, Claude and other clients can explore tables, trial-run read-only SQL, read/write files and save versions directly.
+- **Local & integration loop**: "fast local previewer iteration + platform gateway validation" — preview in a sandboxed `iframe` before publishing.
+- **Portal & collaboration**: catalog, favorites, search, usage history, visibility scopes and owner transfer.
+
+### Data & governance
+
+- **Connection management**: Apache Doris and Oracle 12c+ (read-only accounts); queries bind to a named connection and connectivity can be tested.
+- **Server-side SQL gateway**: SQL stays on the server and runs parameterized — read-only, single-statement and row-limited; never exposed to the browser.
+- **Streaming export & sharing**: server-side batched CSV export (carrying current filters); published dashboards can generate no-login read-only links.
+- **AI dashboard insights**: an `insights` summary query plus metric notes produce a written reading for the current filter (with caching and OpenAI-compatible local models).
+
+### Lifecycle & audit
+
+- **Version snapshots**: save = seamless replacement; publish, unpublish, rollback and soft delete; the latest 5 snapshots are kept by default (configurable).
+- **End-to-end audit**: logins, queries, saves, publish actions, permission changes and token revocations are all recorded and queryable.
+
+## Standard workflow
+
+1. **Generate**: the developer has an agent explore table structures and definitions over MCP, trial-run SQL and write `asset.json` and `index.html` (uploading in the portal also works).
+2. **Validate & publish**: the platform runs static and security checks and a sandboxed preview; the dashboard goes live only after the developer clicks "Publish" in the portal.
+3. **Consume**: business users filter, view or export CSV in the portal; every query goes through the gateway for row-level filtering and audit.
 
 ## Preview
 
@@ -38,27 +65,17 @@ Vibe-BI changes who does the building — and cuts out the designer step entirel
 
 *Illustrative UI matching the actual portal catalog layout (Chinese UI) — report names and figures are synthetic sample data.*
 
-## Features
+## Roles & security model
 
-- **Dashboard as an asset** — one `asset.json` (data contract) + one self-contained `index.html`, rendered in a sandboxed iframe and querying data via `window.vibeQuery`.
-- **MCP-native authoring** — the platform ships an MCP endpoint at `/mcp`. List tables, inspect columns and run read-only trial SQL (single statement, enforced `LIMIT`, fully audited) from any MCP-compatible client. No local Python, warehouse credentials or file transfers needed.
-- **Secure SQL gateway** — parameterized queries executed server-side; the browser never receives SQL text.
-- **Row-level permissions** — `viewer` / `developer` / `admin` roles combined with user attribute filters.
-- **Versioning & lifecycle** — save-to-publish with seamless replacement, publish / unpublish, rollback, soft delete; the last N versions are retained.
-- **Streaming CSV export** — batch-read on the server so memory stays flat regardless of row count.
-- **Read-only share links** — publish-ready dashboards can generate no-login links for embedding in other catalogs.
-- **Audit log** — logins, queries, permission changes, saves, publish actions and more are recorded and queryable.
-- **Personal tokens** — scoped by the holder's account role, revocable at any time.
-- **Portal** — catalog with favorites, usage history, and search for business users.
+| Role | Core permissions |
+| --- | --- |
+| `viewer` | View authorized published dashboards, filter, export CSV, open share links |
+| `developer` | Everything in `viewer`, plus create/upload/preview, manage publish/unpublish/rollback of own dashboards, transfer ownership, issue MCP tokens |
+| `admin` | Everything in `developer`, plus user and role management, visibility scopes, connection and model configuration, audit queries |
 
-## Tech stack
+Four protection layers: **table-level** (read-only warehouse account), **row-level** (role and user attributes injected server-side), **dashboard-level** (visibility scope, developer/admin only by default), **operation-level** (critical changes and token revocations take effect immediately and are audited).
 
-| Layer | Technology |
-|---|---|
-| Backend | Python 3.11+ / FastAPI / SQLAlchemy async / aiomysql |
-| Frontend | React 19 / TypeScript / Ant Design 5 / Vite |
-| Data warehouse | Apache Doris (existing cluster, read-only account) |
-| Metadata | SQLite for development, MySQL 8 recommended for production |
+> **Share link risk notice**: no-login read-only links query under the creator's identity, **do not apply row-level filters**, and do not offer AI insights. Never use them for dashboards containing sensitive data.
 
 ## Quick start
 
@@ -88,37 +105,32 @@ pnpm --filter @vibe/portal test
 pnpm --filter @vibe/portal build
 ```
 
-## Roles
+## Deployment & architecture
 
-| Role | Capabilities |
-|---|---|
-| viewer | View published dashboards they have access to, filter, export CSV, open share links |
-| developer | Everything above, plus create dashboards, upload files, preview, publish / unpublish / roll back their own dashboards, and issue MCP tokens |
-| admin | Everything above, plus user and role management, dashboard visibility scope, and audit log queries |
+- **Tech stack**: backend Python 3.11+ / FastAPI / SQLAlchemy async; frontend React 19 / TypeScript / Ant Design 5 / Vite; SQLite for development metadata, MySQL 8 recommended for production.
+- **Deployment shape**: single-process same-origin hosting is recommended (one port, no Docker/Nginx — see [doc/deploy-test-server.md](doc/deploy-test-server.md)); split frontend/backend with CORS configuration is also supported (see [doc/configuration.md](doc/configuration.md)).
 
-## Commercial & Enterprise
+## Scope & boundaries
 
-Vibe-BI's core is open source under [MIT](LICENSE) — free to self-host, modify and use commercially, including internal business use. For organizations that need more than the community edition, the following are available through commercial engagement with the maintainers:
+- **Fits**: organizations where data/IT teams take the lead on reporting, complex layouts and custom interactions, and intranet / local-model requirements.
+- **Not included (Beta)**: drag-and-drop self-service analyst designer, data-entry forms and big-screen modules, built-in connectors beyond Doris/Oracle, enterprise SSO enabled by default (local username/password login is the default).
 
-| Need | Engagement scope |
-|---|---|
-| Enterprise identity | SSO integration with your IdP (OAuth2 / OIDC, WeCom, etc.) |
-| Warehouse adapters | Connectors for warehouses beyond Apache Doris (MySQL, PostgreSQL, and others) |
-| Production deployment | Architecture review, HA setup, upgrade and migration assistance |
-| Managed support | SLA-backed support, custom development, feature sponsorship, training |
+The contract format and APIs may change during Beta — pilot on a small scale first.
 
-Have a commercial question, enterprise licensing inquiry, or partnership proposal? Open an issue or discussion on GitHub, or reach out to the maintainer through the GitHub profile.
+## Open source & commercial support
+
+The core is MIT-licensed: free to self-host, modify and use commercially. Enterprise extensions (SSO integration, additional data-source connectors, architecture review / HA / migration, SLA-backed support and custom development) are available via GitHub Issues, Discussions, or the maintainer's profile.
 
 ## Documentation
 
 | Document | Contents |
-|---|---|
-| [doc/product-manual.md](doc/product-manual.md) | Product manual (Chinese): positioning, capabilities, permission model, scope |
+| --- | --- |
+| [doc/product-manual.md](doc/product-manual.md) | Product manual (Chinese) |
 | [doc/configuration.md](doc/configuration.md) | All environment variables, required settings, MySQL switch, security notes |
 | [doc/deploy-test-server.md](doc/deploy-test-server.md) | Single-process same-origin deployment (no Docker / no Nginx) |
 | [doc/ai_native_developer_dashboard_platform_architecture_document.md](doc/ai_native_developer_dashboard_platform_architecture_document.md) | Design document (may lag behind implementation; code is the source of truth) |
 | [doc/portal_ui_guidelines.md](doc/portal_ui_guidelines.md) | Portal UI guidelines |
-| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | Remote MCP setup and development workflow |
+| [packages/vibe_mcp/README.md](packages/vibe_mcp/README.md) | MCP setup and development workflow |
 
 ## Repository layout
 
@@ -132,10 +144,6 @@ reports/                 Example dashboards and metadata
 skill/                   Operating guide for AI agents
 private/                 Local business data (gitignored)
 ```
-
-## Deployment
-
-For beta deployments, a single-process, same-origin setup is recommended: one Python process serves both the frontend and the API on a single port, with no Docker or Nginx required. See [doc/deploy-test-server.md](doc/deploy-test-server.md) for the full walkthrough.
 
 ## Status
 
