@@ -44,9 +44,52 @@ def _payload(**overrides) -> dict:
 def test_normalize_base_url() -> None:
     assert normalize_base_url(" http://127.0.0.1:11434/v1/ ") == "http://127.0.0.1:11434/v1"
     assert normalize_base_url("https://llm.example.com/v1") == "https://llm.example.com/v1"
+    # 容忍误粘完整的 /chat/completions 端点地址
+    assert (
+        normalize_base_url("http://127.0.0.1:8000/vllm/v1/chat/completions/")
+        == "http://127.0.0.1:8000/vllm/v1"
+    )
     for bad in ("ftp://127.0.0.1/v1", "127.0.0.1:11434/v1", "http://", ""):
         with pytest.raises(ValueError):
             normalize_base_url(bad)
+
+
+async def test_chat_completion_retries_without_thinking_for_reasoning_model(monkeypatch) -> None:
+    config = AiModelConfig(
+        name="local_qwen", base_url="http://127.0.0.1:8000/v1", model="qwen3", api_key=""
+    )
+    calls: list[dict] = []
+
+    async def fake_post(cfg: AiModelConfig, payload: dict, timeout: float) -> dict:
+        calls.append(payload)
+        if len(calls) == 1:
+            return {"role": "assistant", "content": None, "reasoning": "thinking..."}
+        return {"role": "assistant", "content": "  好的  "}
+
+    monkeypatch.setattr(ai_models_service, "_post_chat", fake_post)
+    text = await ai_models_service.chat_completion(
+        config, [{"role": "user", "content": "ping"}], max_tokens=8
+    )
+    assert text == "好的"
+    assert len(calls) == 2
+    assert "chat_template_kwargs" not in calls[0]
+    assert calls[1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+async def test_chat_completion_empty_content_without_reasoning(monkeypatch) -> None:
+    config = AiModelConfig(
+        name="local_qwen", base_url="http://127.0.0.1:8000/v1", model="qwen3", api_key=""
+    )
+    calls: list[dict] = []
+
+    async def fake_post(cfg: AiModelConfig, payload: dict, timeout: float) -> dict:
+        calls.append(payload)
+        return {"role": "assistant", "content": ""}
+
+    monkeypatch.setattr(ai_models_service, "_post_chat", fake_post)
+    with pytest.raises(ai_models_service.AiModelError, match="空内容"):
+        await ai_models_service.chat_completion(config, [{"role": "user", "content": "ping"}])
+    assert len(calls) == 1
 
 
 def test_api_key_roundtrip_and_tamper() -> None:

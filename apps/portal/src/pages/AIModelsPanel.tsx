@@ -285,7 +285,7 @@ export function AIModelsPanel() {
                 message: "需以 http:// 或 https:// 开头",
               },
             ]}
-            extra="OpenAI 兼容接口前缀，平台会拼接 /chat/completions；Ollama 示例 http://127.0.0.1:11434/v1"
+            extra="OpenAI 兼容接口地址，平台自动拼接 /chat/completions（粘完整 /chat/completions 地址也可）；Ollama 示例 http://127.0.0.1:11434/v1"
           >
             <Input placeholder="http://127.0.0.1:11434/v1" />
           </Form.Item>

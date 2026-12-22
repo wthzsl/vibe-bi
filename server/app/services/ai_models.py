@@ -39,8 +39,10 @@ class AiModelConfig:
 
 
 def normalize_base_url(value: str) -> str:
-    """校验并规范化模型接口前缀：只接受 http/https，去掉末尾斜杠。"""
+    """校验并规范化模型接口前缀：只接受 http/https；容忍误粘完整的 /chat/completions。"""
     url = value.strip().rstrip("/")
+    if url.endswith("/chat/completions"):
+        url = url[: -len("/chat/completions")].rstrip("/")
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValueError("接口地址必须是 http:// 或 https:// 开头的完整地址")
@@ -102,32 +104,17 @@ def _concurrency_limit() -> asyncio.Semaphore:
     return _semaphore
 
 
-async def chat_completion(
-    config: AiModelConfig,
-    messages: list[dict],
-    *,
-    max_tokens: int = 512,
-    timeout: float | None = None,
-) -> str:
-    """调用 OpenAI 兼容对话接口，返回助手回复文本；超时抛 TimeoutError，其余失败抛 AiModelError。"""
-    settings = get_settings()
-    limit_seconds = timeout if timeout is not None else settings.insight_timeout_seconds
+async def _post_chat(config: AiModelConfig, payload: dict, timeout: float) -> dict:
+    """发一次对话请求，返回 choices[0].message；超时抛 TimeoutError，其余失败抛 AiModelError。"""
     url = f"{config.base_url.rstrip('/')}/chat/completions"
     headers = {"Content-Type": "application/json"}
     if config.api_key:
         headers["Authorization"] = f"Bearer {config.api_key}"
-    payload = {
-        "model": config.model,
-        "messages": messages,
-        "temperature": 0.2,
-        "max_tokens": max_tokens,
-        "stream": False,
-    }
     try:
         # trust_env=False：本地模型直连，不吃系统代理环境变量
         async with (
             _concurrency_limit(),
-            httpx.AsyncClient(timeout=limit_seconds, trust_env=False) as client,
+            httpx.AsyncClient(timeout=timeout, trust_env=False) as client,
         ):
             response = await client.post(url, json=payload, headers=headers)
     except httpx.TimeoutException:
@@ -139,12 +126,50 @@ async def chat_completion(
         detail = response.text.strip()[:200]
         raise AiModelError(f"AI 模型返回错误（HTTP {response.status_code}）：{detail}")
     try:
-        content = response.json()["choices"][0]["message"]["content"]
+        message = response.json()["choices"][0]["message"]
     except (ValueError, KeyError, IndexError, TypeError):
         raise AiModelError(
-            "AI 模型返回格式不符合 OpenAI 兼容协议（缺少 choices[0].message.content）"
+            "AI 模型返回格式不符合 OpenAI 兼容协议（缺少 choices[0].message）"
         ) from None
-    text = content.strip() if isinstance(content, str) else ""
+    if not isinstance(message, dict):
+        raise AiModelError("AI 模型返回格式不符合 OpenAI 兼容协议（message 不是对象）")
+    return message
+
+
+def _message_text(message: dict) -> str:
+    content = message.get("content")
+    return content.strip() if isinstance(content, str) else ""
+
+
+async def chat_completion(
+    config: AiModelConfig,
+    messages: list[dict],
+    *,
+    max_tokens: int = 512,
+    timeout: float | None = None,
+) -> str:
+    """调用 OpenAI 兼容对话接口，返回助手回复文本；超时抛 TimeoutError，其余失败抛 AiModelError。"""
+    settings = get_settings()
+    limit_seconds = timeout if timeout is not None else settings.insight_timeout_seconds
+    payload = {
+        "model": config.model,
+        "messages": messages,
+        "temperature": 0.2,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    message = await _post_chat(config, payload, limit_seconds)
+    text = _message_text(message)
+    if not text and message.get("reasoning"):
+        # Qwen3 等思考模型可能把 max_tokens 全花在 reasoning 上导致 content 为空（vLLM 场景）
+        retry_payload = {**payload, "chat_template_kwargs": {"enable_thinking": False}}
+        try:
+            message = await _post_chat(config, retry_payload, limit_seconds)
+            text = _message_text(message)
+        except TimeoutError:
+            raise
+        except AiModelError:
+            text = ""
     if not text:
         raise AiModelError("AI 模型返回了空内容")
     return text
@@ -155,7 +180,7 @@ async def probe_model(config: AiModelConfig, timeout: float = 15.0) -> str:
     reply = await chat_completion(
         config,
         [{"role": "user", "content": "ping"}],
-        max_tokens=8,
+        max_tokens=32,
         timeout=timeout,
     )
     return reply[:50]
