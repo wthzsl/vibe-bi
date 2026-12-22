@@ -14,13 +14,15 @@
 
 ## Why Vibe-BI
 
-BI teams spend most of their time on the same loop: take a requirement, write SQL, drag widgets in a designer, assemble a chart, hand it over, then repeat for every tweak. Vibe-BI removes the designer step entirely — no drag-and-drop designer, only deliverable dashboard assets: AI writes dashboards as code, and the platform makes every output reviewable, reversible and safe to ship.
+BI teams spend most of their time on the same loop: take a requirement, write SQL, drag widgets in a designer, assemble a chart, hand it over, then do it all over again for the next revision.
 
-- **No designer, no layout ceiling.** A developer describes a dashboard to an AI agent (Qoder, Claude, or any MCP client). The agent writes two files — a data contract (`asset.json`) and a self-contained `index.html` — straight into the platform workspace. No widget library to learn: any layout or interaction (detail tables, merged cells, custom visuals) is just code.
-- **AI builds, the platform gates.** Validation, sandboxed preview, publishing, versioning and rollback are all handled by the platform; generated output passes through them before reaching production.
-- **SQL never leaves the server.** The browser only sends a dashboard ID, query ID and parameters. SQL lives on the platform side and is executed by the gateway. Table-level access is bounded by a read-only warehouse account.
-- **Access control down to the row.** Dashboards filter every query by the viewer's role and attributes (e.g. department), so each business user sees only the slice they are entitled to.
-- **Dashboards are assets, not screenshots.** Every dashboard is versioned, can be published, rolled back, shared by link and audited like any other production artifact — every AI-generated change is traceable and reversible.
+Vibe-BI changes who does the building — and cuts out the designer step entirely: dashboards are written as code assets by AI, while the platform guards every gate to production.
+
+- **No designer, no layout ceiling.** Describe what you need in Qoder, Claude, or any MCP client, and the agent writes two files straight into the platform workspace: a data contract (`asset.json`) and a self-contained page (`index.html`). No widget library to learn — detail tables, merged cells, and any custom interaction or visual are just code.
+- **AI builds, the platform governs.** Validation, sandboxed preview, publishing, versioning and rollback are all handled by the platform — generated output has to pass through these gates before reaching production.
+- **SQL never leaves the server.** The browser only sends a dashboard ID, query ID and parameters; SQL lives on the platform side and is executed by the gateway, with table-level access bounded by a read-only warehouse account.
+- **Access control down to the row.** Every query is filtered by the viewer's role and user attributes (e.g. department), so each business user sees only the data they are entitled to.
+- **Dashboards are assets, not screenshots.** Every dashboard is managed like production code: versioned, published, rolled back, shared by link and audited — every AI change is traceable and reversible.
 
 ## How it works
 
