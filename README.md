@@ -113,13 +113,13 @@ pnpm --filter @vibe/portal build
 ## Scope & boundaries
 
 - **Fits**: organizations where data/IT teams take the lead on reporting, complex layouts and custom interactions, and intranet / local-model requirements.
-- **Deliberate non-goals & not-yet-covered**: drag-and-drop self-service analyst designer (this project takes the AI-authored code-asset route), data-entry forms, the full-screen presentation entry for big screens (big-screen pages themselves can be produced by AI), built-in connectors beyond Doris/Oracle, enterprise SSO enabled by default (local username/password login is the default).
+- **Deliberate non-goals & not-yet-covered**: drag-and-drop self-service analyst designer (this project takes the AI-authored code-asset route), data-entry forms, the full-screen presentation entry for big screens (big-screen pages themselves can be produced by AI), built-in connectors beyond Doris/Oracle.
 
 The contract format and APIs may change during Beta — pilot on a small scale first.
 
 ## Open source & commercial support
 
-The core is MIT-licensed: free to self-host, modify and use commercially. Enterprise extensions (SSO integration, additional data-source connectors, architecture review / HA / migration, SLA-backed support and custom development) are available via GitHub Issues, Discussions, or the maintainer's profile.
+The core is MIT-licensed: free to self-host, modify and use commercially. Enterprise extensions (additional data-source connectors, architecture review / HA / migration, SLA-backed support and custom development) are available via GitHub Issues, Discussions, or the maintainer's profile.
 
 ## Documentation
 
@@ -148,7 +148,7 @@ private/                 Local business data (gitignored)
 
 ## Status
 
-Beta. Local account login works out of the box. Connecting an enterprise OAuth / SSO provider is recommended before a company-wide rollout, and is available as part of commercial engagement.
+Beta. Local account login works out of the box; WeCom (Enterprise WeChat) QR-code SSO is built in and enabled via the `AUTH_PROVIDERS` setting.
 
 ## License
 
