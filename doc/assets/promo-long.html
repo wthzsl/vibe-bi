@@ -6,124 +6,128 @@
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body { width: 750px; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; color: #1f2329; background: #ffffff; }
-.wrap { padding: 50px 44px 34px; }
+.wrap { padding: 48px 44px 36px; }
 .brand { color: #0a6cf5; font-size: 30px; font-weight: 700; letter-spacing: 1px; }
 .brand small { font-size: 14px; color: #646a73; font-weight: 400; margin-left: 10px; letter-spacing: 0; }
-h1 { font-size: 33px; line-height: 1.4; margin-top: 18px; }
+h1 { font-size: 33px; line-height: 1.38; margin-top: 18px; }
 h1 span { color: #0a6cf5; }
-.sub { margin-top: 14px; font-size: 16px; line-height: 1.75; color: #646a73; }
-.divider { height: 1px; background: #e5e8ef; margin: 30px 0; }
+.sub { margin-top: 14px; font-size: 16px; line-height: 1.75; color: #525866; }
+.divider { height: 1px; background: #e5e8ef; margin: 28px 0; }
 .sec-title { font-size: 20px; font-weight: 700; margin-bottom: 14px; }
 .sec-title .tag { display: inline-block; background: #0a6cf5; color: #ffffff; font-size: 13px; font-weight: 400; padding: 3px 10px; border-radius: 4px; margin-right: 10px; vertical-align: 3px; }
 .flow { background: #f5f7fa; border-radius: 12px; padding: 18px 20px; }
 .flow + .flow { margin-top: 12px; }
 .flow .label { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
 .flow.old .label { color: #646a73; }
-.flow.new { background: #eef4ff; }
+.flow.new { background: #eef4ff; border: 1px solid #d4e4ff; }
 .flow.new .label { color: #0a6cf5; }
 .steps { display: flex; align-items: stretch; }
-.step { flex: 1; background: #ffffff; border: 1px solid #e5e8ef; border-radius: 8px; padding: 10px 10px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: center; }
+.step { flex: 1; background: #ffffff; border: 1px solid #e5e8ef; border-radius: 8px; padding: 10px; font-size: 13.5px; line-height: 1.55; display: flex; align-items: center; }
 .arw { color: #b0b6bf; font-size: 16px; padding: 0 6px; align-self: center; }
-.shot { border: 1px solid #e5e8ef; border-radius: 12px; overflow: hidden; background: #f5f7fa; }
-.shot img { display: block; width: 100%; }
-.cap { font-size: 12px; color: #9aa0a8; margin-top: 8px; text-align: center; }
 .card-row { display: flex; gap: 12px; }
 .card { flex: 1; background: #f5f7fa; border-radius: 12px; padding: 18px 16px; }
 .card .no { color: #0a6cf5; font-weight: 700; font-size: 14px; }
 .card .t { font-size: 17px; font-weight: 700; margin: 6px 0 8px; }
-.card .d { font-size: 13.5px; color: #646a73; line-height: 1.7; }
-.two-col { display: flex; gap: 12px; }
-.col { flex: 1; border-radius: 12px; padding: 18px; }
+.card .d { font-size: 13.5px; color: #525866; line-height: 1.7; }
+.box { background: #f7f9fc; border-left: 4px solid #0a6cf5; border-radius: 8px; padding: 16px 20px; }
+.box .t { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.box ul { list-style: none; }
+.box li { font-size: 13.5px; line-height: 1.75; color: #383e4a; padding-left: 14px; position: relative; }
+.box li::before { content: ""; position: absolute; left: 0; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #0a6cf5; }
+.two-col { display: flex; gap: 12px; margin-top: 12px; }
+.col { flex: 1; border-radius: 12px; padding: 16px 18px; }
 .col.fit { background: #eef4ff; }
 .col.no { background: #f5f7fa; }
-.col .t { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+.col .t { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
 .col.fit .t { color: #0a6cf5; }
 .col.no .t { color: #646a73; }
 .col ul { list-style: none; }
-.col li { font-size: 13.5px; line-height: 1.7; padding-left: 14px; position: relative; }
-.col li::before { content: ""; position: absolute; left: 0; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: #0a6cf5; }
+.col li { font-size: 13px; line-height: 1.65; padding-left: 13px; position: relative; }
+.col li::before { content: ""; position: absolute; left: 0; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: #0a6cf5; }
 .col.no li::before { background: #b0b6bf; }
-.speak { background: #0a6cf5; color: #ffffff; border-radius: 12px; padding: 22px 26px; font-size: 16.5px; line-height: 1.85; }
+.speak { background: #0a6cf5; color: #ffffff; border-radius: 12px; padding: 22px 26px; font-size: 16px; line-height: 1.85; }
 .speak b { font-size: 18px; }
-.foot { margin-top: 26px; text-align: center; }
+.foot { margin-top: 24px; text-align: center; }
 .foot .main { font-size: 15px; font-weight: 700; }
 .foot .fsub { font-size: 13px; color: #646a73; margin-top: 6px; }
-.note { margin-top: 20px; font-size: 11px; color: #9aa0a8; line-height: 1.7; text-align: center; }
+.note { margin-top: 16px; font-size: 11.5px; color: #9aa0a8; line-height: 1.7; text-align: center; }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <div class="brand">Vibe-BI <small>面向数据仓库的 AI 报表平台</small></div>
-  <h1>没有拖拽设计器，<br>只有<span>可交付的报表资产</span>。</h1>
-  <div class="sub">把想看的数据说清楚，AI 把报表做出来，系统负责检查和把关——确认上线，同事就能直接用。</div>
+  <div class="brand">Vibe-BI <small>面向数据仓库的 AI 原生 BI</small></div>
+  <h1>砍掉拖拽设计器，<br>让报表变成<span>可上线的代码资产</span>。</h1>
+  <div class="sub">团队用 AI 生成报表代码，平台负责校验、控权、留痕与回滚——改得快，也敢进生产。</div>
 
   <div class="divider"></div>
 
-  <div class="sec-title"><span class="tag">对比</span>做一张报表，有什么不一样</div>
+  <div class="sec-title"><span class="tag">对比</span>为什么老办法越来越累</div>
   <div class="flow old">
-    <div class="label">以前：排期、拖组件、来回返工</div>
+    <div class="label">传统 BI：排期等、反复拖、改一版重来</div>
     <div class="steps">
-      <div class="step">提需求，排队等 IT</div><div class="arw">→</div>
-      <div class="step">报表软件里拖图表、调样式</div><div class="arw">→</div>
-      <div class="step">业务改一版，从头再来</div><div class="arw">→</div>
-      <div class="step">复杂版式只能导 Excel 手工凑</div>
+      <div class="step">提需求排队</div><div class="arw">→</div>
+      <div class="step">设计器拖组件</div><div class="arw">→</div>
+      <div class="step">复杂表拼不出来</div><div class="arw">→</div>
+      <div class="step">改版重做难追溯</div>
     </div>
   </div>
   <div class="flow new">
-    <div class="label">现在：说需求，AI 做表，平台把关</div>
+    <div class="label">Vibe-BI：AI 出代码，平台守底线</div>
     <div class="steps">
-      <div class="step">把需求直接讲给 AI</div><div class="arw">→</div>
-      <div class="step">AI 查数据、出初稿</div><div class="arw">→</div>
-      <div class="step">预览微调到满意</div><div class="arw">→</div>
-      <div class="step">点「上线」，同事直接用</div>
+      <div class="step">描述需求与口径</div><div class="arw">→</div>
+      <div class="step">AI 写报表资产</div><div class="arw">→</div>
+      <div class="step">沙箱预览与校验</div><div class="arw">→</div>
+      <div class="step">一键上线与回滚</div>
     </div>
   </div>
 
   <div class="divider"></div>
 
-  <div class="sec-title"><span class="tag">眼见为实</span>门户界面长这样</div>
-  <div class="shot"><img src="preview.svg" alt="Vibe-BI 门户界面示意"></div>
-  <div class="cap">门户界面示意，报表名与数值均为合成示例数据</div>
-
-  <div class="divider"></div>
-
-  <div class="sec-title"><span class="tag">好处</span>对业务的三点实在价值</div>
+  <div class="sec-title"><span class="tag">亮点</span>客户最关心的 3 件事</div>
   <div class="card-row">
     <div class="card">
       <div class="no">01</div>
-      <div class="t">改得快</div>
-      <div class="d">不用学一套制图软件；改一版不用从头重来，AI 在原来的基础上改。</div>
+      <div class="t">复杂报表不再妥协</div>
+      <div class="d">明细表、合并单元格、定制交互直接用代码实现，不被组件库卡脖子。</div>
     </div>
     <div class="card">
       <div class="no">02</div>
-      <div class="t">版式不设限</div>
-      <div class="d">明细表、合并单元格、自定义图表和交互都能做，手工拼的复杂表可以直接在线化。</div>
+      <div class="t">改版快且可退回</div>
+      <div class="d">AI 在现有报表上改，保存即换版；每次上线都有记录，出问题能回滚。</div>
     </div>
     <div class="card">
       <div class="no">03</div>
-      <div class="t">数据有保障</div>
-      <div class="d">数据默认按权限过滤（分享链接除外）；系统只读不写、全程留痕，改错了一键退回。</div>
+      <div class="t">安全落在服务端</div>
+      <div class="d">SQL 不暴露给浏览器，只读账号兜底，按角色与属性做行级过滤（分享链接除外）。</div>
     </div>
   </div>
 
   <div class="divider"></div>
 
+  <div class="box">
+    <div class="t">顺手解决的隐性痛点</div>
+    <ul>
+      <li><strong>内网与本地模型友好</strong>：支持私有化部署并接入兼容 OpenAI 接口的本地大模型，核心数据不出内网。</li>
+      <li><strong>AI 解读带筛选上下文</strong>：报表可配置汇总点评，按当前筛选条件生成解读，减少人工看数成本。</li>
+    </ul>
+  </div>
+
   <div class="two-col">
     <div class="col fit">
-      <div class="t">适合什么样的企业</div>
+      <div class="t">最适合这类团队</div>
       <ul>
-        <li>报表靠 IT / 数据同事承接，需求经常排队</li>
-        <li>明细表、台账类、复杂版式报表多</li>
-        <li>数据要留在自己内网，不出公司</li>
+        <li>已有数仓（当前内置 Doris / Oracle 12c+）</li>
+        <li>复杂版式多、改版频繁的 IT / 数据团队</li>
+        <li>重视内网安全、希望可控落地的企业</li>
       </ul>
     </div>
     <div class="col no">
-      <div class="t">产品边界与试用建议</div>
+      <div class="t">路线与当前边界</div>
       <ul>
-        <li>不做拖拽设计器：报表由 AI 生成代码资产，非自助拖拉拽路线</li>
-        <li>暂不含填报与大屏模块：聚焦数仓报表，库表仅内置 Doris / Oracle（默认本地登录，SSO 需扩展）</li>
-        <li>试点建议：当前为 Beta 版，先挑 2–3 张真实报表跑通再推广</li>
+        <li>坚持代码资产路线，不做拖拽设计器</li>
+        <li>暂不含填报、大屏及默认企业 SSO</li>
+        <li>Beta 阶段建议先挑 2–3 张报表试点</li>
       </ul>
     </div>
   </div>
@@ -131,14 +135,14 @@ h1 span { color: #0a6cf5; }
   <div class="divider"></div>
 
   <div class="speak">
-    说白了：业务同事缺的从来不是拖拽，是有人把需求变成表。<b>Vibe-BI 就是那个“有人”</b>——AI 出活，平台把关，数据不出厂。
+    别再把时间耗在“拖图表”上。<b>Vibe-BI 让 AI 写报表，让平台管规矩</b>——交付更快，上线更稳。
   </div>
 
   <div class="foot">
-    <div class="main">开源免费 · 可部署在自己公司的服务器</div>
-    <div class="fsub">业务看效果，IT / 数据团队看开源仓库与部署文档 · GitHub 搜索 Vibe-BI ｜ 商务合作：GitHub 主页联系维护者</div>
+    <div class="main">MIT 开源可自托管 · 支持企业级扩展与私有化咨询</div>
+    <div class="fsub">GitHub 搜索 Vibe-BI ｜ 接入、定制连接器或 SSO 对接请联系维护者</div>
   </div>
-  <div class="note">使用前需由 IT 完成数据仓库连接配置；页面中报表名称与数值均为合成示例数据；产品当前为 Beta 测试版，功能持续完善中。</div>
+  <div class="note">当前为 Beta 测试版，接口与资产格式可能随迭代调整；含敏感数据时请勿使用免登录分享链接。</div>
 
 </div>
 </body>
