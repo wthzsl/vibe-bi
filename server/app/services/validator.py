@@ -54,8 +54,22 @@ def _check_blocked_keywords(sql: str) -> None:
 
 
 def _check_single_statement(sql: str) -> None:
-    if ";" in sql.strip().rstrip(";"):
-        raise QueryValidationError("禁止多语句执行")
+    """只允许单条语句；单引号字符串字面量（含 '' 转义）里的分号不是语句分隔符。"""
+    body = sql.strip().rstrip(";")
+    in_quote = False
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "'":
+            if in_quote and i + 1 < len(body) and body[i + 1] == "'":
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == ";" and not in_quote:
+            raise QueryValidationError("禁止多语句执行")
+        i += 1
+    if in_quote:
+        raise QueryValidationError("SQL 存在未闭合的字符串字面量")
 
 
 def _enforce_limit(sql: str, limit: int, dialect: str = "mysql") -> str:

@@ -54,6 +54,21 @@ def test_sql_table_must_be_in_models() -> None:
         DashboardConfig.model_validate(broken)
 
 
+def test_cte_and_dual_need_not_be_in_models() -> None:
+    """CTE 名与 Oracle 伪表 dual 不算真实表，models 只登记真实表即可。"""
+    sql = (
+        "WITH p AS (SELECT 1 AS x FROM dual), "
+        "base AS (SELECT a.id FROM ads.ads_sales a CROSS JOIN p) "
+        "SELECT base.id FROM base"
+    )
+    config = _config(queries={"q": {"sql": sql, "params": []}}, models=["ads.ads_sales"])
+    assert config.models == ["ads.ads_sales"]
+
+    broken = {**VALID, "models": [], "queries": {"q": {"sql": sql, "params": []}}}
+    with pytest.raises(ValidationError, match="未在 models 登记的表: ads.ads_sales"):
+        DashboardConfig.model_validate(broken)
+
+
 def test_undeclared_row_filter_rejected() -> None:
     queries = {
         "q": {"sql": "SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:region}}", "params": []}

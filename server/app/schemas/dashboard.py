@@ -22,16 +22,23 @@ IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REPORT_KEY = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 ATTR_SOURCE = re.compile(r"^user\.attribute\.[A-Za-z_][A-Za-z0-9_]*$")
 ENTRY_NAME = re.compile(r"^[\w.\-]+\.(html|htm)$", re.IGNORECASE)
+# CTE 定义（WITH x AS ( / , x AS (）；CTE 名不是真实表，不要求在 models 登记
+CTE_DEF = re.compile(r"(?:\bwith|,)\s*([A-Za-z_]\w*)\s*(?:\([^)]*\))?\s+as\s*\(", re.IGNORECASE)
+PSEUDO_TABLES = {"dual"}
 
 
 def _extract_tables(sql: str) -> set[str]:
-    """从 SQL 抽出引用表名（去注释后按 from/join 匹配）。"""
+    """从 SQL 抽出引用表名（去注释后按 from/join 匹配；排除 CTE 名与 dual）。"""
     cleaned = strip_comments(sql)
+    cte_names = {m.group(1).lower() for m in CTE_DEF.finditer(cleaned)}
     tables: set[str] = set()
     for match in TABLE_REF.finditer(cleaned):
         name = match.group(1).strip().strip('`"')
-        if name:
-            tables.add(name)
+        if not name:
+            continue
+        if name.lower() in cte_names or name.lower() in PSEUDO_TABLES:
+            continue
+        tables.add(name)
     return tables
 
 
@@ -40,7 +47,7 @@ class QueryDef(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    sql: str = Field(min_length=5, max_length=20000)
+    sql: str = Field(min_length=5, max_length=100000)
     params: list[str] = Field(default_factory=list)
     cache_ttl: int = Field(default=60, ge=0, le=3600)
     # 数据连接名（如 doris / oracle_erp）；不填走平台默认连接

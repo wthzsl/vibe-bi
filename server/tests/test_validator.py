@@ -53,6 +53,25 @@ def test_multi_statement_rejected() -> None:
         _compile("SELECT dept_id FROM ads.ads_sales; SELECT 1")
 
 
+def test_semicolon_inside_string_literal_allowed() -> None:
+    # listagg(..., ';') 这类字符串字面量里的分号不是语句分隔符
+    q = _compile(
+        "SELECT LISTAGG(name, ';') WITHIN GROUP (ORDER BY name) FROM t WHERE {{row_filter:dept_id}}"
+    )
+    assert "LISTAGG(name, ';')" in q.sql
+
+
+def test_doubled_quote_does_not_open_string() -> None:
+    # 字面量里的 '' 转义不结束字符串，随后的分号仍属字面量
+    q = _compile("SELECT 'it''s;still text' AS v FROM t WHERE {{row_filter:dept_id}}")
+    assert "'it''s;still text'" in q.sql
+
+
+def test_unclosed_string_literal_rejected() -> None:
+    with pytest.raises(QueryValidationError, match="未闭合"):
+        _compile("SELECT 'oops FROM t WHERE {{row_filter:dept_id}}")
+
+
 def test_limit_appended_when_missing() -> None:
     q = _compile("SELECT dept_id FROM ads.ads_sales WHERE {{row_filter:dept_id}}")
     assert q.sql.endswith("LIMIT 5000")

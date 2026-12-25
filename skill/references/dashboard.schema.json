@@ -68,7 +68,7 @@
       "description": "一条受控查询：SQL 模板 + 声明的参数 + 缓存时长 + 绑定的数据连接。",
       "properties": {
         "sql": {
-          "maxLength": 20000,
+          "maxLength": 100000,
           "minLength": 5,
           "title": "Sql",
           "type": "string"
