@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -169,7 +170,7 @@ class OracleBackend:
             # LOB 直接取成 str/bytes，避免逐条异步读 LOB 的额外开销
             oracledb.defaults.fetch_lobs = False
             config = self._config
-            self._pool = await oracledb.create_pool_async(
+            self._pool = oracledb.create_pool_async(
                 user=config.username,
                 password=config.password,
                 dsn=_oracle_dsn(config),
@@ -178,31 +179,57 @@ class OracleBackend:
             )
         return self._pool
 
+    async def _begin_read_only(self, cur, timeout: float) -> None:
+        # 显式只读事务：生产连的是只读备库，同时在事务层兜底禁止查询链路写操作；主库同样支持
+        await asyncio.wait_for(cur.execute("SET TRANSACTION READ ONLY"), timeout=timeout)
+
+    async def _end_read_only(self, conn) -> None:
+        # 归还连接前结束只读事务，否则下次 SET TRANSACTION 报 ORA-01453
+        with contextlib.suppress(Exception):
+            await conn.rollback()
+
     async def execute(self, sql: str, params: tuple) -> tuple[list[str], list[dict]]:
         pool = await self._ensure_pool()
-        async with self._semaphore, pool.acquire() as conn, conn.cursor() as cur:
-            await asyncio.wait_for(cur.execute(sql, params or None), timeout=self._timeout)
-            rows = await cur.fetchall()
-            columns = [d[0] for d in cur.description] if cur.description else []
-            return columns, [_json_row(dict(zip(columns, row, strict=False))) for row in rows]
+        async with self._semaphore, pool.acquire() as conn:
+            try:
+                async with conn.cursor() as cur:
+                    await self._begin_read_only(cur, self._timeout)
+                    await asyncio.wait_for(cur.execute(sql, params or None), timeout=self._timeout)
+                    rows = await cur.fetchall()
+                    columns = [d[0] for d in cur.description] if cur.description else []
+                    return columns, [
+                        _json_row(dict(zip(columns, row, strict=False))) for row in rows
+                    ]
+            finally:
+                await self._end_read_only(conn)
 
     async def stream(
         self, sql: str, params: tuple, batch_size: int = 2000, timeout: float | None = None
     ) -> AsyncIterator[tuple[list[str], list[dict]]]:
         pool = await self._ensure_pool()
         limit_seconds = timeout or self._timeout
-        async with self._semaphore, pool.acquire() as conn, conn.cursor() as cur:
-            await asyncio.wait_for(cur.execute(sql, params or None), timeout=limit_seconds)
-            columns = [d[0] for d in cur.description] if cur.description else []
-            yielded = False
-            while True:
-                rows = await asyncio.wait_for(cur.fetchmany(batch_size), timeout=limit_seconds)
-                if not rows:
-                    if not yielded:
-                        yield columns, []
-                    break
-                yielded = True
-                yield columns, [_json_row(dict(zip(columns, row, strict=False))) for row in rows]
+        async with self._semaphore, pool.acquire() as conn:
+            try:
+                async with conn.cursor() as cur:
+                    await self._begin_read_only(cur, limit_seconds)
+                    await asyncio.wait_for(cur.execute(sql, params or None), timeout=limit_seconds)
+                    columns = [d[0] for d in cur.description] if cur.description else []
+                    yielded = False
+                    while True:
+                        rows = await asyncio.wait_for(
+                            cur.fetchmany(batch_size), timeout=limit_seconds
+                        )
+                        if not rows:
+                            if not yielded:
+                                yield columns, []
+                            break
+                        yielded = True
+                        yield (
+                            columns,
+                            [_json_row(dict(zip(columns, row, strict=False))) for row in rows],
+                        )
+            finally:
+                await self._end_read_only(conn)
 
     async def close(self) -> None:
         if self._pool is not None:
