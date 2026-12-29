@@ -12,6 +12,7 @@ import { api, type DashboardSummary } from "../api";
 import { useAuth } from "../auth";
 import { PageShell } from "../components/PageShell";
 import { PageState } from "../components/PageState";
+import { ReportActions } from "../components/ReportActions";
 import { StatusTag } from "../components/StatusTag";
 import { TimeText } from "../components/TimeText";
 import { reportStatusMeta } from "../reportStatus";
@@ -54,16 +55,6 @@ export function WorkbenchPage() {
     ).length;
     setGuideOpen(count === 0);
   }, [items, profile?.id]);
-
-  const goOnline = async (item: DashboardSummary) => {
-    try {
-      await api.updateStatus(item.report_key, "active");
-      message.success(`「${item.name}」已上线，业务同事现在可以看到`);
-      await load();
-    } catch (err: unknown) {
-      message.error(err instanceof Error ? err.message : String(err));
-    }
-  };
 
   const online = mine.filter((item) => reportStatusMeta(item).text === "已上线").length;
   const offline = mine.length - online;
@@ -171,28 +162,19 @@ export function WorkbenchPage() {
     {
       title: "操作",
       key: "action",
-      width: 150,
-      render: (_: unknown, item) => {
-        const canGoOnline =
-          !(item.status === "active" && item.current_version != null) &&
-          item.current_version != null;
-        return (
-          <Space size={0}>
-            <Button
-              size="small"
-              type="link"
-              onClick={() => void navigate(`/dashboards/${item.report_key}`)}
-            >
-              打开
-            </Button>
-            {canGoOnline && (
-              <Button size="small" type="link" onClick={() => void goOnline(item)}>
-                上线
-              </Button>
-            )}
-          </Space>
-        );
-      },
+      width: 120,
+      render: (_: unknown, item) => (
+        <Space size={0}>
+          <Button
+            size="small"
+            type="link"
+            onClick={() => void navigate(`/dashboards/${item.report_key}`)}
+          >
+            打开
+          </Button>
+          <ReportActions item={item} onChanged={load} />
+        </Space>
+      ),
     },
   ];
 

@@ -1405,6 +1405,47 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.queryByText(/勾选工作区/)).toBeNull();
   }, 60000);
 
+  it("工作台的报表操作与报表目录一致，可下线/删除/回滚", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-viewer1");
+    vi.mocked(api.me).mockResolvedValue({
+      id: 2,
+      name: "viewer1",
+      external_id: "viewer1",
+      department: "D001",
+      roles: ["developer"],
+      attributes: { org_code: "D001" },
+    });
+    vi.mocked(api.listDashboards).mockResolvedValue([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "all",
+        current_version: 1,
+        updated_at: "2026-12-01T09:30:00",
+      },
+    ]);
+    renderAt("/workbench");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "销售月度概览 操作" }, { timeout: 15000 }),
+    );
+    expect(screen.getByRole("menuitem", { name: /下\s*线/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /可见范围/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /生成分享链接/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /历史版本/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /转让负责人/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /删\s*除/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: /下\s*线/ }));
+    await waitFor(
+      () => expect(api.updateStatus).toHaveBeenCalledWith("sales_overview", "offline"),
+      { timeout: 10000 },
+    );
+  }, 90000);
+
   it("没有保存版本的报表在目录里只显示「已下线」，不出现草稿和英文状态", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");
     vi.mocked(api.listDashboards).mockResolvedValueOnce([
