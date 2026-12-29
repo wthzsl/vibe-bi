@@ -346,12 +346,16 @@ async def export_csv(
     if allowed_queries and payload.query_id not in allowed_queries:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="该查询不在导出范围")
 
+    # 导出超时跟随报表查询超时（报表单独设置较大值时放宽；未设置时保留导出自身的下限）
+    report_timeout = await performance.effective_query_timeout(db, payload.report_id)
+    export_timeout = max(settings.export_timeout_seconds, report_timeout)
+
     started = time.monotonic()
     source = gateway.stream(
         compiled.sql,
         compiled.params,
         batch_size=settings.export_batch_size,
-        timeout=settings.export_timeout_seconds,
+        timeout=export_timeout,
         connection=connection,
     )
     # 先拉第一批：失败（超时/SQL 错误）能在发响应头之前返回准确状态码

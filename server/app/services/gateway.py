@@ -366,6 +366,7 @@ class FakeGateway:
         self.calls: list[tuple[str, tuple]] = []
         self.connections: list[str | None] = []
         self.timeouts: list[float | None] = []
+        self.stream_timeouts: list[float | None] = []
 
     async def execute(
         self,
@@ -389,6 +390,7 @@ class FakeGateway:
     ) -> AsyncIterator[tuple[list[str], list[dict]]]:
         self.calls.append((sql, params))
         self.connections.append(connection.name if connection else None)
+        self.stream_timeouts.append(timeout)
         size = max(1, batch_size)
         for start in range(0, len(self.rows), size):
             yield self.columns, self.rows[start : start + size]

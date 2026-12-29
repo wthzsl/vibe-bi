@@ -97,6 +97,33 @@ async def test_export_csv_applies_row_filter_and_labels(
     lines = text.lstrip("\ufeff").splitlines()
     assert lines[0] == "部门,销售额"
     assert lines[1] == "D001,100"
+    assert fake_gateway.stream_timeouts == [300]
+
+
+async def test_export_timeout_follows_report_timeout(
+    wired: AsyncClient, fake_gateway: FakeGateway, make_user, db_session
+) -> None:
+    from app.models import Dashboard
+
+    user = await make_user("exp_user_slow", "viewer")
+    db_session.add(UserAttribute(user_id=user.id, attr_key="dept_id", attr_value="D009"))
+    db_session.add(
+        Dashboard(
+            report_key="sales",
+            name="销售报表",
+            owner_id=user.id,
+            query_timeout_seconds=1200,
+        )
+    )
+    await db_session.commit()
+    token = create_access_token(user.id)
+    resp = await wired.post(
+        "/api/query/export/csv",
+        json={"report_id": "sales", "query_id": "q_sales", "params": {}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200
+    assert fake_gateway.stream_timeouts == [1200]
 
 
 async def test_export_csv_query_not_in_scope_403(wired: AsyncClient, make_user, db_session) -> None:
