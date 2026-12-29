@@ -14,6 +14,7 @@ from app.api import (
     dashboards,
     dev,
     insight,
+    performance,
     query,
     shares,
     sso_diag,
@@ -75,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(connections.router)
     app.include_router(ai_models.router)
+    app.include_router(performance.router)
     app.include_router(sso_diag.router)
     app.include_router(dashboards.router)
     app.include_router(shares.router)

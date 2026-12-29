@@ -19,7 +19,7 @@ from app.api.deps import get_user_role_codes, require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AuditLog, DataConnection, User
-from app.services import connections, data_assets
+from app.services import connections, data_assets, performance
 from app.services.connections import ConnectionConfig
 from app.services.db_metadata import fetch_columns, fetch_tables
 from app.services.gateway import QueryExecutor, get_gateway
@@ -216,12 +216,13 @@ async def run_dev_query(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from None
 
     started = time.monotonic()
+    timeout_seconds = await performance.get_default_query_timeout(db)
     try:
-        columns, rows = await gateway.execute(sql, (), config)
+        columns, rows = await gateway.execute(sql, (), config, timeout=timeout_seconds)
     except TimeoutError:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail=f"查询超时（>{settings.query_timeout_seconds}s），请缩小范围",
+            detail=f"查询超时（>{timeout_seconds}s），请缩小范围",
         ) from None
     except Exception as exc:  # noqa: BLE001 - 语法/权限错误原样回传，方便开发者修正
         raise HTTPException(

@@ -198,6 +198,28 @@ vi.mock("./api", () => {
     adminDeleteAiModel: vi.fn(async () => undefined),
     adminTestAiModel: vi.fn(async () => ({ ok: true, message: "连接成功，模型回复：pong" })),
     adminProbeAiModel: vi.fn(async () => ({ ok: true, message: "连接成功，模型回复：pong" })),
+    adminPerformance: vi.fn(async () => ({
+      default_query_timeout_seconds: 60,
+      min_query_timeout_seconds: 1,
+      max_query_timeout_seconds: 3600,
+      reports: [
+        {
+          report_key: "sales_overview",
+          name: "销售月度概览",
+          status: "active",
+          query_timeout_seconds: null,
+        },
+      ],
+    })),
+    adminUpdateDefaultTimeout: vi.fn(async (seconds: number) => ({
+      default_query_timeout_seconds: seconds,
+    })),
+    adminUpdateReportTimeout: vi.fn(async (reportKey: string, seconds: number | null) => ({
+      report_key: reportKey,
+      name: "销售月度概览",
+      status: "active",
+      query_timeout_seconds: seconds,
+    })),
     insight: vi.fn(async () => ({
       text: "示例点评：D001 合计 120，本期无异常。",
       model: "qwen2.5:7b",
@@ -1096,6 +1118,49 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
     await waitFor(() => expect(api.adminTestAiModel).toHaveBeenCalledWith(1));
+  }, 60000);
+
+  it("管理页性能管理页签设置默认超时与报表单独超时", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminPerformance).mockResolvedValue({
+      default_query_timeout_seconds: 60,
+      min_query_timeout_seconds: 1,
+      max_query_timeout_seconds: 3600,
+      reports: [
+        {
+          report_key: "sales_overview",
+          name: "销售月度概览",
+          status: "active",
+          query_timeout_seconds: null,
+        },
+      ],
+    });
+    vi.mocked(api.adminUpdateDefaultTimeout).mockResolvedValue({
+      default_query_timeout_seconds: 90,
+    });
+    vi.mocked(api.adminUpdateReportTimeout).mockResolvedValue({
+      report_key: "sales_overview",
+      name: "销售月度概览",
+      status: "active",
+      query_timeout_seconds: 180,
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "性能管理" }, { timeout: 15000 }));
+    expect(await screen.findByText("销售月度概览", {}, { timeout: 10000 })).toBeInTheDocument();
+    expect(screen.getByText("跟随默认（60 秒）")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("默认查询超时"), { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: /保存默认值/ }));
+    await waitFor(() => expect(api.adminUpdateDefaultTimeout).toHaveBeenCalledWith(90));
+
+    fireEvent.click(screen.getByRole("button", { name: /^设\s*置$/ }));
+    fireEvent.change(await screen.findByLabelText("报表查询超时"), { target: { value: "180" } });
+    fireEvent.click(await screen.findByRole("button", { name: /^保\s*存$/ }));
+    await waitFor(() =>
+      expect(api.adminUpdateReportTimeout).toHaveBeenCalledWith("sales_overview", 180),
+    );
   }, 60000);
 
   it("管理页删除账号要先过二次确认", async () => {

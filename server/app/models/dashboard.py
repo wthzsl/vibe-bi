@@ -28,6 +28,8 @@ class Dashboard(Base):
     current_version_id: Mapped[int | None] = mapped_column(default=None)
     # 可见范围：all（所有登录用户）| restricted（默认仅开发者和管理员，可追加指定用户）
     visibility_scope: Mapped[str] = mapped_column(String(16), default="restricted")
+    # 性能管理：该报表单独设置的查询超时（秒）；为空表示跟随全局默认超时
+    query_timeout_seconds: Mapped[int | None] = mapped_column(default=None)
     # 累计访问次数：打开报表或分享页各 +1，只留总数、不记明细
     view_count: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

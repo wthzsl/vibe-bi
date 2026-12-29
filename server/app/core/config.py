@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     # 查询网关护栏
     query_limit: int = 5000
-    query_timeout_seconds: int = 30
+    query_timeout_seconds: int = 60
     query_max_concurrency: int = 50
     cache_ttl_seconds: int = 60
 

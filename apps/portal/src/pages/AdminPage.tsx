@@ -36,6 +36,7 @@ import { visibilityMeta } from "../reportVisibility";
 import { AIModelsPanel } from "./AIModelsPanel";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { DataAssetsPanel } from "./DataAssetsPanel";
+import { PerformancePanel } from "./PerformancePanel";
 
 // 角色层级：管理 > 开发 > 查看
 const ROLE_ORDER = ["admin", "developer", "viewer"];
@@ -790,6 +791,7 @@ export function AdminPage() {
           { key: "users", label: "用户与角色", children: <UsersTab /> },
           { key: "connections", label: "数据连接", children: <ConnectionsPanel /> },
           { key: "ai-models", label: "AI 模型", children: <AIModelsPanel /> },
+          { key: "performance", label: "性能管理", children: <PerformancePanel /> },
           { key: "assets", label: "数据资产", children: <DataAssetsPanel /> },
           { key: "visibility", label: "报表可见范围", children: <VisibilityTab /> },
           { key: "audit", label: "审计日志", children: <AuditTab /> },

@@ -211,6 +211,21 @@ export interface AiModelProbePayload {
   api_key?: string;
 }
 
+// 性能管理：全局默认查询超时 + 报表单独超时设置
+export interface PerformanceReportItem {
+  report_key: string;
+  name: string;
+  status: string;
+  query_timeout_seconds: number | null;
+}
+
+export interface PerformanceOverview {
+  default_query_timeout_seconds: number;
+  min_query_timeout_seconds: number;
+  max_query_timeout_seconds: number;
+  reports: PerformanceReportItem[];
+}
+
 // AI 点评结果：text 为文字解读，model 为实际使用的模型名
 export interface InsightResult {
   text: string;
@@ -512,6 +527,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  adminPerformance: () => request<PerformanceOverview>("/api/admin/performance"),
+  adminUpdateDefaultTimeout: (queryTimeoutSeconds: number) =>
+    request<{ default_query_timeout_seconds: number }>("/api/admin/performance/default", {
+      method: "PUT",
+      body: JSON.stringify({ query_timeout_seconds: queryTimeoutSeconds }),
+    }),
+  adminUpdateReportTimeout: (reportKey: string, queryTimeoutSeconds: number | null) =>
+    request<PerformanceReportItem>(
+      `/api/admin/performance/reports/${encodeURIComponent(reportKey)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ query_timeout_seconds: queryTimeoutSeconds }),
+      },
+    ),
   adminDataAssets: (
     params: { keyword?: string; include_inactive?: boolean; connection?: string } = {},
   ) =>

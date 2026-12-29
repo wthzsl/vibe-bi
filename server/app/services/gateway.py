@@ -21,7 +21,11 @@ from app.services.connections import ConnectionConfig, legacy_doris_config
 
 class QueryExecutor(Protocol):
     async def execute(
-        self, sql: str, params: tuple, connection: ConnectionConfig | None = None
+        self,
+        sql: str,
+        params: tuple,
+        connection: ConnectionConfig | None = None,
+        timeout: float | None = None,
     ) -> tuple[list[str], list[dict]]: ...
 
     def stream(
@@ -94,12 +98,15 @@ class DorisBackend:
             )
         return self._pool
 
-    async def execute(self, sql: str, params: tuple) -> tuple[list[str], list[dict]]:
+    async def execute(
+        self, sql: str, params: tuple, timeout: float | None = None
+    ) -> tuple[list[str], list[dict]]:
         pool = await self._ensure_pool()
+        limit_seconds = timeout or self._timeout
         async with self._semaphore, pool.acquire() as conn, conn.cursor() as cur:
             # aiomysql 会用 % 做参数插值；无参数时传 None，
             # 否则 SQL 里的字面 %（如 like 'A%'）会被当成格式符报错
-            await asyncio.wait_for(cur.execute(sql, params or None), timeout=self._timeout)
+            await asyncio.wait_for(cur.execute(sql, params or None), timeout=limit_seconds)
             rows = await cur.fetchall()
             columns = [d[0] for d in cur.description] if cur.description else []
             return columns, [dict(zip(columns, row, strict=False)) for row in rows]
@@ -188,13 +195,16 @@ class OracleBackend:
         with contextlib.suppress(Exception):
             await conn.rollback()
 
-    async def execute(self, sql: str, params: tuple) -> tuple[list[str], list[dict]]:
+    async def execute(
+        self, sql: str, params: tuple, timeout: float | None = None
+    ) -> tuple[list[str], list[dict]]:
         pool = await self._ensure_pool()
+        limit_seconds = timeout or self._timeout
         async with self._semaphore, pool.acquire() as conn:
             try:
                 async with conn.cursor() as cur:
-                    await self._begin_read_only(cur, self._timeout)
-                    await asyncio.wait_for(cur.execute(sql, params or None), timeout=self._timeout)
+                    await self._begin_read_only(cur, limit_seconds)
+                    await asyncio.wait_for(cur.execute(sql, params or None), timeout=limit_seconds)
                     rows = await cur.fetchall()
                     columns = [d[0] for d in cur.description] if cur.description else []
                     return columns, [
@@ -273,10 +283,14 @@ class ConnectionGateway:
             return backend
 
     async def execute(
-        self, sql: str, params: tuple, connection: ConnectionConfig | None = None
+        self,
+        sql: str,
+        params: tuple,
+        connection: ConnectionConfig | None = None,
+        timeout: float | None = None,
     ) -> tuple[list[str], list[dict]]:
         backend = await self._backend(connection)
-        return await backend.execute(sql, params)
+        return await backend.execute(sql, params, timeout=timeout)
 
     async def stream(
         self,
@@ -351,12 +365,18 @@ class FakeGateway:
         self.columns = columns or list(self.rows[0].keys())
         self.calls: list[tuple[str, tuple]] = []
         self.connections: list[str | None] = []
+        self.timeouts: list[float | None] = []
 
     async def execute(
-        self, sql: str, params: tuple, connection: ConnectionConfig | None = None
+        self,
+        sql: str,
+        params: tuple,
+        connection: ConnectionConfig | None = None,
+        timeout: float | None = None,
     ) -> tuple[list[str], list[dict]]:
         self.calls.append((sql, params))
         self.connections.append(connection.name if connection else None)
+        self.timeouts.append(timeout)
         return self.columns, self.rows
 
     async def stream(

@@ -22,7 +22,7 @@ from app.api.deps import get_current_user, get_user_role_codes
 from app.core.config import get_settings
 from app.core.db import SessionLocal, get_db
 from app.models import Dashboard, QueryLog, User
-from app.services import connections, data_assets
+from app.services import connections, data_assets, performance
 from app.services import dashboard_service as dashboard_svc
 from app.services.cache import TTLCache
 from app.services.connections import ConnectionConfig
@@ -222,11 +222,15 @@ async def run_query_core(
             return QueryResponse(**cached, cache_hit=True, duration_ms=0)
 
     started = time.monotonic()
+    timeout_seconds = await performance.effective_query_timeout(db, payload.report_id)
     try:
-        columns, rows = await gateway.execute(compiled.sql, compiled.params, connection)
+        columns, rows = await gateway.execute(
+            compiled.sql, compiled.params, connection, timeout=timeout_seconds
+        )
     except TimeoutError:
         raise HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="查询超时，请缩小筛选范围"
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=f"查询超时（>{timeout_seconds}s），请缩小筛选范围",
         ) from None
     duration_ms = int((time.monotonic() - started) * 1000)
 

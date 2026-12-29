@@ -14,6 +14,7 @@ from app.models.data_asset import DataAsset
 from app.models.department import Department
 from app.models.favorite import Favorite
 from app.models.folder import Folder
+from app.models.performance import PerformanceSetting
 from app.models.query_log import QueryLog
 from app.models.report_event import ReportEvent
 from app.models.token import UserToken
@@ -42,6 +43,7 @@ __all__ = [
     "AiModel",
     "Favorite",
     "Folder",
+    "PerformanceSetting",
     "AuditLog",
     "QueryLog",
     "ReportEvent",
