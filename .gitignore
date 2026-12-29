@@ -19,6 +19,8 @@ server/data/
 # Node
 node_modules/
 dist/
+dist.next/
+dist.prev/
 .vite/
 
 # 其他
