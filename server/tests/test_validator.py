@@ -67,6 +67,21 @@ def test_doubled_quote_does_not_open_string() -> None:
     assert "'it''s;still text'" in q.sql
 
 
+def test_dashes_inside_string_literal_not_stripped() -> None:
+    # 字面量里的 -- 不是注释起始，不能把后续引号/分号吞掉
+    q = _compile(
+        "SELECT a || '---' || b AS v, listagg(c, ';') WITHIN GROUP (ORDER BY c) AS s "
+        "FROM t WHERE {{row_filter:dept_id}}"
+    )
+    assert "'---'" in q.sql
+    assert "listagg(c, ';')" in q.sql.lower()
+
+
+def test_block_comment_inside_string_literal_not_stripped() -> None:
+    q = _compile("SELECT '/* keep */' AS v FROM t WHERE {{row_filter:dept_id}}")
+    assert "'/* keep */'" in q.sql
+
+
 def test_unclosed_string_literal_rejected() -> None:
     with pytest.raises(QueryValidationError, match="未闭合"):
         _compile("SELECT 'oops FROM t WHERE {{row_filter:dept_id}}")

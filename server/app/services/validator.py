@@ -42,9 +42,43 @@ class CompiledQuery:
 
 
 def strip_comments(sql: str) -> str:
-    """去掉 -- 与 /* */ 注释，避免注释绕过关键字检测。"""
-    sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
-    return re.sub(r"--[^\n]*", " ", sql)
+    """去掉 -- 与 /* */ 注释，避免注释绕过关键字检测；字符串字面量内的符号原样保留。"""
+    out: list[str] = []
+    i, n = 0, len(sql)
+    quote = ""
+    while i < n:
+        ch = sql[i]
+        if quote:
+            out.append(ch)
+            if ch == quote:
+                if i + 1 < n and sql[i + 1] == quote:
+                    out.append(quote)
+                    i += 2
+                    continue
+                quote = ""
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(ch)
+            i += 1
+            continue
+        if sql.startswith("--", i):
+            j = sql.find("\n", i)
+            out.append(" ")
+            if j == -1:
+                break
+            i = j
+            continue
+        if sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            if j != -1:
+                out.append(" ")
+                i = j + 2
+                continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
 
 
 def _check_blocked_keywords(sql: str) -> None:
