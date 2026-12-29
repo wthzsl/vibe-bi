@@ -179,7 +179,8 @@ if [ "$BUILD_ONLY" = 1 ]; then
   case "$BASE_PREFIX" in */) ;; *) BASE_PREFIX="$BASE_PREFIX/" ;; esac
   CURL_EXTRA=()
   [ "${BASE_URL%%:*}" = https ] && CURL_EXTRA=(-k)
-  if [ -z "$ASSET" ] || ! curl "${CURL_EXTRA[@]}" -fsS "${BASE_URL}${BASE_PREFIX}" | grep -qF "$ASSET"; then
+  HOME_HTML=$(curl "${CURL_EXTRA[@]}" -fsS "${BASE_URL}${BASE_PREFIX}" 2>/dev/null || true)
+  if [ -z "$ASSET" ] || ! printf '%s' "$HOME_HTML" | grep -qF "$ASSET"; then
     fail "新首页未生效：现有进程未返回新产物 ${ASSET}（服务未重启，请排查 PORTAL_DIST 配置）"
   fi
 
