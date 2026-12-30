@@ -325,10 +325,6 @@ function UsersTab() {
           },
         ]}
       />
-      <Typography.Title level={5} style={{ marginTop: 24, marginBottom: 8 }}>
-        用户组
-      </Typography.Title>
-      <GroupsPanel />
       <Modal
         open={creating}
         title="新建用户"
@@ -858,7 +854,8 @@ export function AdminPage() {
     <PageShell>
       <Tabs
         items={[
-          { key: "users", label: "用户与角色", children: <UsersTab /> },
+          { key: "users", label: "用户管理", children: <UsersTab /> },
+          { key: "groups", label: "用户组管理", children: <GroupsPanel /> },
           { key: "connections", label: "数据连接", children: <ConnectionsPanel /> },
           { key: "ai-models", label: "AI 模型", children: <AIModelsPanel /> },
           { key: "performance", label: "性能管理", children: <PerformancePanel /> },

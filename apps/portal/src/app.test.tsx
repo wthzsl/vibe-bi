@@ -1495,7 +1495,7 @@ describe("portal 路由守卫与主流程", () => {
     );
   }, 60000);
 
-  it("管理页用户与角色下方可查看并新建用户组", async () => {
+  it("管理页用户组管理页签可查看并新建用户组", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     vi.mocked(api.adminGroups).mockResolvedValueOnce([
@@ -1508,9 +1508,7 @@ describe("portal 路由守卫与主流程", () => {
     ]);
     renderAt("/admin");
 
-    expect(
-      await screen.findByRole("heading", { name: "用户组" }, { timeout: 15000 }),
-    ).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "用户组管理" }, { timeout: 15000 }));
     expect(await screen.findByText("示例用户组")).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
 

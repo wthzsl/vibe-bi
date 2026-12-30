@@ -210,7 +210,7 @@ export function VisibilityModal({
             ) : null}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               作者、管理员和其他开发者始终可见；分享链接不受可见范围影响。选择用户组即整组成员可见，用户组在「平台管理
-              → 用户组」维护。
+              → 用户组管理」维护。
             </Typography.Text>
             <Radio.Group
               value={scope}
@@ -281,7 +281,7 @@ export function VisibilityModal({
                         .filter((group): group is GroupOption => group !== undefined),
                     );
                   }}
-                  notFoundContent="还没有用户组，可在「平台管理 → 用户组」创建"
+                  notFoundContent="还没有用户组，可在「平台管理 → 用户组管理」创建"
                 />
               </Space>
             ) : null}
