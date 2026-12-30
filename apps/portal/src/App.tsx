@@ -164,10 +164,10 @@ function PortalLayout() {
           if (!event.currentTarget.contains(event.relatedTarget)) scheduleHide();
         }}
       >
-        {/* 顶栏内容与 PageShell 同宽，保证品牌、导航与卡片同一条左对齐线 */}
+        {/* 顶栏内容与 PageShell 同宽，保证品牌、导航与卡片同一条左对齐线；管理页全宽时顶栏也全宽 */}
         <div
           style={{
-            maxWidth: LAYOUT.contentMaxWidth,
+            maxWidth: location.pathname.startsWith("/admin") ? undefined : LAYOUT.contentMaxWidth,
             margin: "0 auto",
             padding: `0 ${LAYOUT.pagePadding}px`,
             height: "100%",

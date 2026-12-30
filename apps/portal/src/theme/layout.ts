@@ -16,7 +16,7 @@ export const SPACE = {
 
 /** 页面级尺寸：内容最大宽度、页面留白、顶栏高、常用间隙 */
 export const LAYOUT = {
-  contentMaxWidth: 1080,
+  contentMaxWidth: 1600,
   pagePadding: SPACE.xl,
   headerHeight: 56,
   gap: SPACE.lg,

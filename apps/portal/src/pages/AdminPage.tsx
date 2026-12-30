@@ -522,14 +522,12 @@ function UsersTab() {
           {
             title: "部门",
             dataIndex: "department",
-            width: 110,
             ellipsis: true,
             render: (value: string | null) => value ?? <span className="vb-cell-muted">—</span>,
           },
           {
             title: "邮箱",
             key: "email",
-            width: 140,
             ellipsis: true,
             render: (_: unknown, row) =>
               row.attributes?.email ?? <span className="vb-cell-muted">未绑定</span>,
@@ -1232,7 +1230,7 @@ export function AdminPage() {
   };
 
   return (
-    <PageShell>
+    <PageShell fluid>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 20 }}>
         <div style={{ width: 208, flexShrink: 0, position: "sticky", top: 72 }}>
           <Input
