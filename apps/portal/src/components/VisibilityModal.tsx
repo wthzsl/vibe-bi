@@ -1,15 +1,17 @@
 /**
  * 可见范围弹窗：作者与管理员共用。
- * 默认仅开发者和管理员可见；可额外指定用户（按姓名/工号/部门搜索）；全员可见需显式选择。
+ * 默认仅开发者和管理员可见；可额外指定用户（按姓名/工号/部门搜索）或用户组；全员可见需显式选择。
  */
 import { Alert, App, Button, Modal, Radio, Select, Space, Spin, Typography } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 
-import { api, type UserOption, type VisibilityScope } from "../api";
+import { api, type GroupOption, type UserOption, type VisibilityScope } from "../api";
 import { SPACE } from "../theme/layout";
 
 const LEGACY_SCOPES = new Set(["roles", "departments", "employee_ids", "names"]);
+// targets 里的用户组写法：与后端 dashboard_service.GROUP_TARGET_PREFIX 保持一致
+const GROUP_TARGET_PREFIX = "group:";
 
 function optionLabel(user: UserOption): string {
   const base = `${user.name}（${user.employee_id}）`;
@@ -38,6 +40,8 @@ export function VisibilityModal({
   const [saving, setSaving] = useState(false);
   const [scope, setScope] = useState<VisibilityScope>("restricted");
   const [selected, setSelected] = useState<UserOption[]>([]);
+  const [groups, setGroups] = useState<GroupOption[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<GroupOption[]>([]);
   const [keyword, setKeyword] = useState("");
   const [results, setResults] = useState<UserOption[]>([]);
   const [searching, setSearching] = useState(false);
@@ -65,11 +69,16 @@ export function VisibilityModal({
     setResults([]);
     setLegacyWarning(false);
     setSelected([]);
+    setGroups([]);
+    setSelectedGroups([]);
     setScope("restricted");
-    void api
-      .getVisibility(reportKey)
-      .then((info) => {
+    void Promise.all([
+      api.getVisibility(reportKey),
+      api.listGroups().catch(() => [] as GroupOption[]),
+    ])
+      .then(([info, groupList]) => {
         if (cancelled) return;
+        setGroups(groupList);
         if (LEGACY_SCOPES.has(info.scope)) {
           setLegacyWarning(true);
           setScope("restricted");
@@ -79,7 +88,18 @@ export function VisibilityModal({
         if (info.scope === "users") {
           const users = [...info.users];
           const known = new Set(users.map((user) => String(user.id)));
+          const pickedGroups = new Map<number, GroupOption>();
           for (const target of info.targets) {
+            if (target.startsWith(GROUP_TARGET_PREFIX)) {
+              const groupId = Number(target.slice(GROUP_TARGET_PREFIX.length));
+              if (!Number.isInteger(groupId)) continue;
+              const knownGroup = groupList.find((group) => group.id === groupId);
+              pickedGroups.set(
+                groupId,
+                knownGroup ?? { id: groupId, name: `用户组 #${groupId}`, member_count: 0 },
+              );
+              continue;
+            }
             if (!known.has(target)) {
               users.push({
                 id: Number(target),
@@ -91,6 +111,7 @@ export function VisibilityModal({
           }
           setScope("users");
           setSelected(users);
+          setSelectedGroups([...pickedGroups.values()]);
         } else {
           setScope(info.scope === "all" ? "all" : "restricted");
         }
@@ -122,14 +143,30 @@ export function VisibilityModal({
     }));
   }, [results, selected]);
 
+  const groupOptions = useMemo(() => {
+    const merged = new Map<number, GroupOption>();
+    for (const group of groups) merged.set(group.id, group);
+    for (const group of selectedGroups) if (!merged.has(group.id)) merged.set(group.id, group);
+    return [...merged.values()].map((group) => ({
+      value: group.id,
+      label: `${group.name}（${group.member_count} 人）`,
+    }));
+  }, [groups, selectedGroups]);
+
   const save = async () => {
-    if (scope === "users" && selected.length === 0) {
-      message.error("指定用户时至少需要选择一个用户");
+    if (scope === "users" && selected.length === 0 && selectedGroups.length === 0) {
+      message.error("指定用户或用户组时至少需要选择一个");
       return;
     }
     setSaving(true);
     try {
-      const targets = scope === "users" ? selected.map((user) => String(user.id)) : [];
+      const targets =
+        scope === "users"
+          ? [
+              ...selected.map((user) => String(user.id)),
+              ...selectedGroups.map((group) => `${GROUP_TARGET_PREFIX}${group.id}`),
+            ]
+          : [];
       await api.updateVisibility(reportKey, scope, targets);
       message.success(`「${reportName}」可见范围已更新`);
       await onSaved();
@@ -172,7 +209,8 @@ export function VisibilityModal({
               />
             ) : null}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              作者、管理员和其他开发者始终可见；分享链接不受可见范围影响。后续支持账号分组（Group）：把账号分组后，可直接把报表授权给整个组。
+              作者、管理员和其他开发者始终可见；分享链接不受可见范围影响。选择用户组即整组成员可见，用户组在「平台管理
+              → 用户组」维护。
             </Typography.Text>
             <Radio.Group
               value={scope}
@@ -187,9 +225,9 @@ export function VisibilityModal({
                   </Typography.Paragraph>
                 </div>
                 <div>
-                  <Radio value="users">指定用户</Radio>
+                  <Radio value="users">指定用户或用户组</Radio>
                   <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: 0 }}>
-                    在开发者和管理员之外，再允许选中的业务用户查看。
+                    在开发者和管理员之外，再允许选中的业务用户或用户组查看。
                   </Typography.Paragraph>
                 </div>
                 <div>
@@ -201,29 +239,51 @@ export function VisibilityModal({
               </Space>
             </Radio.Group>
             {scope === "users" ? (
-              <Select
-                mode="multiple"
-                showSearch
-                filterOption={false}
-                aria-label="指定用户"
-                placeholder="搜索姓名、工号或部门"
-                style={{ width: "100%" }}
-                value={selected.map((user) => String(user.id))}
-                options={options}
-                loading={searching}
-                searchValue={keyword}
-                onSearch={setKeyword}
-                onChange={(values: string[]) => {
-                  const byId = new Map<number, UserOption>();
-                  for (const user of [...selected, ...results]) byId.set(user.id, user);
-                  setSelected(
-                    values
-                      .map((value) => byId.get(Number(value)))
-                      .filter((user): user is UserOption => user !== undefined),
-                  );
-                }}
-                notFoundContent={searching ? <Spin size="small" /> : "没有匹配的用户"}
-              />
+              <Space direction="vertical" size={SPACE.sm} style={{ width: "100%" }}>
+                <Select
+                  mode="multiple"
+                  showSearch
+                  filterOption={false}
+                  aria-label="指定用户"
+                  placeholder="搜索姓名、工号或部门"
+                  style={{ width: "100%" }}
+                  value={selected.map((user) => String(user.id))}
+                  options={options}
+                  loading={searching}
+                  searchValue={keyword}
+                  onSearch={setKeyword}
+                  onChange={(values: string[]) => {
+                    const byId = new Map<number, UserOption>();
+                    for (const user of [...selected, ...results]) byId.set(user.id, user);
+                    setSelected(
+                      values
+                        .map((value) => byId.get(Number(value)))
+                        .filter((user): user is UserOption => user !== undefined),
+                    );
+                  }}
+                  notFoundContent={searching ? <Spin size="small" /> : "没有匹配的用户"}
+                />
+                <Select
+                  mode="multiple"
+                  showSearch
+                  optionFilterProp="label"
+                  aria-label="用户组"
+                  placeholder="或选择用户组（整组成员可见）"
+                  style={{ width: "100%" }}
+                  value={selectedGroups.map((group) => group.id)}
+                  options={groupOptions}
+                  onChange={(values: number[]) => {
+                    const byId = new Map<number, GroupOption>();
+                    for (const group of [...selectedGroups, ...groups]) byId.set(group.id, group);
+                    setSelectedGroups(
+                      values
+                        .map((value) => byId.get(value))
+                        .filter((group): group is GroupOption => group !== undefined),
+                    );
+                  }}
+                  notFoundContent="还没有用户组，可在「平台管理 → 用户组」创建"
+                />
+              </Space>
             ) : null}
           </Space>
         )}

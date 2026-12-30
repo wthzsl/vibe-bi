@@ -28,6 +28,7 @@ from app.models import (
     Share,
     User,
     UserAttribute,
+    UserGroupMember,
     UserRole,
     UserToken,
 )
@@ -94,7 +95,7 @@ class AuditStats(BaseModel):
 # 审计类别 → action 前缀，用于界面上的大类筛选与统计
 AUDIT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "report": ("dashboard.", "asset."),
-    "account": ("user.", "department."),
+    "account": ("user.", "department.", "group."),
     "login": ("login",),
     "token": ("token.",),
     "dev": ("workspace.", "dev."),
@@ -358,6 +359,7 @@ async def delete_user(
     await db.execute(update(Share).where(Share.created_by == user_id).values(created_by=None))
     # 关系表按库无关地清干净（SQLite 开发库未必开外键约束）
     await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
+    await db.execute(delete(UserGroupMember).where(UserGroupMember.user_id == user_id))
     await db.execute(delete(UserAttribute).where(UserAttribute.user_id == user_id))
     await db.execute(delete(UserToken).where(UserToken.user_id == user_id))
     external_id = user.external_id

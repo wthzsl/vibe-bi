@@ -66,6 +66,17 @@ export interface VisibilityInfo {
   users: UserOption[];
 }
 
+// 用户组：可见范围里一次授权给整组成员（targets 里写作 "group:<组id>"）
+export interface GroupOption {
+  id: number;
+  name: string;
+  member_count: number;
+}
+
+export interface AdminGroup extends GroupOption {
+  members: UserOption[];
+}
+
 // 版本快照：后端只保留最近几个（平台留存策略），is_current 标记的是当前线上版本
 export interface VersionItem {
   id: number;
@@ -446,6 +457,17 @@ export const api = {
 
   adminUsers: () => request<AdminUser[]>("/api/admin/users"),
   adminRoles: () => request<RoleItem[]>("/api/admin/roles"),
+  listGroups: () => request<GroupOption[]>("/api/groups"),
+  adminGroups: () => request<AdminGroup[]>("/api/admin/groups"),
+  adminCreateGroup: (payload: { name: string; user_ids: number[] }) =>
+    request<AdminGroup>("/api/admin/groups", { method: "POST", body: JSON.stringify(payload) }),
+  adminUpdateGroup: (groupId: number, payload: { name: string; user_ids: number[] }) =>
+    request<AdminGroup>(`/api/admin/groups/${groupId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  adminDeleteGroup: (groupId: number) =>
+    request<void>(`/api/admin/groups/${groupId}`, { method: "DELETE" }),
   adminCreateUser: (payload: {
     employee_id: string;
     password: string;

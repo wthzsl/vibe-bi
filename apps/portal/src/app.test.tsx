@@ -125,6 +125,11 @@ vi.mock("./api", () => {
     exportCsv: vi.fn(async () => new Blob(["\ufeff部门,金额\nD001,1286\n"], { type: "text/csv" })),
     adminUsers: vi.fn(async () => []),
     adminRoles: vi.fn(async () => []),
+    listGroups: vi.fn(async () => []),
+    adminGroups: vi.fn(async () => []),
+    adminCreateGroup: vi.fn(async () => undefined),
+    adminUpdateGroup: vi.fn(async () => undefined),
+    adminDeleteGroup: vi.fn(async () => undefined),
     adminAudit: vi.fn(async () => ({ items: [], total: 0 })),
     adminAuditStats: vi.fn(async () => ({
       total: 0,
@@ -1410,7 +1415,7 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "可见范围" }));
     await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
 
-    fireEvent.click(await screen.findByRole("radio", { name: "指定用户" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "指定用户或用户组" }));
     await waitFor(() => expect(api.searchUsers).toHaveBeenCalled());
     fireEvent.mouseDown(screen.getByRole("combobox", { name: "指定用户" }));
     fireEvent.click(await screen.findByText("示例用户（EMP001） · 示例部门"));
@@ -1450,7 +1455,78 @@ describe("portal 路由守卫与主流程", () => {
 
     await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
     expect(await screen.findByText("示例用户（EMP001） · 示例部门")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "指定用户" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "指定用户或用户组" })).toBeChecked();
+  }, 60000);
+
+  it("可见范围可选用户组、回显组名并按 group 目标保存", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.listDashboards).mockResolvedValueOnce([
+      {
+        report_key: "sales_overview",
+        name: "销售月度概览",
+        status: "active",
+        owner_id: 2,
+        owner_name: "示例负责人",
+        visibility_scope: "restricted",
+        visibility_count: 3,
+        current_version: 1,
+        updated_at: "2026-12-01T09:30:00",
+      },
+    ]);
+    vi.mocked(api.listGroups).mockResolvedValueOnce([
+      { id: 5, name: "示例用户组", member_count: 3 },
+    ]);
+    vi.mocked(api.getVisibility).mockResolvedValueOnce({
+      scope: "users",
+      targets: ["group:5"],
+      users: [],
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "报表可见范围" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /配\s*置/ }));
+    await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
+    expect(await screen.findByText("示例用户组（3 人）")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存/ }));
+
+    await waitFor(() =>
+      expect(api.updateVisibility).toHaveBeenCalledWith("sales_overview", "users", ["group:5"]),
+    );
+  }, 60000);
+
+  it("管理页用户组页签可查看并新建用户组", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminGroups).mockResolvedValueOnce([
+      {
+        id: 5,
+        name: "示例用户组",
+        member_count: 1,
+        members: [{ id: 9, name: "示例用户", employee_id: "EMP001", department: "示例部门" }],
+      },
+    ]);
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "用户组" }, { timeout: 15000 }));
+    expect(await screen.findByText("示例用户组")).toBeInTheDocument();
+    expect(screen.getByText("示例用户")).toBeInTheDocument();
+
+    vi.mocked(api.searchUsers).mockResolvedValue([
+      { id: 9, name: "示例用户", employee_id: "EMP001", department: "示例部门" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /新建用户组/ }));
+    fireEvent.change(await screen.findByLabelText("用户组名称"), {
+      target: { value: "新建组" },
+    });
+    await waitFor(() => expect(api.searchUsers).toHaveBeenCalled());
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "用户组成员" }));
+    fireEvent.click(await screen.findByText("示例用户（EMP001） · 示例部门"));
+    fireEvent.click(screen.getByRole("button", { name: /创\s*建/ }));
+
+    await waitFor(() =>
+      expect(api.adminCreateGroup).toHaveBeenCalledWith({ name: "新建组", user_ids: [9] }),
+    );
   }, 60000);
 
   it("工作台上手指引给的是远程 MCP 配置，不再要求本机 vibe-mcp", async () => {

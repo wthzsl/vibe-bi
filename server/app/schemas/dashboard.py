@@ -232,8 +232,8 @@ class OwnerTransferRequest(BaseModel):
 class VisibilityRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # restricted = 仅开发者和管理员（默认）；users = 在默认基础上追加指定用户
-    # roles/departments/employee_ids/names 仅保留给历史数据读取，新配置不再写入
+    # restricted = 仅开发者和管理员（默认）；users = 在默认基础上追加指定用户或用户组
+    # （用户组写作 "group:<组id>"）；roles/departments/employee_ids/names 仅保留给历史数据读取，新配置不再写入
     scope: Literal[
         "all",
         "restricted",

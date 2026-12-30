@@ -15,11 +15,16 @@ from app.models import (
     DashboardVersion,
     DashboardVisibility,
     User,
+    UserGroup,
+    UserGroupMember,
 )
 from app.schemas.dashboard import DashboardConfig
 from app.services import connections, data_assets
 from app.services.user_attrs import load_user_attributes
 from app.services.validator import QueryValidationError, validate_sql_template
+
+# 可见范围里用户组的传输前缀：targets 传 "group:<id>" 表示整组授权（库里按 subject_type=group 存）
+GROUP_TARGET_PREFIX = "group:"
 
 
 class DashboardPermissionError(PermissionError):
@@ -121,6 +126,7 @@ async def can_view(
     )
     # 可见范围按用户属性判定：角色、部门、工号、姓名（不再按登录账号）
     attrs = await load_user_attributes(db, user)
+    group_ids: set[int] | None = None
     for row in rows.all():
         if row.subject_type == "role" and row.subject_value in role_codes:
             return True
@@ -130,6 +136,19 @@ async def can_view(
             "name",
         } and row.subject_value == attrs.get(row.subject_type):
             return True
+        if row.subject_type == "group":
+            if group_ids is None:
+                group_ids = set(
+                    (
+                        await db.scalars(
+                            select(UserGroupMember.group_id).where(
+                                UserGroupMember.user_id == user.id
+                            )
+                        )
+                    ).all()
+                )
+            if row.subject_value.isdigit() and int(row.subject_value) in group_ids:
+                return True
         # 兼容历史按用户 id 授权的行（界面已不再提供该授权方式）
         if row.subject_type == "user" and row.subject_value == str(user.id):
             return True
@@ -268,31 +287,52 @@ async def replace_visibility(
 ) -> None:
     """全量替换可见范围。
 
-    all = 全员可见；restricted = 仅开发者和管理员；users = 在默认基础上追加指定用户。
+    all = 全员可见；restricted = 仅开发者和管理员；users = 在默认基础上追加指定用户/用户组
+    （用户组在 targets 里写成 "group:<组id>"）。
     """
     user_ids: list[int] = []
+    group_ids: list[int] = []
     if scope == "users":
-        seen: set[int] = set()
+        seen_users: set[int] = set()
+        seen_groups: set[int] = set()
         for target in targets:
+            if target.startswith(GROUP_TARGET_PREFIX):
+                raw_group = target[len(GROUP_TARGET_PREFIX) :]
+                try:
+                    group_id = int(raw_group)
+                except ValueError:
+                    raise DashboardConfigError(f"无效的用户组标识: {target}") from None
+                if group_id not in seen_groups:
+                    seen_groups.add(group_id)
+                    group_ids.append(group_id)
+                continue
             try:
                 user_id = int(target)
             except ValueError:
                 raise DashboardConfigError(f"无效的用户标识: {target}") from None
-            if user_id not in seen:
-                seen.add(user_id)
+            if user_id not in seen_users:
+                seen_users.add(user_id)
                 user_ids.append(user_id)
-        if not user_ids:
-            raise DashboardConfigError("指定用户时至少需要选择一个用户")
-        active_ids = set(
-            (
-                await db.scalars(
-                    select(User.id).where(User.id.in_(user_ids), User.status == "active")
-                )
-            ).all()
-        )
-        missing = [str(uid) for uid in user_ids if uid not in active_ids]
-        if missing:
-            raise DashboardConfigError(f"用户不存在或已停用: {', '.join(missing)}")
+        if not user_ids and not group_ids:
+            raise DashboardConfigError("指定用户或用户组时至少需要选择一个")
+        if user_ids:
+            active_ids = set(
+                (
+                    await db.scalars(
+                        select(User.id).where(User.id.in_(user_ids), User.status == "active")
+                    )
+                ).all()
+            )
+            missing = [str(uid) for uid in user_ids if uid not in active_ids]
+            if missing:
+                raise DashboardConfigError(f"用户不存在或已停用: {', '.join(missing)}")
+        if group_ids:
+            existing_groups = set(
+                (await db.scalars(select(UserGroup.id).where(UserGroup.id.in_(group_ids)))).all()
+            )
+            missing_groups = [str(gid) for gid in group_ids if gid not in existing_groups]
+            if missing_groups:
+                raise DashboardConfigError(f"用户组不存在: {', '.join(missing_groups)}")
     elif scope not in {"all", "restricted"}:
         raise DashboardConfigError("不再支持按角色/部门/姓名配置可见范围，请改用指定用户")
 
@@ -304,6 +344,12 @@ async def replace_visibility(
             db.add(
                 DashboardVisibility(
                     dashboard_id=dashboard.id, subject_type="user", subject_value=str(user_id)
+                )
+            )
+        for group_id in group_ids:
+            db.add(
+                DashboardVisibility(
+                    dashboard_id=dashboard.id, subject_type="group", subject_value=str(group_id)
                 )
             )
     dashboard.visibility_scope = "all" if scope == "all" else "restricted"
@@ -328,6 +374,14 @@ async def visibility_payload(db: AsyncSession, dashboard: Dashboard) -> dict:
     ).all()
     if not rows:
         return {"scope": "restricted", "targets": []}
+    if all(row.subject_type in {"user", "group"} for row in rows):
+        targets = sorted(
+            f"{GROUP_TARGET_PREFIX}{row.subject_value}"
+            if row.subject_type == "group"
+            else row.subject_value
+            for row in rows
+        )
+        return {"scope": "users", "targets": targets}
     mapping = {
         "user": "users",
         "role": "roles",

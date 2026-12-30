@@ -36,6 +36,7 @@ import { visibilityMeta } from "../reportVisibility";
 import { AIModelsPanel } from "./AIModelsPanel";
 import { ConnectionsPanel } from "./ConnectionsPanel";
 import { DataAssetsPanel } from "./DataAssetsPanel";
+import { GroupsPanel } from "./GroupsPanel";
 import { PerformancePanel } from "./PerformancePanel";
 
 // 角色层级：管理 > 开发 > 查看
@@ -854,6 +855,7 @@ export function AdminPage() {
       <Tabs
         items={[
           { key: "users", label: "用户与角色", children: <UsersTab /> },
+          { key: "groups", label: "用户组", children: <GroupsPanel /> },
           { key: "connections", label: "数据连接", children: <ConnectionsPanel /> },
           { key: "ai-models", label: "AI 模型", children: <AIModelsPanel /> },
           { key: "performance", label: "性能管理", children: <PerformancePanel /> },

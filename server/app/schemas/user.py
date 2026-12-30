@@ -81,3 +81,22 @@ class UserOption(BaseModel):
     name: str
     employee_id: str
     department: str | None = None
+
+
+class GroupPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=128)
+    user_ids: list[int] = Field(default_factory=list)
+
+
+class GroupOption(BaseModel):
+    """选组候选项：用于可见范围弹窗展示组名与人数。"""
+
+    id: int
+    name: str
+    member_count: int
+
+
+class GroupItem(GroupOption):
+    members: list[UserOption] = Field(default_factory=list)

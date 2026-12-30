@@ -17,7 +17,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_user_role_codes, require_roles
@@ -31,6 +31,7 @@ from app.models import (
     Favorite,
     Share,
     User,
+    UserGroupMember,
 )
 from app.schemas.dashboard import (
     DashboardConfig,
@@ -175,15 +176,28 @@ async def list_dashboards(
     favorite_ids = set(
         (await db.scalars(select(Favorite.dashboard_id).where(Favorite.user_id == user.id))).all()
     )
-    visibility_counts = dict(
-        (
-            await db.execute(
-                select(DashboardVisibility.dashboard_id, func.count()).group_by(
-                    DashboardVisibility.dashboard_id
-                )
-            )
-        ).all()
-    )
+    visibility_rows = (await db.scalars(select(DashboardVisibility))).all()
+    group_members: dict[int, set[int]] = {}
+    if any(row.subject_type == "group" for row in visibility_rows):
+        for group_id, user_id in (
+            await db.execute(select(UserGroupMember.group_id, UserGroupMember.user_id))
+        ).all():
+            group_members.setdefault(group_id, set()).add(user_id)
+    # 可见范围人数按人去重计数：用户组折算成组成员数；旧版按角色/部门等授权按行各计 1
+    visibility_counts: dict[int, int] = {}
+    covered_users: dict[int, set[int]] = {}
+    for row in visibility_rows:
+        bucket = covered_users.setdefault(row.dashboard_id, set())
+        if row.subject_type == "group":
+            if row.subject_value.isdigit():
+                bucket.update(group_members.get(int(row.subject_value), set()))
+        elif row.subject_type == "user":
+            if row.subject_value.isdigit():
+                bucket.add(int(row.subject_value))
+        else:
+            visibility_counts[row.dashboard_id] = visibility_counts.get(row.dashboard_id, 0) + 1
+    for dashboard_id, bucket in covered_users.items():
+        visibility_counts[dashboard_id] = visibility_counts.get(dashboard_id, 0) + len(bucket)
     items: list[DashboardSummary] = []
     for dashboard in dashboards:
         # 默认列表藏掉归档；带 include_archived 时只看归档（便于捞回误删的报表）

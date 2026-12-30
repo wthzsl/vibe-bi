@@ -13,6 +13,7 @@ from app.api import (
     connections,
     dashboards,
     dev,
+    groups,
     insight,
     performance,
     query,
@@ -74,6 +75,8 @@ def create_app() -> FastAPI:
     app.include_router(users.router)
     app.include_router(tokens.router)
     app.include_router(admin.router)
+    app.include_router(groups.router)
+    app.include_router(groups.admin_router)
     app.include_router(connections.router)
     app.include_router(ai_models.router)
     app.include_router(performance.router)
