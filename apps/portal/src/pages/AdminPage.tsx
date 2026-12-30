@@ -7,12 +7,12 @@ import {
   Checkbox,
   Form,
   Input,
+  Menu,
   Modal,
   Popconfirm,
   Select,
   Space,
   Table,
-  Tabs,
   Tag,
   Typography,
 } from "antd";
@@ -849,21 +849,73 @@ function VisibilityTab() {
   );
 }
 
+const ADMIN_MENU_GROUPS: { label: string; items: { key: string; label: string }[] }[] = [
+  {
+    label: "账号与权限",
+    items: [
+      { key: "users", label: "用户管理" },
+      { key: "groups", label: "用户组管理" },
+      { key: "visibility", label: "报表可见范围" },
+    ],
+  },
+  {
+    label: "数据与模型",
+    items: [
+      { key: "connections", label: "数据连接" },
+      { key: "ai-models", label: "AI 模型" },
+      { key: "assets", label: "数据资产" },
+    ],
+  },
+  {
+    label: "运行与审计",
+    items: [
+      { key: "performance", label: "性能管理" },
+      { key: "audit", label: "审计日志" },
+    ],
+  },
+];
+
+function AdminSection({ section }: { section: string }) {
+  if (section === "groups") return <GroupsPanel />;
+  if (section === "connections") return <ConnectionsPanel />;
+  if (section === "ai-models") return <AIModelsPanel />;
+  if (section === "performance") return <PerformancePanel />;
+  if (section === "assets") return <DataAssetsPanel />;
+  if (section === "visibility") return <VisibilityTab />;
+  if (section === "audit") return <AuditTab />;
+  return <UsersTab />;
+}
+
 export function AdminPage() {
+  const [section, setSection] = useState("users");
   return (
     <PageShell>
-      <Tabs
-        items={[
-          { key: "users", label: "用户管理", children: <UsersTab /> },
-          { key: "groups", label: "用户组管理", children: <GroupsPanel /> },
-          { key: "connections", label: "数据连接", children: <ConnectionsPanel /> },
-          { key: "ai-models", label: "AI 模型", children: <AIModelsPanel /> },
-          { key: "performance", label: "性能管理", children: <PerformancePanel /> },
-          { key: "assets", label: "数据资产", children: <DataAssetsPanel /> },
-          { key: "visibility", label: "报表可见范围", children: <VisibilityTab /> },
-          { key: "audit", label: "审计日志", children: <AuditTab /> },
-        ]}
-      />
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 24 }}>
+        <Menu
+          mode="inline"
+          aria-label="管理导航"
+          className="vb-admin-nav"
+          selectedKeys={[section]}
+          onClick={({ key }) => setSection(key)}
+          style={{
+            width: 188,
+            flexShrink: 0,
+            borderInlineEnd: "none",
+            background: "transparent",
+            position: "sticky",
+            top: 72,
+          }}
+          items={ADMIN_MENU_GROUPS.map((group) => ({
+            type: "group" as const,
+            key: group.label,
+            label: group.label,
+            children: group.items,
+          }))}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <AdminSection section={section} />
+        </div>
+      </div>
     </PageShell>
   );
 }

@@ -203,3 +203,10 @@
   > .ant-table-cell-row-hover {
   background: var(--vb-accent);
 }
+
+/* 管理页左侧子导航：选中态只换浅底色，不用近黑主色推导的深灰块 */
+.vb-admin-nav.ant-menu-light .ant-menu-item-selected,
+.vb-admin-nav.ant-menu-light .ant-menu-item-selected:hover {
+  background: var(--vb-accent);
+  color: var(--vb-accent-foreground);
+}
