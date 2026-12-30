@@ -238,6 +238,12 @@ vi.mock("./api", () => {
     adminDeleteUser: vi.fn(async () => undefined),
     adminUpdateAttributes: vi.fn(async () => undefined),
     adminCreateUser: vi.fn(async () => undefined),
+    adminImportWecomUsers: vi.fn(async () => ({
+      members: 0,
+      created: 0,
+      skipped: 0,
+      dry_run: false,
+    })),
     adminResetPassword: vi.fn(async () => undefined),
     listTokens: vi.fn(async () => [
       {
@@ -1206,6 +1212,28 @@ describe("portal 路由守卫与主流程", () => {
         }),
       ),
     );
+  }, 60000);
+
+  it("管理页从企微导入全员先过二次确认并展示结果", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    vi.mocked(api.adminImportWecomUsers).mockResolvedValue({
+      members: 12,
+      created: 9,
+      skipped: 3,
+      dry_run: false,
+    });
+    renderAt("/admin");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: /从企微导入全员/ }, { timeout: 15000 }),
+    );
+    expect(api.adminImportWecomUsers).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "开始导入" }, { timeout: 5000 }));
+
+    await waitFor(() => expect(api.adminImportWecomUsers).toHaveBeenCalled());
+    expect(await screen.findByText(/新增 9，已存在跳过 3/)).toBeTruthy();
   }, 60000);
 
   it("审计日志页按条件查询并展示统计汇总", async () => {

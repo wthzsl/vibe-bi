@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_roles
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.identity.registry import build_sso_providers
+from app.core.identity.wecom import WeComError
 from app.core.passwords import hash_password
 from app.core.roles import ROLE_PRIORITY
 from app.models import (
@@ -38,7 +40,7 @@ from app.schemas.user import (
     UpdateUserRequest,
     UserListItem,
 )
-from app.services import connections, data_assets
+from app.services import connections, data_assets, identity_provisioning
 from app.services.gateway import QueryExecutor, get_gateway
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -205,6 +207,54 @@ async def create_user(
     )
     await db.commit()
     return _to_item(user, [role.code], attributes)
+
+
+class ImportWecomRequest(BaseModel):
+    dry_run: bool = False
+
+
+class ImportWecomResult(BaseModel):
+    members: int
+    created: int
+    skipped: int
+    dry_run: bool
+
+
+@router.post("/users/import-wecom", response_model=ImportWecomResult)
+async def import_wecom_users(
+    payload: ImportWecomRequest,
+    db: AsyncSession = Depends(get_db),
+    operator: User = Depends(admin_only),
+) -> ImportWecomResult:
+    """从企微通讯录导入全员：已在平台的（已绑定或工号匹配）跳过，新号统一为业务用户。"""
+    settings = get_settings()
+    provider = build_sso_providers(settings).get("wecom")
+    if provider is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="企微登录方式未启用")
+    try:
+        identities = await provider.list_members()
+    except WeComError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    summary = await identity_provisioning.import_identities(
+        db, identities, settings, dry_run=payload.dry_run
+    )
+    if not payload.dry_run:
+        db.add(
+            AuditLog(
+                user_id=operator.id,
+                action="user.import_wecom",
+                target="wecom",
+                detail=f"created={summary.created} skipped={summary.skipped}",
+            )
+        )
+        await db.commit()
+    return ImportWecomResult(
+        members=summary.members,
+        created=summary.created,
+        skipped=summary.skipped,
+        dry_run=payload.dry_run,
+    )
 
 
 @router.patch("/users/{user_id}", response_model=UserListItem)

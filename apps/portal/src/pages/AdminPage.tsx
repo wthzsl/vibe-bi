@@ -64,6 +64,7 @@ function UsersTab() {
   const [editing, setEditing] = useState<AdminUser | null>(null);
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [importing, setImporting] = useState(false);
   const [form] = Form.useForm<{
     employee_id: string;
     name: string;
@@ -184,6 +185,21 @@ function UsersTab() {
     }
   };
 
+  const importWecom = async () => {
+    setImporting(true);
+    try {
+      const result = await api.adminImportWecomUsers();
+      message.success(
+        `企微通讯录共 ${result.members} 人：新增 ${result.created}，已存在跳过 ${result.skipped}`,
+      );
+      await reload();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const roleOptions = [...roles]
     .sort((a, b) => roleRank(a.code) - roleRank(b.code))
     .map((role) => ({ value: role.code, label: role.name }));
@@ -195,6 +211,14 @@ function UsersTab() {
         <Button type="primary" onClick={() => setCreating(true)}>
           新建用户
         </Button>
+        <Popconfirm
+          title="从企微导入全员？"
+          description="已在平台的用户跳过；新增用户统一为「业务用户」，之后可逐个改角色。"
+          okText="开始导入"
+          onConfirm={() => void importWecom()}
+        >
+          <Button loading={importing}>从企微导入全员</Button>
+        </Popconfirm>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
         </Typography.Text>

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,9 +19,43 @@ from app.core.config import Settings
 from app.core.identity.base import ExternalIdentity
 from app.models import Department, Role, User, UserAttribute, UserRole
 
+# 批量导入的账号统一给业务用户，之后由管理员在平台内调整
+IMPORT_ROLE = "viewer"
+
 
 class ProvisioningError(RuntimeError):
     """无法把外部身份对应到平台账号。"""
+
+
+@dataclass
+class ImportSummary:
+    members: int = 0
+    created: int = 0
+    skipped: int = 0
+
+
+async def import_identities(
+    db: AsyncSession,
+    identities: list[ExternalIdentity],
+    settings: Settings,
+    *,
+    dry_run: bool = False,
+) -> ImportSummary:
+    """全量导入外部通讯录：已存在的（已绑定或工号已匹配）跳过，只建缺的。"""
+    summary = ImportSummary(members=len(identities))
+    seen: set[str] = set()
+    for identity in identities:
+        key = f"{identity.provider}:{identity.external_id}"
+        if key in seen or await _find_user(db, identity) is not None:
+            summary.skipped += 1
+            continue
+        seen.add(key)
+        summary.created += 1
+        if not dry_run:
+            await _create_user(db, identity, settings, role_override=IMPORT_ROLE)
+    if not dry_run:
+        await db.commit()
+    return summary
 
 
 async def resolve_or_provision(
@@ -64,7 +99,13 @@ def _employee_id_candidates(identity: ExternalIdentity) -> list[str]:
     return [value] if value else []
 
 
-async def _create_user(db: AsyncSession, identity: ExternalIdentity, settings: Settings) -> User:
+async def _create_user(
+    db: AsyncSession,
+    identity: ExternalIdentity,
+    settings: Settings,
+    *,
+    role_override: str | None = None,
+) -> User:
     user = User(
         external_id=f"{identity.provider}:{identity.external_id}",
         auth_provider=identity.provider,
@@ -75,7 +116,7 @@ async def _create_user(db: AsyncSession, identity: ExternalIdentity, settings: S
     db.add(user)
     await db.flush()
 
-    role_code = _pick_role(identity, settings)
+    role_code = role_override or _pick_role(identity, settings)
     role = await db.scalar(select(Role).where(Role.code == role_code))
     if role is None:
         role = await db.scalar(select(Role).where(Role.code == "viewer"))

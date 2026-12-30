@@ -69,26 +69,58 @@ class WeComProvider:
         if not userid:
             raise WeComError("企微未返回 userid：可能是外部联系人，或不在应用可见范围")
         profile = await self._get_json("/cgi-bin/user/get", {"userid": userid}, with_token=True)
+        identity = await self._identity(str(userid), profile)
+        identity.raw = {"userinfo": info, "profile": profile}
+        return identity
 
+    async def list_members(self) -> list[ExternalIdentity]:
+        """拉应用可见范围内的全部成员（可见范围为全公司时即全员），按 userid 去重。"""
+        data = await self._get_json("/cgi-bin/department/list", {}, with_token=True)
+        departments = data.get("department") or []
+        names = {str(item.get("id")): item.get("name") for item in departments}
+        members: dict[str, ExternalIdentity] = {}
+        for dept_id in names:
+            # 逐个部门取直属成员（fetch_child=0），多部门的成员由去重兜住
+            listing = await self._get_json(
+                "/cgi-bin/user/list",
+                {"department_id": dept_id, "fetch_child": 0},
+                with_token=True,
+            )
+            for profile in listing.get("userlist") or []:
+                userid = str(profile.get("userid") or "").strip()
+                if not userid or userid in members:
+                    continue
+                members[userid] = await self._identity(userid, profile, names)
+        return list(members.values())
+
+    async def _identity(
+        self,
+        userid: str,
+        profile: dict,
+        dept_names: dict[str, str | None] | None = None,
+    ) -> ExternalIdentity:
         departments = profile.get("department") or []
         dept_id = str(departments[0]) if departments else ""
         # 组织在自定义属性 Dept 里维护最细一级部门，优先用它；
         # 应用没有通讯录权限时 department 为空、department/list 也返回 0 条
         dept_name = _custom_department(profile)
         if not dept_name and dept_id:
-            dept_name = await self._department_name(dept_id)
+            if dept_names is not None:
+                dept_name = dept_names.get(dept_id)
+            else:
+                dept_name = await self._department_name(dept_id)
         return ExternalIdentity(
             provider=self.code,
-            external_id=str(userid),
-            name=profile.get("name") or str(userid),
+            external_id=userid,
+            name=profile.get("name") or userid,
             department=dept_name,
             attributes={
                 # 企微账号即工号
-                "employee_id": str(userid),
+                "employee_id": userid,
                 "email": str(profile.get("email") or profile.get("biz_mail") or ""),
                 "wecom_department_id": dept_id,
             },
-            raw={"userinfo": info, "profile": profile},
+            raw={"profile": profile},
         )
 
     async def _department_name(self, dept_id: str) -> str | None:

@@ -129,6 +129,13 @@ export interface RoleItem {
   name: string;
 }
 
+export interface WecomImportResult {
+  members: number;
+  created: number;
+  skipped: number;
+  dry_run: boolean;
+}
+
 // 部门字典：代码与名称的映射，数据由 Doris 组织维表同步
 export interface DepartmentItem {
   code: string;
@@ -447,6 +454,11 @@ export const api = {
     role: string;
     data_scope?: string;
   }) => request<AdminUser>("/api/admin/users", { method: "POST", body: JSON.stringify(payload) }),
+  adminImportWecomUsers: (dryRun = false) =>
+    request<WecomImportResult>("/api/admin/users/import-wecom", {
+      method: "POST",
+      body: JSON.stringify({ dry_run: dryRun }),
+    }),
   adminResetPassword: (userId: number, password: string) =>
     request<AdminUser>(`/api/admin/users/${userId}/password`, {
       method: "PATCH",
