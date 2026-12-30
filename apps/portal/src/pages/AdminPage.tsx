@@ -1231,8 +1231,8 @@ export function AdminPage() {
 
   return (
     <PageShell fluid>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 20 }}>
-        <div style={{ width: 208, flexShrink: 0, position: "sticky", top: 72 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
+        <div style={{ width: 172, flexShrink: 0, position: "sticky", top: 72 }}>
           <Input
             ref={filterRef}
             size="small"
