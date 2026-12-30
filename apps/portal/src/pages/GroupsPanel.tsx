@@ -5,6 +5,7 @@ import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Spin, Table
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type AdminGroup, type UserOption } from "../api";
+import { InfoHint } from "../components/InfoHint";
 
 function optionLabel(user: UserOption): string {
   const base = `${user.name}（${user.employee_id}）`;
@@ -119,11 +120,12 @@ export function GroupsPanel() {
           <Button type="primary" onClick={openCreate}>
             新建用户组
           </Button>
+          <InfoHint
+            text="把多个用户编成一组；在报表可见范围里选择用户组，全组成员一次授权。"
+            ariaLabel="用户组说明"
+          />
         </Space>
-      </div>
-      <div className="vb-panel-meta">
-        <span>把多个用户编成一组；在报表可见范围里选择用户组，全组成员一次授权。</span>
-        <span>共 {groups.length} 组</span>
+        <span className="vb-panel-count">共 {groups.length} 组</span>
       </div>
       <Table<AdminGroup>
         rowKey="id"

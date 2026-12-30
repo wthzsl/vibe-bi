@@ -17,9 +17,11 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { InputRef } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   api,
@@ -31,6 +33,7 @@ import {
   type DepartmentItem,
   type RoleItem,
 } from "../api";
+import { InfoHint } from "../components/InfoHint";
 import { PageShell } from "../components/PageShell";
 import { StatusTag } from "../components/StatusTag";
 import { TimeText } from "../components/TimeText";
@@ -144,30 +147,21 @@ function MoreIcon() {
   );
 }
 
-function FoldIcon({ collapsed }: { collapsed: boolean }) {
+function ChevronIcon({ open }: { open: boolean }) {
   return (
     <svg
-      width="16"
-      height="16"
+      className={`vb-admin-group-caret${open ? " vb-admin-group-caret-open" : ""}`}
+      width="12"
+      height="12"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {collapsed ? (
-        <>
-          <polyline points="13 17 18 12 13 7" />
-          <polyline points="6 17 11 12 6 7" />
-        </>
-      ) : (
-        <>
-          <polyline points="11 17 6 12 11 7" />
-          <polyline points="18 17 13 12 18 7" />
-        </>
-      )}
+      <polyline points="9 6 15 12 9 18" />
     </svg>
   );
 }
@@ -433,23 +427,26 @@ function UsersTab() {
           >
             <Button loading={importing}>从企微导入全员</Button>
           </Popconfirm>
+          <InfoHint
+            text="用户由管理员创建；每人一个角色，权限从高到低：管理 > 开发 > 查看。"
+            ariaLabel="用户规则说明"
+          />
         </Space>
-        <Input.Search
-          allowClear
-          placeholder="搜索姓名 / 账号 / 部门 / 邮箱"
-          aria-label="搜索用户"
-          style={{ width: 260 }}
-          value={keyword}
-          onChange={(event) => {
-            setKeyword(event.target.value);
-            setUserPage(1);
-            setSelectedIds([]);
-          }}
-        />
-      </div>
-      <div className="vb-panel-meta">
-        <span>用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。</span>
-        <span>共 {filteredUsers.length} 人</span>
+        <Space size={10}>
+          <span className="vb-panel-count">共 {filteredUsers.length} 人</span>
+          <Input.Search
+            allowClear
+            placeholder="搜索姓名 / 账号 / 部门 / 邮箱"
+            aria-label="搜索用户"
+            style={{ width: 260 }}
+            value={keyword}
+            onChange={(event) => {
+              setKeyword(event.target.value);
+              setUserPage(1);
+              setSelectedIds([]);
+            }}
+          />
+        </Space>
       </div>
       {selectedIds.length > 0 ? (
         <div className="vb-batch-bar">
@@ -504,7 +501,6 @@ function UsersTab() {
           {
             title: "用户",
             key: "user",
-            width: 240,
             render: (_: unknown, row) => {
               const account = row.attributes?.employee_id;
               return (
@@ -526,19 +522,22 @@ function UsersTab() {
           {
             title: "部门",
             dataIndex: "department",
-            width: 140,
+            width: 110,
+            ellipsis: true,
             render: (value: string | null) => value ?? <span className="vb-cell-muted">—</span>,
           },
           {
             title: "邮箱",
             key: "email",
+            width: 140,
+            ellipsis: true,
             render: (_: unknown, row) =>
               row.attributes?.email ?? <span className="vb-cell-muted">未绑定</span>,
           },
           {
             title: "角色",
             key: "roles",
-            width: 120,
+            width: 104,
             render: (_: unknown, row) => {
               const currentRole = row.roles[0];
               return (
@@ -581,13 +580,13 @@ function UsersTab() {
           {
             title: "状态",
             dataIndex: "status",
-            width: 90,
+            width: 76,
             render: (value: string) => <StatusCell status={value} />,
           },
           {
             title: "操作",
             key: "actions",
-            width: 96,
+            width: 84,
             render: (_: unknown, row) => (
               <Space size={0}>
                 <Button type="link" size="small" onClick={() => setEditing(row)}>
@@ -1188,42 +1187,118 @@ const ADMIN_SECTION_META: Record<string, { group: string; label: string }> = Obj
 
 export function AdminPage() {
   const [section, setSection] = useState("users");
-  const [collapsed, setCollapsed] = useState(false);
+  // 首次进入/刷新只展开当前项所在分组，其余默认折叠
+  const [expandedGroups, setExpandedGroups] = useState<string[]>(() => {
+    const group = ADMIN_SECTION_META.users?.group;
+    return group ? [group] : [];
+  });
+  const [filter, setFilter] = useState("");
+  const filterRef = useRef<InputRef>(null);
   const meta = ADMIN_SECTION_META[section];
+  const query = filter.trim().toLowerCase();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      filterRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const visibleGroups = useMemo(() => {
+    if (!query) return ADMIN_MENU_GROUPS;
+    return ADMIN_MENU_GROUPS.map((group) => {
+      // 命中子项时只留命中项；只命中分组名才展开整组
+      const matchedItems = group.items.filter((item) => item.label.toLowerCase().includes(query));
+      if (matchedItems.length > 0) return { ...group, items: matchedItems };
+      if (group.label.toLowerCase().includes(query)) return group;
+      return { ...group, items: [] };
+    }).filter((group) => group.items.length > 0);
+  }, [query]);
+
+  const toggleGroup = (label: string) => {
+    setExpandedGroups((current) =>
+      current.includes(label) ? current.filter((item) => item !== label) : [...current, label],
+    );
+  };
+
   return (
     <PageShell>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 20 }}>
-        <div style={{ width: collapsed ? 56 : 188, flexShrink: 0, position: "sticky", top: 72 }}>
-          <Button
-            type="text"
+        <div style={{ width: 208, flexShrink: 0, position: "sticky", top: 72 }}>
+          <Input
+            ref={filterRef}
             size="small"
-            className="vb-admin-nav-toggle"
-            aria-label={collapsed ? "展开导航" : "收起导航"}
-            title={collapsed ? "展开导航" : "收起导航"}
-            onClick={() => setCollapsed((value) => !value)}
-            style={{ marginBottom: 4, marginInline: collapsed ? 15 : 4 }}
-          >
-            <FoldIcon collapsed={collapsed} />
-          </Button>
-          <Menu
-            mode="inline"
-            inlineCollapsed={collapsed}
-            aria-label="管理导航"
-            className="vb-admin-nav"
-            selectedKeys={[section]}
-            onClick={({ key }) => setSection(key)}
-            style={{ width: "100%", borderInlineEnd: "none", background: "transparent" }}
-            items={ADMIN_MENU_GROUPS.map((group) => ({
-              type: "group" as const,
-              key: group.label,
-              label: group.label,
-              children: group.items.map((item) => ({
-                ...item,
-                icon: <NavIcon name={item.key} />,
-                title: item.label,
-              })),
-            }))}
+            allowClear
+            aria-label="筛选功能"
+            placeholder="筛选功能（/）"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            style={{ marginBottom: 8 }}
           />
+          <nav className="vb-admin-nav" aria-label="管理导航">
+            {visibleGroups.length === 0 ? (
+              <div className="vb-admin-nav-empty">没有匹配的功能</div>
+            ) : (
+              visibleGroups.map((group) => {
+                const open = query !== "" || expandedGroups.includes(group.label);
+                const hasActive = group.items.some((item) => item.key === section);
+                return (
+                  <div className="vb-admin-group" key={group.label}>
+                    <Tooltip
+                      title={!open ? group.items.map((item) => item.label).join(" · ") : undefined}
+                      placement="right"
+                      mouseEnterDelay={0.15}
+                    >
+                      <button
+                        type="button"
+                        className={`vb-admin-group-title${!open && hasActive ? " vb-admin-group-title-active" : ""}`}
+                        aria-expanded={open}
+                        onClick={() => {
+                          if (query === "") toggleGroup(group.label);
+                        }}
+                      >
+                        <ChevronIcon open={open} />
+                        <span className="vb-admin-group-name">{group.label}</span>
+                        {!open && hasActive ? (
+                          <span className="vb-admin-group-dot" aria-hidden="true" />
+                        ) : null}
+                        <span className="vb-admin-group-count">{group.items.length}</span>
+                      </button>
+                    </Tooltip>
+                    {open ? (
+                      <div className="vb-admin-group-items">
+                        {group.items.map((item) => {
+                          const active = item.key === section;
+                          return (
+                            <button
+                              type="button"
+                              key={item.key}
+                              className={`vb-admin-nav-item${active ? " vb-admin-nav-item-active" : ""}`}
+                              aria-current={active ? "page" : undefined}
+                              onClick={() => setSection(item.key)}
+                            >
+                              <NavIcon name={item.key} />
+                              <span className="vb-admin-nav-label">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })
+            )}
+          </nav>
         </div>
         <div className="vb-admin-panel">
           <div className="vb-admin-crumbs">

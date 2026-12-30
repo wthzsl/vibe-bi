@@ -209,86 +209,146 @@
   background: var(--vb-accent);
 }
 
-/* 管理页左侧子导航：分组标题弱化成不可点的弱灰小字，子项紧凑 */
-.vb-admin-nav .ant-menu-item-group-title {
-  padding: 14px 12px 4px;
+/* 管理页左侧导航：常驻 + 分组手风琴，分组标题弱灰小字可点，子项单高亮 */
+.vb-admin-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vb-admin-nav-empty {
+  padding: 12px 10px;
   color: var(--vb-text-placeholder);
+  font-size: 12px;
+}
+
+.vb-admin-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vb-text-placeholder);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.02em;
   line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
 }
 
-.vb-admin-nav .ant-menu-item-group:first-child .ant-menu-item-group-title {
-  padding-top: 4px;
-}
-
-.vb-admin-nav:not(.ant-menu-inline-collapsed) .ant-menu-item {
-  height: 38px;
-  margin-block: 2px;
-  padding-inline: 12px !important;
-  border-radius: 6px;
+.vb-admin-group-title:hover {
   color: var(--vb-text-secondary);
-  line-height: 38px;
 }
 
-.vb-admin-nav .ant-menu-item:hover {
+.vb-admin-group-caret {
+  flex: none;
+  color: var(--vb-text-placeholder);
+  transition: transform 0.15s ease;
+}
+
+.vb-admin-group-caret-open {
+  transform: rotate(90deg);
+}
+
+.vb-admin-group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 分组折叠但内部有当前页：轻微加粗 + 小圆点提示 */
+.vb-admin-group-title-active {
+  color: var(--vb-text-secondary);
+  font-weight: 600;
+}
+
+.vb-admin-group-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vb-brand);
+}
+
+.vb-admin-group-count {
+  margin-left: auto;
+  color: var(--vb-text-placeholder);
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.vb-admin-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 8px;
+}
+
+.vb-admin-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--vb-text-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 36px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.vb-admin-nav-item:hover {
+  background: var(--vb-muted);
   color: var(--vb-foreground);
 }
 
+.vb-admin-nav-item svg {
+  flex: none;
+  color: var(--vb-text-placeholder);
+}
+
+.vb-admin-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 选中态只换浅底色 + 左侧细指示条，不用近黑主色推导的深灰块 */
-.vb-admin-nav.ant-menu-light .ant-menu-item-selected,
-.vb-admin-nav.ant-menu-light .ant-menu-item-selected:hover {
+.vb-admin-nav-item-active,
+.vb-admin-nav-item-active:hover {
   background: var(--vb-accent);
   color: var(--vb-accent-foreground);
   font-weight: 600;
 }
 
-.vb-admin-nav .ant-menu-item-selected::before {
+.vb-admin-nav-item-active svg {
+  color: var(--vb-accent-foreground);
+}
+
+.vb-admin-nav-item-active::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 9px;
-  bottom: 9px;
+  top: 8px;
+  bottom: 8px;
   width: 3px;
   border-radius: 3px;
   background: var(--vb-brand);
-}
-
-/* 收起成图标条：只留图标居中，分组标题与文字隐藏 */
-.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item-group-title {
-  display: none;
-}
-
-.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item {
-  height: 38px;
-  margin-inline: 8px;
-  padding-inline: 0 !important;
-  border-radius: 8px;
-  color: var(--vb-text-secondary);
-  line-height: 38px;
-}
-
-.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item .ant-menu-title-content {
-  display: none;
-}
-
-.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item .ant-menu-item-icon {
-  margin-inline-end: 0;
-}
-
-.vb-admin-nav-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  width: 26px;
-  padding: 0;
-  color: var(--vb-text-placeholder);
-}
-
-.vb-admin-nav-toggle:hover {
-  color: var(--vb-foreground);
 }
 
 /* 管理页主工作区：灰画布上的统一白卡，细边框与 1px 分割线 */
@@ -315,6 +375,15 @@
 
 .vb-admin-panel .ant-table-thead > tr > th::before {
   display: none;
+}
+
+/* 表头勾选框与行内勾选框同一左边距，勾选框描边加深一档，不再发虚靠边 */
+.vb-admin-panel .ant-table-selection-column {
+  padding-inline: 12px 4px !important;
+}
+
+.vb-admin-panel .ant-table-thead .ant-checkbox-inner {
+  border-color: var(--vb-text-placeholder);
 }
 
 .vb-admin-panel .ant-table-tbody > tr > td {
@@ -359,23 +428,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
-.vb-panel-meta {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+.vb-panel-count {
   color: var(--vb-text-placeholder);
   font-size: 12px;
-  line-height: 18px;
+  white-space: nowrap;
 }
 
-.vb-panel-meta > span:last-child {
-  flex: none;
-  white-space: nowrap;
+.vb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--vb-text-placeholder);
+}
+
+.vb-icon-btn:hover {
+  color: var(--vb-foreground);
 }
 
 .vb-batch-bar {

@@ -1018,7 +1018,8 @@ describe("portal 路由守卫与主流程", () => {
     });
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "数据资产" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /数据与模型/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "数据资产" }));
     expect(await screen.findByText("先选择标签，再查看对应的数据表")).toBeInTheDocument();
     expect(screen.queryByText("example_fin")).not.toBeInTheDocument();
 
@@ -1035,7 +1036,8 @@ describe("portal 路由守卫与主流程", () => {
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "数据连接" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /数据与模型/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "数据连接" }));
     expect(await screen.findByText("127.0.0.1:9030", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByText("doris")).toBeInTheDocument();
 
@@ -1090,7 +1092,8 @@ describe("portal 路由守卫与主流程", () => {
     vi.mocked(api.me).mockResolvedValue(adminProfile);
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "AI 模型" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /数据与模型/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "AI 模型" }));
     expect(await screen.findByText("local_qwen", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByText("http://127.0.0.1:11434/v1")).toBeInTheDocument();
     expect(screen.getByText("qwen2.5:7b")).toBeInTheDocument();
@@ -1158,7 +1161,8 @@ describe("portal 路由守卫与主流程", () => {
     });
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "性能管理" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /运行与审计/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "性能管理" }));
     expect(await screen.findByText("销售月度概览", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByText("跟随默认（60 秒）")).toBeInTheDocument();
 
@@ -1302,7 +1306,8 @@ describe("portal 路由守卫与主流程", () => {
     });
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("menuitem", { name: "审计日志" }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: /运行与审计/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "审计日志" }));
     expect(
       (await screen.findAllByText(/dashboard\.update_status/, undefined, { timeout: 5000 })).length,
     ).toBeGreaterThan(0);
@@ -1453,7 +1458,7 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/admin");
 
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "报表可见范围" }, { timeout: 15000 }),
+      await screen.findByRole("button", { name: "报表可见范围" }, { timeout: 15000 }),
     );
     expect(await screen.findByText("指定 2 人")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /配\s*置/ }));
@@ -1490,7 +1495,7 @@ describe("portal 路由守卫与主流程", () => {
     renderAt("/admin");
 
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "报表可见范围" }, { timeout: 15000 }),
+      await screen.findByRole("button", { name: "报表可见范围" }, { timeout: 15000 }),
     );
     fireEvent.click(await screen.findByRole("button", { name: /配\s*置/ }));
     await waitFor(() => expect(api.getVisibility).toHaveBeenCalledWith("sales_overview"));
@@ -1515,9 +1520,7 @@ describe("portal 路由守卫与主流程", () => {
     ]);
     renderAt("/admin");
 
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "用户组管理" }, { timeout: 15000 }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "用户组管理" }, { timeout: 15000 }));
     expect(await screen.findByText("示例用户组")).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
 
