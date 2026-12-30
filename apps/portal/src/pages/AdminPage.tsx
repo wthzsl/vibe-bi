@@ -3,20 +3,23 @@
  */
 import {
   App,
+  Avatar,
   Button,
   Checkbox,
+  Dropdown,
   Form,
   Input,
   Menu,
   Modal,
   Popconfirm,
+  Popover,
   Select,
   Space,
   Table,
   Tag,
   Typography,
 } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   api,
@@ -56,8 +59,131 @@ function parseDataTags(raw: string | undefined, allTags: string[]): string[] {
     .filter(Boolean);
 }
 
+const ROLE_TAG_COLOR: Record<string, string> = { admin: "purple", developer: "blue" };
+
+// 侧栏图标用内联 SVG，不为几个图标引 @ant-design/icons 依赖
+const NAV_ICON_PATHS: Record<string, ReactNode> = {
+  users: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  groups: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M19 8v6" />
+      <path d="M22 11h-6" />
+    </>
+  ),
+  visibility: (
+    <>
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  connections: (
+    <>
+      <ellipse cx="12" cy="5" rx="9" ry="3" />
+      <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+      <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
+    </>
+  ),
+  "ai-models": (
+    <>
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+      <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
+    </>
+  ),
+  assets: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M9 4v16" />
+    </>
+  ),
+  performance: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
+  audit: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 8h6" />
+      <path d="M9 12h6" />
+      <path d="M9 16h4" />
+    </>
+  ),
+};
+
+function NavIcon({ name }: { name: string }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {NAV_ICON_PATHS[name]}
+    </svg>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
+  );
+}
+
+function FoldIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {collapsed ? (
+        <>
+          <polyline points="13 17 18 12 13 7" />
+          <polyline points="6 17 11 12 6 7" />
+        </>
+      ) : (
+        <>
+          <polyline points="11 17 6 12 11 7" />
+          <polyline points="18 17 13 12 18 7" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function StatusCell({ status }: { status: string }) {
+  const active = status === "active";
+  return (
+    <span className={`vb-status${active ? " vb-status-ok" : ""}`}>
+      <span className="vb-status-dot" aria-hidden="true" />
+      {active ? "正常" : "待激活"}
+    </span>
+  );
+}
+
 function UsersTab() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
@@ -68,6 +194,8 @@ function UsersTab() {
   const [importing, setImporting] = useState(false);
   const [keyword, setKeyword] = useState("");
   const [userPage, setUserPage] = useState(1);
+  const [roleEditId, setRoleEditId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [form] = Form.useForm<{
     employee_id: string;
     name: string;
@@ -103,6 +231,7 @@ function UsersTab() {
   }, [reload]);
 
   const changeRoles = async (user: AdminUser, role: string) => {
+    setRoleEditId(null);
     try {
       await api.adminUpdateRole(user.id, role);
       message.success(`已更新 ${user.name} 的角色`);
@@ -220,18 +349,79 @@ function UsersTab() {
     );
   }, [users, keyword]);
 
+  const selectedUsers = useMemo(
+    () => users.filter((user) => selectedIds.includes(user.id)),
+    [users, selectedIds],
+  );
+
+  const roleLabel = (code: string | undefined) =>
+    roleOptions.find((option) => option.value === code)?.label ?? code ?? "未分配";
+
+  const confirmRemove = (user: AdminUser) => {
+    modal.confirm({
+      title: `删除用户 ${user.name}？`,
+      content: "登录与令牌立即失效，其报表与分享链接保留。",
+      okText: "确认删除",
+      okButtonProps: { danger: true },
+      onOk: () => removeUser(user),
+    });
+  };
+
+  const batchChangeRole = async (role: string) => {
+    try {
+      for (const user of selectedUsers) {
+        if (user.roles.includes(role)) continue;
+        await api.adminUpdateRole(user.id, role);
+      }
+      message.success(`已更新 ${selectedUsers.length} 人的角色`);
+      setSelectedIds([]);
+      await reload();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const batchRemove = async () => {
+    try {
+      for (const user of selectedUsers) await api.adminDeleteUser(user.id);
+      message.success(`已删除 ${selectedUsers.length} 个用户`);
+      setSelectedIds([]);
+      await reload();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const exportSelectedCsv = () => {
+    const header = ["账号", "姓名", "部门", "邮箱", "角色"];
+    const esc = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const lines = [header.map(esc).join(",")];
+    for (const user of selectedUsers) {
+      lines.push(
+        [
+          user.attributes?.employee_id ?? "",
+          user.name,
+          user.department ?? "",
+          user.attributes?.email ?? "",
+          roleLabel(user.roles[0]),
+        ]
+          .map(esc)
+          .join(","),
+      );
+    }
+    const blob = new Blob([`\ufeff${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "users.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
-        <Space>
+      <div className="vb-panel-toolbar">
+        <Space size={8}>
           <Button type="primary" onClick={() => setCreating(true)}>
             新建用户
           </Button>
@@ -243,9 +433,6 @@ function UsersTab() {
           >
             <Button loading={importing}>从企微导入全员</Button>
           </Popconfirm>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
-          </Typography.Text>
         </Space>
         <Input.Search
           allowClear
@@ -256,70 +443,177 @@ function UsersTab() {
           onChange={(event) => {
             setKeyword(event.target.value);
             setUserPage(1);
+            setSelectedIds([]);
           }}
         />
       </div>
+      <div className="vb-panel-meta">
+        <span>用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。</span>
+        <span>共 {filteredUsers.length} 人</span>
+      </div>
+      {selectedIds.length > 0 ? (
+        <div className="vb-batch-bar">
+          <span>已选 {selectedIds.length} 人</span>
+          <Select<string>
+            size="small"
+            placeholder="批量改角色"
+            aria-label="批量改角色"
+            style={{ width: 132 }}
+            options={roleOptions}
+            onChange={(role) => void batchChangeRole(role)}
+          />
+          <Button size="small" type="text" onClick={exportSelectedCsv}>
+            导出 CSV
+          </Button>
+          <Popconfirm
+            title={`删除选中的 ${selectedIds.length} 个用户？`}
+            description="登录与令牌立即失效，其报表与分享链接保留。"
+            okText="确认删除"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => void batchRemove()}
+          >
+            <Button size="small" type="text" danger>
+              批量删除
+            </Button>
+          </Popconfirm>
+          <Button size="small" type="text" onClick={() => setSelectedIds([])}>
+            取消选择
+          </Button>
+        </div>
+      ) : null}
       <Table<AdminUser>
         rowKey="id"
         size="small"
         dataSource={filteredUsers}
-        pagination={{
-          current: userPage,
-          pageSize: 20,
-          showSizeChanger: false,
-          showTotal: (total) => `共 ${total} 人`,
-          onChange: setUserPage,
+        rowSelection={{
+          selectedRowKeys: selectedIds,
+          onChange: (keys) => setSelectedIds(keys.map(Number)),
+          columnWidth: 40,
         }}
+        pagination={
+          filteredUsers.length > 20
+            ? {
+                current: userPage,
+                pageSize: 20,
+                showSizeChanger: false,
+                onChange: setUserPage,
+              }
+            : false
+        }
         columns={[
           {
-            title: "账号",
-            key: "employee_id",
-            render: (_: unknown, row) => row.attributes?.employee_id ?? "-",
+            title: "用户",
+            key: "user",
+            width: 240,
+            render: (_: unknown, row) => {
+              const account = row.attributes?.employee_id;
+              return (
+                <div className="vb-user-cell">
+                  <Avatar
+                    size={30}
+                    style={{ background: "var(--vb-brand)", fontSize: 13, flexShrink: 0 }}
+                  >
+                    {row.name?.trim().slice(0, 1) ?? "?"}
+                  </Avatar>
+                  <div className="vb-user-cell-text">
+                    <span className="vb-user-cell-name">{row.name}</span>
+                    <span className="vb-user-cell-sub">{account ?? "未绑定"}</span>
+                  </div>
+                </div>
+              );
+            },
           },
-          { title: "姓名", dataIndex: "name" },
-          { title: "部门", dataIndex: "department", render: (v: string | null) => v ?? "-" },
+          {
+            title: "部门",
+            dataIndex: "department",
+            width: 140,
+            render: (value: string | null) => value ?? <span className="vb-cell-muted">—</span>,
+          },
           {
             title: "邮箱",
             key: "email",
-            render: (_: unknown, row) => row.attributes?.email ?? "-",
+            render: (_: unknown, row) =>
+              row.attributes?.email ?? <span className="vb-cell-muted">未绑定</span>,
           },
           {
             title: "角色",
-            dataIndex: "roles",
-            render: (value: string[], row) => (
-              <Select
-                size="small"
-                aria-label={`${row.name} 角色`}
-                style={{ minWidth: 160 }}
-                value={value[0]}
-                placeholder="未分配"
-                options={roleOptions}
-                onChange={(role) => void changeRoles(row, role)}
-              />
-            ),
+            key: "roles",
+            width: 120,
+            render: (_: unknown, row) => {
+              const currentRole = row.roles[0];
+              return (
+                <Popover
+                  open={roleEditId === row.id}
+                  onOpenChange={(open) => setRoleEditId(open ? row.id : null)}
+                  trigger="click"
+                  title="修改角色"
+                  content={
+                    <Menu
+                      mode="vertical"
+                      className="vb-role-menu"
+                      selectedKeys={currentRole ? [currentRole] : []}
+                      onClick={({ key }) => void changeRoles(row, key)}
+                      items={roleOptions.map((option) => ({
+                        key: option.value,
+                        label: option.label,
+                      }))}
+                      style={{ minWidth: 140, borderInlineEnd: "none" }}
+                    />
+                  }
+                >
+                  <span className="vb-role-trigger" aria-label={`${row.name} 角色`}>
+                    {currentRole ? (
+                      <Tag
+                        bordered={false}
+                        color={ROLE_TAG_COLOR[currentRole]}
+                        className="vb-role-badge"
+                      >
+                        {roleLabel(currentRole)}
+                      </Tag>
+                    ) : (
+                      <span className="vb-cell-muted">未分配</span>
+                    )}
+                  </span>
+                </Popover>
+              );
+            },
+          },
+          {
+            title: "状态",
+            dataIndex: "status",
+            width: 90,
+            render: (value: string) => <StatusCell status={value} />,
           },
           {
             title: "操作",
             key: "actions",
+            width: 96,
             render: (_: unknown, row) => (
-              <Space size={4}>
-                <Button size="small" onClick={() => setEditing(row)}>
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => setEditing(row)}>
                   属性
                 </Button>
-                <Button size="small" onClick={() => setResetting(row)}>
-                  重置密码
-                </Button>
-                <Popconfirm
-                  title={`删除用户 ${row.name}？`}
-                  description="登录与令牌立即失效，其报表与分享链接保留。"
-                  okText="确认删除"
-                  okButtonProps={{ danger: true }}
-                  onConfirm={() => void removeUser(row)}
+                <Dropdown
+                  trigger={["click"]}
+                  menu={{
+                    items: [
+                      { key: "reset", label: "重置密码" },
+                      { type: "divider" },
+                      { key: "delete", label: "删除用户", danger: true },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === "reset") setResetting(row);
+                      if (key === "delete") confirmRemove(row);
+                    },
+                  }}
                 >
-                  <Button size="small" danger>
-                    删除
-                  </Button>
-                </Popconfirm>
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={`${row.name} 更多操作`}
+                    icon={<MoreIcon />}
+                  />
+                </Dropdown>
               </Space>
             ),
           },
@@ -886,33 +1180,59 @@ function AdminSection({ section }: { section: string }) {
   return <UsersTab />;
 }
 
+const ADMIN_SECTION_META: Record<string, { group: string; label: string }> = Object.fromEntries(
+  ADMIN_MENU_GROUPS.flatMap((group) =>
+    group.items.map((item) => [item.key, { group: group.label, label: item.label }]),
+  ),
+);
+
 export function AdminPage() {
   const [section, setSection] = useState("users");
+  const [collapsed, setCollapsed] = useState(false);
+  const meta = ADMIN_SECTION_META[section];
   return (
     <PageShell>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 24 }}>
-        <Menu
-          mode="inline"
-          aria-label="管理导航"
-          className="vb-admin-nav"
-          selectedKeys={[section]}
-          onClick={({ key }) => setSection(key)}
-          style={{
-            width: 188,
-            flexShrink: 0,
-            borderInlineEnd: "none",
-            background: "transparent",
-            position: "sticky",
-            top: 72,
-          }}
-          items={ADMIN_MENU_GROUPS.map((group) => ({
-            type: "group" as const,
-            key: group.label,
-            label: group.label,
-            children: group.items,
-          }))}
-        />
-        <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 20 }}>
+        <div style={{ width: collapsed ? 56 : 188, flexShrink: 0, position: "sticky", top: 72 }}>
+          <Button
+            type="text"
+            size="small"
+            className="vb-admin-nav-toggle"
+            aria-label={collapsed ? "展开导航" : "收起导航"}
+            title={collapsed ? "展开导航" : "收起导航"}
+            onClick={() => setCollapsed((value) => !value)}
+            style={{ marginBottom: 4, marginInline: collapsed ? 15 : 4 }}
+          >
+            <FoldIcon collapsed={collapsed} />
+          </Button>
+          <Menu
+            mode="inline"
+            inlineCollapsed={collapsed}
+            aria-label="管理导航"
+            className="vb-admin-nav"
+            selectedKeys={[section]}
+            onClick={({ key }) => setSection(key)}
+            style={{ width: "100%", borderInlineEnd: "none", background: "transparent" }}
+            items={ADMIN_MENU_GROUPS.map((group) => ({
+              type: "group" as const,
+              key: group.label,
+              label: group.label,
+              children: group.items.map((item) => ({
+                ...item,
+                icon: <NavIcon name={item.key} />,
+                title: item.label,
+              })),
+            }))}
+          />
+        </div>
+        <div className="vb-admin-panel">
+          <div className="vb-admin-crumbs">
+            <span>平台管理</span>
+            <span className="vb-admin-crumb-sep">/</span>
+            <span>{meta?.group}</span>
+            <span className="vb-admin-crumb-sep">/</span>
+            <span className="vb-admin-crumb-current">{meta?.label}</span>
+          </div>
           <AdminSection section={section} />
         </div>
       </div>

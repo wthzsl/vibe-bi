@@ -8,6 +8,11 @@
   font-weight: 600;
 }
 
+/* 选中项已放大加粗，去掉下方那条近黑指示线，顶栏只留轻边界 */
+.vb-topnav.ant-menu-horizontal > .ant-menu-item::after {
+  display: none !important;
+}
+
 /* 报表卡片：「打开」箭头默认隐藏，悬停才出现；卡片本身整块可点 */
 .vb-report-card .vb-card-arrow {
   opacity: 0;
@@ -204,9 +209,273 @@
   background: var(--vb-accent);
 }
 
-/* 管理页左侧子导航：选中态只换浅底色，不用近黑主色推导的深灰块 */
+/* 管理页左侧子导航：分组标题弱化成不可点的弱灰小字，子项紧凑 */
+.vb-admin-nav .ant-menu-item-group-title {
+  padding: 14px 12px 4px;
+  color: var(--vb-text-placeholder);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 20px;
+}
+
+.vb-admin-nav .ant-menu-item-group:first-child .ant-menu-item-group-title {
+  padding-top: 4px;
+}
+
+.vb-admin-nav:not(.ant-menu-inline-collapsed) .ant-menu-item {
+  height: 38px;
+  margin-block: 2px;
+  padding-inline: 12px !important;
+  border-radius: 6px;
+  color: var(--vb-text-secondary);
+  line-height: 38px;
+}
+
+.vb-admin-nav .ant-menu-item:hover {
+  color: var(--vb-foreground);
+}
+
+/* 选中态只换浅底色 + 左侧细指示条，不用近黑主色推导的深灰块 */
 .vb-admin-nav.ant-menu-light .ant-menu-item-selected,
 .vb-admin-nav.ant-menu-light .ant-menu-item-selected:hover {
   background: var(--vb-accent);
   color: var(--vb-accent-foreground);
+  font-weight: 600;
+}
+
+.vb-admin-nav .ant-menu-item-selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--vb-brand);
+}
+
+/* 收起成图标条：只留图标居中，分组标题与文字隐藏 */
+.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item-group-title {
+  display: none;
+}
+
+.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item {
+  height: 38px;
+  margin-inline: 8px;
+  padding-inline: 0 !important;
+  border-radius: 8px;
+  color: var(--vb-text-secondary);
+  line-height: 38px;
+}
+
+.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item .ant-menu-title-content {
+  display: none;
+}
+
+.vb-admin-nav.ant-menu-inline-collapsed .ant-menu-item .ant-menu-item-icon {
+  margin-inline-end: 0;
+}
+
+.vb-admin-nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  width: 26px;
+  padding: 0;
+  color: var(--vb-text-placeholder);
+}
+
+.vb-admin-nav-toggle:hover {
+  color: var(--vb-foreground);
+}
+
+/* 管理页主工作区：灰画布上的统一白卡，细边框与 1px 分割线 */
+.vb-admin-panel {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 20px 20px;
+  border: 1px solid var(--vb-border-card);
+  border-radius: calc(var(--vb-radius) + 2px);
+  background: var(--vb-card);
+}
+
+.vb-admin-panel .ant-table {
+  background: transparent;
+}
+
+.vb-admin-panel .ant-table-thead > tr > th {
+  background: transparent;
+  color: var(--vb-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--vb-border);
+}
+
+.vb-admin-panel .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+.vb-admin-panel .ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--vb-border-card);
+}
+
+.vb-admin-panel .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+/* 勾选行只换浅底色：antd 选中色由近黑主色推导，会变成深灰块 */
+.vb-admin-panel .ant-table-wrapper .ant-table-tbody .ant-table-row.ant-table-row-selected > .ant-table-cell,
+.vb-admin-panel .ant-table-wrapper .ant-table-tbody .ant-table-row.ant-table-row-selected:hover > .ant-table-cell,
+.vb-admin-panel
+  .ant-table-wrapper
+  .ant-table-tbody
+  .ant-table-row.ant-table-row-selected
+  > .ant-table-cell-row-hover {
+  background: var(--vb-accent);
+}
+
+.vb-admin-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  color: var(--vb-text-placeholder);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.vb-admin-crumb-sep {
+  color: var(--vb-text-placeholder);
+}
+
+.vb-admin-crumb-current {
+  color: var(--vb-text-secondary);
+}
+
+.vb-panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.vb-panel-meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--vb-text-placeholder);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vb-panel-meta > span:last-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.vb-batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--vb-accent);
+  color: var(--vb-accent-foreground);
+  font-size: 12px;
+}
+
+.vb-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vb-user-cell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.vb-user-cell-name {
+  overflow: hidden;
+  color: var(--vb-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-user-cell-sub {
+  overflow: hidden;
+  color: var(--vb-text-placeholder);
+  font-family: var(--vb-font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vb-cell-muted {
+  color: var(--vb-text-placeholder);
+  font-size: 12px;
+}
+
+.vb-role-trigger {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.vb-role-badge {
+  margin-inline-end: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  padding-inline: 8px;
+}
+
+.vb-role-trigger:hover .vb-role-badge {
+  filter: brightness(0.96);
+}
+
+.vb-role-menu.ant-menu-light .ant-menu-item {
+  height: 32px;
+  line-height: 32px;
+  margin-block: 2px;
+}
+
+.vb-role-menu.ant-menu-light .ant-menu-item-selected,
+.vb-role-menu.ant-menu-light .ant-menu-item-selected:hover {
+  background: var(--vb-accent);
+  color: var(--vb-accent-foreground);
+  font-weight: 600;
+}
+
+.vb-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vb-text-secondary);
+  font-size: 12px;
+}
+
+.vb-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vb-text-placeholder);
+}
+
+.vb-status-ok .vb-status-dot {
+  background: var(--vb-success);
 }

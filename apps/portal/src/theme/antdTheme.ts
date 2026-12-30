@@ -56,8 +56,10 @@ export function buildAntdTheme(mode: ThemeMode): ThemeConfig {
         itemHoverColor: c.foreground,
         horizontalItemSelectedColor: c.foreground,
         horizontalItemHoverColor: c.foreground,
+        // 选中项已放大加粗当页面标题，指示线在 styles.css 里隐藏
         activeBarHeight: 2,
-        itemBorderRadius: RADIUS,
+        itemBorderRadius: 6,
+        itemHeight: 38,
       },
       Card: {
         borderRadiusLG: RADIUS + 2,

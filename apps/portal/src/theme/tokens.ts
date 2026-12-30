@@ -38,7 +38,8 @@ export interface Palette {
 }
 
 const LIGHT: Palette = {
-  background: "0 0% 100%",
+  // 主工作区用极浅灰画布，白卡与表格才有表面层级（#F8FAFC）
+  background: "210 20% 98%",
   foreground: "0 0% 0%",
   card: "0 0% 100%",
   cardForeground: "0 0% 0%",

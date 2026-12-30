@@ -1,19 +1,7 @@
 /**
  * 用户组管理：把账号编成一组，报表可见范围里可直接把报表授权给整个组。
  */
-import {
-  App,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Typography,
-} from "antd";
+import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Spin, Table } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type AdminGroup, type UserOption } from "../api";
@@ -126,27 +114,27 @@ export function GroupsPanel() {
 
   return (
     <>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 12,
-        }}
-      >
-        <Button type="primary" onClick={openCreate}>
-          新建用户组
-        </Button>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          把多个用户编成一组；在报表可见范围里选择用户组，全组成员一次授权。
-        </Typography.Text>
+      <div className="vb-panel-toolbar">
+        <Space size={8}>
+          <Button type="primary" onClick={openCreate}>
+            新建用户组
+          </Button>
+        </Space>
+      </div>
+      <div className="vb-panel-meta">
+        <span>把多个用户编成一组；在报表可见范围里选择用户组，全组成员一次授权。</span>
+        <span>共 {groups.length} 组</span>
       </div>
       <Table<AdminGroup>
         rowKey="id"
         size="small"
         loading={loading}
         dataSource={groups}
-        pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
+        pagination={
+          groups.length > 20
+            ? { pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }
+            : false
+        }
         columns={[
           { title: "用户组", dataIndex: "name" },
           { title: "人数", dataIndex: "member_count", width: 80 },
@@ -154,15 +142,19 @@ export function GroupsPanel() {
             title: "成员",
             key: "members",
             render: (_: unknown, row) =>
-              row.members.length === 0 ? "-" : row.members.map((user) => user.name).join("、"),
+              row.members.length === 0 ? (
+                <span className="vb-cell-muted">未绑定</span>
+              ) : (
+                row.members.map((user) => user.name).join("、")
+              ),
           },
           {
             title: "操作",
             key: "actions",
-            width: 140,
+            width: 120,
             render: (_: unknown, row) => (
-              <Space size={4}>
-                <Button size="small" onClick={() => openEdit(row)}>
+              <Space size={0}>
+                <Button type="link" size="small" onClick={() => openEdit(row)}>
                   编辑
                 </Button>
                 <Popconfirm
@@ -172,7 +164,7 @@ export function GroupsPanel() {
                   okButtonProps={{ danger: true }}
                   onConfirm={() => void remove(row)}
                 >
-                  <Button size="small" danger>
+                  <Button type="link" size="small" danger>
                     删除
                   </Button>
                 </Popconfirm>

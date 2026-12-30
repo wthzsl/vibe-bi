@@ -1189,7 +1189,10 @@ describe("portal 路由守卫与主流程", () => {
     ]);
     renderAt("/admin");
 
-    fireEvent.click(await screen.findByRole("button", { name: /^删\s*除$/ }, { timeout: 15000 }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "待删账号 更多操作" }, { timeout: 15000 }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "删除用户" }, { timeout: 5000 }));
     expect(api.adminDeleteUser).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "确认删除" }, { timeout: 5000 }));
 
