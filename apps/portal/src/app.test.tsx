@@ -1236,6 +1236,38 @@ describe("portal 路由守卫与主流程", () => {
     expect(await screen.findByText(/新增 9，已存在跳过 3/)).toBeTruthy();
   }, 60000);
 
+  it("管理页用户列表可按账号搜索过滤", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 1,
+        name: "示例用户甲",
+        external_id: "mock:EMP001",
+        department: "示例部门",
+        status: "active",
+        roles: ["viewer"],
+        attributes: { employee_id: "EMP001" },
+      },
+      {
+        id: 2,
+        name: "示例用户乙",
+        external_id: "mock:EMP002",
+        department: "示例部门",
+        status: "active",
+        roles: ["viewer"],
+        attributes: { employee_id: "EMP002" },
+      },
+    ]);
+    renderAt("/admin");
+
+    expect(await screen.findByText("示例用户甲", undefined, { timeout: 15000 })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("搜索用户"), { target: { value: "EMP002" } });
+
+    await waitFor(() => expect(screen.queryByText("示例用户甲")).toBeNull());
+    expect(screen.getByText("示例用户乙")).toBeTruthy();
+  }, 60000);
+
   it("审计日志页按条件查询并展示统计汇总", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);

@@ -65,6 +65,8 @@ function UsersTab() {
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
   const [importing, setImporting] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [userPage, setUserPage] = useState(1);
   const [form] = Form.useForm<{
     employee_id: string;
     name: string;
@@ -192,7 +194,7 @@ function UsersTab() {
       message.success(
         `企微通讯录共 ${result.members} 人：新增 ${result.created}，已存在跳过 ${result.skipped}`,
       );
-      await reload();
+      void reload();
     } catch (err) {
       message.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -205,29 +207,68 @@ function UsersTab() {
     .map((role) => ({ value: role.code, label: role.name }));
   const allTagsSelected = domains.length > 0 && (watchedTags?.length ?? 0) === domains.length;
 
+  const filteredUsers = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter((user) =>
+      [user.name, user.attributes?.employee_id, user.department, user.attributes?.email]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [users, keyword]);
+
   return (
     <>
-      <Space style={{ marginBottom: 12 }}>
-        <Button type="primary" onClick={() => setCreating(true)}>
-          新建用户
-        </Button>
-        <Popconfirm
-          title="从企微导入全员？"
-          description="已在平台的用户跳过；新增用户统一为「业务用户」，之后可逐个改角色。"
-          okText="开始导入"
-          onConfirm={() => void importWecom()}
-        >
-          <Button loading={importing}>从企微导入全员</Button>
-        </Popconfirm>
-        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
-        </Typography.Text>
-      </Space>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          marginBottom: 12,
+        }}
+      >
+        <Space>
+          <Button type="primary" onClick={() => setCreating(true)}>
+            新建用户
+          </Button>
+          <Popconfirm
+            title="从企微导入全员？"
+            description="已在平台的用户跳过；新增用户统一为「业务用户」，之后可逐个改角色。"
+            okText="开始导入"
+            onConfirm={() => void importWecom()}
+          >
+            <Button loading={importing}>从企微导入全员</Button>
+          </Popconfirm>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            用户由管理员创建；每人一个角色，权限从高到低：管理 &gt; 开发 &gt; 查看。
+          </Typography.Text>
+        </Space>
+        <Input.Search
+          allowClear
+          placeholder="搜索姓名 / 账号 / 部门 / 邮箱"
+          aria-label="搜索用户"
+          style={{ width: 260 }}
+          value={keyword}
+          onChange={(event) => {
+            setKeyword(event.target.value);
+            setUserPage(1);
+          }}
+        />
+      </div>
       <Table<AdminUser>
         rowKey="id"
         size="small"
-        dataSource={users}
-        pagination={false}
+        dataSource={filteredUsers}
+        pagination={{
+          current: userPage,
+          pageSize: 20,
+          showSizeChanger: false,
+          showTotal: (total) => `共 ${total} 人`,
+          onChange: setUserPage,
+        }}
         columns={[
           {
             title: "账号",
