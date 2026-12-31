@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_roles
@@ -24,6 +24,8 @@ from app.models import (
     DashboardVersion,
     DataAsset,
     Department,
+    QueryLog,
+    ReportEvent,
     Role,
     Share,
     User,
@@ -84,12 +86,41 @@ class AuditDayCount(BaseModel):
     count: int
 
 
+class AuditKpiValue(BaseModel):
+    value: int
+    previous: int | None = None
+
+
+class AuditKpis(BaseModel):
+    active_reports: AuditKpiValue
+    report_opens: AuditKpiValue
+    report_queries: AuditKpiValue
+    active_users: AuditKpiValue
+    login_failures: AuditKpiValue
+
+
+class AuditReportCount(BaseModel):
+    report_key: str
+    name: str
+    count: int
+
+
+class AuditUsageDay(BaseModel):
+    date: str
+    opens: int
+    dev: int
+
+
 class AuditStats(BaseModel):
     total: int
     by_category: list[AuditCategoryCount]
     top_actions: list[AuditActionCount]
+    top_dev_actions: list[AuditActionCount]
+    top_reports: list[AuditReportCount]
     by_user: list[AuditUserCount]
     by_day: list[AuditDayCount]
+    usage_by_day: list[AuditUsageDay]
+    kpis: AuditKpis
 
 
 # 审计类别 → action 前缀，用于界面上的大类筛选与统计
@@ -100,6 +131,9 @@ AUDIT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "token": ("token.",),
     "dev": ("workspace.", "dev."),
 }
+AUDIT_ALL_PREFIXES: tuple[str, ...] = tuple(
+    prefix for prefixes in AUDIT_CATEGORIES.values() for prefix in prefixes
+)
 
 
 class DepartmentItem(BaseModel):
@@ -530,12 +564,17 @@ def _audit_conditions(
     """把审计查询条件拼成 SQL 条件列表，查询与统计共用同一套筛选口径。"""
     conditions = []
     if category:
-        prefixes = AUDIT_CATEGORIES.get(category)
-        if prefixes is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail=f"未知的审计类别: {category}"
+        if category == "other":
+            conditions.append(
+                not_(or_(*[AuditLog.action.like(f"{prefix}%") for prefix in AUDIT_ALL_PREFIXES]))
             )
-        conditions.append(or_(*[AuditLog.action.like(f"{prefix}%") for prefix in prefixes]))
+        else:
+            prefixes = AUDIT_CATEGORIES.get(category)
+            if prefixes is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=f"未知的审计类别: {category}"
+                )
+            conditions.append(or_(*[AuditLog.action.like(f"{prefix}%") for prefix in prefixes]))
     if action:
         conditions.append(AuditLog.action.like(f"{action}%"))
     if user_id is not None:
@@ -601,6 +640,67 @@ async def list_audit(
     return AuditPage(items=[_audit_item(row) for row in rows], total=total)
 
 
+def _window_conditions(column, start_at: datetime | None, end_at: datetime | None) -> list:
+    conditions = []
+    if start_at is not None:
+        conditions.append(column >= start_at)
+    if end_at is not None:
+        conditions.append(column < end_at)
+    return conditions
+
+
+def _is_dev_action(action: str) -> bool:
+    return action.startswith(AUDIT_CATEGORIES["dev"])
+
+
+async def _usage_metrics(
+    db: AsyncSession,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    user_id: int | None,
+) -> dict[str, int]:
+    """平台使用指标：访问/查询来自使用记录，登录失败来自审计；只受时间与操作人约束。"""
+    open_conds = _window_conditions(ReportEvent.created_at, start_at, end_at)
+    audit_conds = _window_conditions(AuditLog.created_at, start_at, end_at)
+    query_conds = _window_conditions(QueryLog.created_at, start_at, end_at)
+    if user_id is not None:
+        open_conds.append(ReportEvent.user_id == user_id)
+        audit_conds.append(AuditLog.user_id == user_id)
+        query_conds.append(QueryLog.user_id == user_id)
+
+    report_opens = (
+        await db.scalar(select(func.count()).select_from(ReportEvent).where(*open_conds)) or 0
+    )
+    active_reports = (
+        await db.scalar(
+            select(func.count(func.distinct(ReportEvent.report_key))).where(*open_conds)
+        )
+        or 0
+    )
+    report_queries = (
+        await db.scalar(select(func.count()).select_from(QueryLog).where(*query_conds)) or 0
+    )
+    open_users = set((await db.scalars(select(ReportEvent.user_id).where(*open_conds))).all())
+    query_users = set((await db.scalars(select(QueryLog.user_id).where(*query_conds))).all())
+    audit_users = set((await db.scalars(select(AuditLog.user_id).where(*audit_conds))).all())
+    active_users = len((open_users | query_users | audit_users) - {None})
+    login_failures = (
+        await db.scalar(
+            select(func.count())
+            .select_from(AuditLog)
+            .where(*audit_conds, AuditLog.action == "login.failed")
+        )
+        or 0
+    )
+    return {
+        "active_reports": active_reports,
+        "report_opens": report_opens,
+        "report_queries": report_queries,
+        "active_users": active_users,
+        "login_failures": login_failures,
+    }
+
+
 @router.get("/audit/stats", response_model=AuditStats)
 async def audit_stats(
     category: str | None = Query(default=None, max_length=32),
@@ -613,18 +713,26 @@ async def audit_stats(
     db: AsyncSession = Depends(get_db),
     _: User = Depends(admin_only),
 ) -> AuditStats:
-    """审计统计：同一套筛选条件下的总数、类别分布、高频动作、活跃操作人 Top10、按天分布。"""
+    """审计统计：总数/按天用完整筛选；类别/动作/操作人榜忽略自身维度筛选，便于点击切换条件。
+
+    KPI 与使用趋势只受时间范围（与上一等长周期的环比）及操作人约束，不受类别/关键词影响。
+    """
+    start_at = _parse_audit_time(start)
+    end_at = _parse_audit_time(end)
     conditions = _audit_conditions(category, action, user_id, target, q, start, end)
     total = await db.scalar(select(func.count()).select_from(AuditLog).where(*conditions)) or 0
 
+    # 类别分布：忽略 category 自身，点选某个类别后其余类别仍可见
+    category_conditions = _audit_conditions(None, action, user_id, target, q, start, end)
     action_rows = (
         await db.execute(
-            select(AuditLog.action, func.count()).where(*conditions).group_by(AuditLog.action)
+            select(AuditLog.action, func.count())
+            .where(*category_conditions)
+            .group_by(AuditLog.action)
         )
     ).all()
-    action_counts = sorted(action_rows, key=lambda row: row[1], reverse=True)
     category_totals: dict[str, int] = {}
-    for action_code, count in action_counts:
+    for action_code, count in action_rows:
         matched = next(
             (
                 name
@@ -635,10 +743,23 @@ async def audit_stats(
         )
         category_totals[matched] = category_totals.get(matched, 0) + count
 
+    # 动作榜：忽略 action 自身，开发调试动作单列
+    action_scope = _audit_conditions(category, None, user_id, target, q, start, end)
+    action_rows = (
+        await db.execute(
+            select(AuditLog.action, func.count()).where(*action_scope).group_by(AuditLog.action)
+        )
+    ).all()
+    action_counts = sorted(action_rows, key=lambda row: row[1], reverse=True)
+    biz_actions = [(code, count) for code, count in action_counts if not _is_dev_action(code)]
+    dev_actions = [(code, count) for code, count in action_counts if _is_dev_action(code)]
+
+    # 操作人榜：忽略 user_id 自身，点选某个操作人后其余人仍可见
+    user_scope = _audit_conditions(category, action, None, target, q, start, end)
     user_rows = (
         await db.execute(
             select(AuditLog.user_id, func.count())
-            .where(*conditions)
+            .where(*user_scope)
             .group_by(AuditLog.user_id)
             .order_by(func.count().desc())
             .limit(10)
@@ -658,6 +779,79 @@ async def audit_stats(
         )
     ).all()
 
+    now = datetime.now(UTC).replace(tzinfo=None)
+    window_end = end_at if end_at is not None else now
+    prev_start: datetime | None = None
+    if start_at is not None and window_end > start_at:
+        prev_start = start_at - (window_end - start_at)
+    current_metrics = await _usage_metrics(db, start_at, window_end, user_id)
+    previous_metrics = (
+        await _usage_metrics(db, prev_start, start_at, user_id) if prev_start is not None else None
+    )
+    kpis = AuditKpis(
+        **{
+            key: AuditKpiValue(
+                value=value,
+                previous=None if previous_metrics is None else previous_metrics[key],
+            )
+            for key, value in current_metrics.items()
+        }
+    )
+
+    # 趋势双系列：报表访问（业务看数）vs 开发调试（研发刷接口）
+    open_conds = _window_conditions(ReportEvent.created_at, start_at, window_end)
+    dev_conds = _window_conditions(AuditLog.created_at, start_at, window_end)
+    if user_id is not None:
+        open_conds.append(ReportEvent.user_id == user_id)
+        dev_conds.append(AuditLog.user_id == user_id)
+    dev_conds.append(
+        or_(*[AuditLog.action.like(f"{prefix}%") for prefix in AUDIT_CATEGORIES["dev"]])
+    )
+    open_day_expr = func.date(ReportEvent.created_at)
+    open_day_rows = (
+        await db.execute(
+            select(open_day_expr, func.count()).where(*open_conds).group_by(open_day_expr)
+        )
+    ).all()
+    dev_day_rows = (
+        await db.execute(select(day_expr, func.count()).where(*dev_conds).group_by(day_expr))
+    ).all()
+    usage_days: dict[str, list[int]] = {}
+    for day, count in open_day_rows:
+        if day is not None:
+            usage_days.setdefault(str(day), [0, 0])[0] = count
+    for day, count in dev_day_rows:
+        if day is not None:
+            usage_days.setdefault(str(day), [0, 0])[1] = count
+    usage_by_day = [
+        AuditUsageDay(date=day, opens=counts[0], dev=counts[1])
+        for day, counts in sorted(usage_days.items())
+    ]
+
+    report_rows = (
+        await db.execute(
+            select(ReportEvent.report_key, func.count())
+            .where(*open_conds)
+            .group_by(ReportEvent.report_key)
+            .order_by(func.count().desc())
+            .limit(5)
+        )
+    ).all()
+    report_keys = [key for key, _ in report_rows]
+    report_names = (
+        dict(
+            (
+                await db.execute(
+                    select(Dashboard.report_key, Dashboard.name).where(
+                        Dashboard.report_key.in_(report_keys)
+                    )
+                )
+            ).all()
+        )
+        if report_keys
+        else {}
+    )
+
     return AuditStats(
         total=total,
         by_category=[
@@ -668,7 +862,15 @@ async def audit_stats(
         ],
         top_actions=[
             AuditActionCount(action=action_code, count=count)
-            for action_code, count in action_counts[:10]
+            for action_code, count in biz_actions[:8]
+        ],
+        top_dev_actions=[
+            AuditActionCount(action=action_code, count=count)
+            for action_code, count in dev_actions[:5]
+        ],
+        top_reports=[
+            AuditReportCount(report_key=key, name=report_names.get(key, key), count=count)
+            for key, count in report_rows
         ],
         by_user=[
             AuditUserCount(
@@ -681,6 +883,8 @@ async def audit_stats(
         by_day=[
             AuditDayCount(date=str(day), count=count) for day, count in day_rows if day is not None
         ],
+        usage_by_day=usage_by_day,
+        kpis=kpis,
     )
 
 

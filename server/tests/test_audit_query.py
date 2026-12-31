@@ -6,7 +6,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import create_access_token
-from app.models import AuditLog
+from app.models import AuditLog, Dashboard, QueryLog, ReportEvent
 
 
 def _h(user) -> dict:
@@ -137,6 +137,118 @@ async def test_viewer_cannot_read_audit_stats(client: AsyncClient, make_user) ->
     viewer = await make_user("viewer_stats", "viewer")
     resp = await client.get("/api/admin/audit/stats", headers=_h(viewer))
     assert resp.status_code == 403
+
+
+async def test_audit_stats_kpis_usage_and_ranking(
+    client: AsyncClient, make_user, db_session
+) -> None:
+    admin = await make_user("admin_kpi", "admin")
+    alice = await make_user("alice_kpi", "developer")
+    bob = await make_user("bob_kpi", "viewer")
+    db_session.add_all(
+        [
+            Dashboard(report_key="report_a", name="示例报表甲"),
+            Dashboard(report_key="report_b", name="示例报表乙"),
+        ]
+    )
+    events = [
+        (alice.id, "report_a", "portal", datetime(2026, 12, 6, 9)),
+        (bob.id, "report_a", "portal", datetime(2026, 12, 6, 10)),
+        (None, "report_b", "share", datetime(2026, 12, 7, 9)),
+        (alice.id, "report_b", "portal", datetime(2026, 12, 8, 9)),
+        # 上一等长周期（11-28 ~ 12-05）
+        (alice.id, "report_a", "portal", datetime(2026, 12, 1, 9)),
+    ]
+    for user_id, report_key, source, created_at in events:
+        db_session.add(
+            ReportEvent(
+                user_id=user_id,
+                report_key=report_key,
+                event_type="open",
+                source=source,
+                created_at=created_at,
+            )
+        )
+    for user_id, report_key, created_at in [
+        (alice.id, "report_a", datetime(2026, 12, 6, 9)),
+        (bob.id, "report_b", datetime(2026, 12, 6, 10)),
+        (alice.id, "report_a", datetime(2026, 12, 1, 9)),
+    ]:
+        db_session.add(
+            QueryLog(
+                user_id=user_id,
+                report_id=report_key,
+                query_id="q_a",
+                sql_text="select 1",
+                created_at=created_at,
+            )
+        )
+    rows = [
+        ("login.failed", None, "ghost", None, datetime(2026, 12, 6, 8)),
+        ("login.failed", None, "ghost2", None, datetime(2026, 12, 6, 8)),
+        ("login", alice.id, "alice", None, datetime(2026, 12, 1, 8)),
+        ("dev.query", alice.id, "live_sql", "{}", datetime(2026, 12, 7, 11)),
+        ("workspace.write_file", alice.id, "report_a", "{}", datetime(2026, 12, 8, 11)),
+        ("dashboard.save_version", alice.id, "report_a", "version=2", datetime(2026, 12, 7, 9)),
+        ("ai_model.update", admin.id, "local_qwen", "{}", datetime(2026, 12, 7, 12)),
+    ]
+    for action, user_id, target, detail, created_at in rows:
+        db_session.add(
+            AuditLog(
+                action=action, user_id=user_id, target=target, detail=detail, created_at=created_at
+            )
+        )
+    await db_session.commit()
+
+    start, end = "2026-12-05T00:00:00Z", "2026-12-12T00:00:00Z"
+    resp = await client.get(f"/api/admin/audit/stats?start={start}&end={end}", headers=_h(admin))
+    assert resp.status_code == 200
+    stats = resp.json()
+
+    kpis = stats["kpis"]
+    assert kpis["active_reports"] == {"value": 2, "previous": 1}
+    assert kpis["report_opens"] == {"value": 4, "previous": 1}
+    assert kpis["report_queries"] == {"value": 2, "previous": 1}
+    assert kpis["active_users"] == {"value": 3, "previous": 1}
+    assert kpis["login_failures"] == {"value": 2, "previous": 0}
+
+    assert stats["usage_by_day"] == [
+        {"date": "2026-12-06", "opens": 2, "dev": 0},
+        {"date": "2026-12-07", "opens": 1, "dev": 1},
+        {"date": "2026-12-08", "opens": 1, "dev": 1},
+    ]
+    assert {item["action"] for item in stats["top_actions"]} == {
+        "dashboard.save_version",
+        "ai_model.update",
+        "login.failed",
+    }
+    assert {item["action"] for item in stats["top_dev_actions"]} == {
+        "dev.query",
+        "workspace.write_file",
+    }
+    assert {item["report_key"]: (item["name"], item["count"]) for item in stats["top_reports"]} == {
+        "report_a": ("示例报表甲", 2),
+        "report_b": ("示例报表乙", 2),
+    }
+
+    # 全部时间不计算环比
+    no_range = await client.get("/api/admin/audit/stats", headers=_h(admin))
+    assert no_range.json()["kpis"]["report_opens"] == {"value": 5, "previous": None}
+
+    # 点选类别后，类别分布仍保留其它类别；other 类别可按非已知前缀筛选
+    filtered = await client.get(
+        f"/api/admin/audit/stats?category=report&start={start}&end={end}", headers=_h(admin)
+    )
+    assert {item["category"]: item["count"] for item in filtered.json()["by_category"]} == {
+        "dev": 2,
+        "login": 2,
+        "other": 1,
+        "report": 1,
+    }
+    assert filtered.json()["total"] == 1
+    other = await client.get("/api/admin/audit?category=other", headers=_h(admin))
+    assert other.json()["total"] == 1
+    assert other.json()["items"][0]["action"] == "ai_model.update"
 
 
 async def test_audit_export_csv(client: AsyncClient, make_user, db_session) -> None:

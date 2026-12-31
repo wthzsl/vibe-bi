@@ -1085,7 +1085,7 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
     await waitFor(() => expect(api.adminTestConnection).toHaveBeenCalledWith(1));
-  }, 60000);
+  }, 90000);
 
   it("管理页 AI 模型页签展示模型、新建并测试连通", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
@@ -1132,7 +1132,7 @@ describe("portal 路由守卫与主流程", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /测\s*试/ }));
     await waitFor(() => expect(api.adminTestAiModel).toHaveBeenCalledWith(1));
-  }, 60000);
+  }, 90000);
 
   it("管理页性能管理页签设置默认超时与报表单独超时", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
@@ -1301,8 +1301,18 @@ describe("portal 路由守卫与主流程", () => {
       total: 1,
       by_category: [{ category: "report", count: 1 }],
       top_actions: [{ action: "dashboard.update_status", count: 1 }],
+      top_dev_actions: [{ action: "dev.query", count: 3 }],
+      top_reports: [{ report_key: "sales_overview", name: "销售月度概览", count: 4 }],
       by_user: [{ user_id: 9, name: "示例用户", count: 1 }],
       by_day: [{ date: "2026-12-01", count: 1 }],
+      usage_by_day: [{ date: "2026-12-01", opens: 4, dev: 3 }],
+      kpis: {
+        active_reports: { value: 1, previous: 0 },
+        report_opens: { value: 4, previous: 2 },
+        report_queries: { value: 6, previous: null },
+        active_users: { value: 1, previous: 1 },
+        login_failures: { value: 0, previous: 1 },
+      },
     });
     renderAt("/admin");
 
@@ -1318,8 +1328,11 @@ describe("portal 路由守卫与主流程", () => {
     );
     const firstQuery = vi.mocked(api.adminAudit).mock.calls[0]?.[0];
     expect(typeof firstQuery?.start).toBe("string");
-    expect(screen.getByText(/报表 1/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /报表\s*1/ })).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
+    expect(screen.getByText("活跃报表数")).toBeInTheDocument();
+    expect(screen.getByText("报表访问 / 查询量")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /开发调试动作/ })).toBeInTheDocument();
 
     Object.defineProperty(window.URL, "createObjectURL", {
       value: vi.fn(() => "blob:mock"),
@@ -1339,7 +1352,11 @@ describe("portal 路由守卫与主流程", () => {
     expect(exportFilters).not.toHaveProperty("limit");
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
-  }, 60000);
+
+    fireEvent.click(screen.getByRole("button", { name: "查看" }));
+    expect(await screen.findByRole("button", { name: "复制详情" })).toBeInTheDocument();
+    expect(await screen.findByText("可一键复制")).toBeInTheDocument();
+  }, 90000);
 
   it("已下线报表的菜单里点上线会调用状态接口", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-viewer1");

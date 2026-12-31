@@ -297,12 +297,41 @@ export interface AuditDayCount {
   count: number;
 }
 
+export interface AuditKpiValue {
+  value: number;
+  previous: number | null;
+}
+
+export interface AuditKpis {
+  active_reports: AuditKpiValue;
+  report_opens: AuditKpiValue;
+  report_queries: AuditKpiValue;
+  active_users: AuditKpiValue;
+  login_failures: AuditKpiValue;
+}
+
+export interface AuditReportCount {
+  report_key: string;
+  name: string;
+  count: number;
+}
+
+export interface AuditUsageDay {
+  date: string;
+  opens: number;
+  dev: number;
+}
+
 export interface AuditStats {
   total: number;
   by_category: AuditCategoryCount[];
   top_actions: AuditActionCount[];
+  top_dev_actions?: AuditActionCount[];
+  top_reports?: AuditReportCount[];
   by_user: AuditUserCount[];
   by_day: AuditDayCount[];
+  usage_by_day?: AuditUsageDay[];
+  kpis?: AuditKpis;
 }
 
 export interface ApiToken {
