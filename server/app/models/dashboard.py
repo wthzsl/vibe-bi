@@ -5,9 +5,13 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
+
+# 报表正文可达数十万字符，MySQL 的 TEXT 上限只有 64KB；SQLite 的 TEXT 本就无长度限制
+LONG_TEXT = Text().with_variant(LONGTEXT(), "mysql")
 
 
 class Dashboard(Base):
@@ -50,9 +54,9 @@ class DashboardVersion(Base):
     )
     version: Mapped[int] = mapped_column()
     # 完整 manifest JSON（含 SQL，不含布局）
-    config_json: Mapped[str] = mapped_column(Text)
+    config_json: Mapped[str] = mapped_column(LONG_TEXT)
     # 自包含 HTML 资产快照（随版本走；保存/回滚会把指针指向新版本）
-    asset_html: Mapped[str | None] = mapped_column(Text, default=None)
+    asset_html: Mapped[str | None] = mapped_column(LONG_TEXT, default=None)
     note: Mapped[str | None] = mapped_column(String(255), default=None)
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
