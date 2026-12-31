@@ -136,7 +136,10 @@ function niceMax(value: number): number {
 
 function UsageTrend({ days, rangeDays }: { days: UsageDay[]; rangeDays: number }) {
   const series = useMemo(() => buildSeries(days, rangeDays), [days, rangeDays]);
-  const max = Math.max(1, ...series.map((day) => day.opens + day.queries));
+  const max = Math.max(
+    1,
+    ...series.map((day) => Math.max(day.opens, day.queries)),
+  );
   const axisMax = niceMax(max);
   const totalOpens = series.reduce((sum, day) => sum + day.opens, 0);
   const totalQueries = series.reduce((sum, day) => sum + day.queries, 0);
@@ -170,46 +173,34 @@ function UsageTrend({ days, rangeDays }: { days: UsageDay[]; rangeDays: number }
           </div>
           <div className="vb-trend-main">
             <div className="vb-trend-bars">
-              {series.map((day) => {
-                const total = day.opens + day.queries;
-                return (
-                  <Tooltip
-                    key={day.date}
-                    trigger={["hover", "focus"]}
-                    title={
-                      <div className="vb-trend-tooltip">
-                        <div className="vb-trend-tooltip-date">{day.date}</div>
-                        <div>报表访问 {day.opens} 次</div>
-                        <div>报表查询 {day.queries} 次</div>
-                      </div>
-                    }
-                  >
-                    <div
-                      className="vb-trend-col"
-                      tabIndex={0}
-                      aria-label={`${day.date}：报表访问 ${day.opens} 次，报表查询 ${day.queries} 次`}
-                    >
-                      <div
-                        className="vb-trend-stack"
-                        style={{ height: `${(total / axisMax) * 100}%` }}
-                      >
-                        {day.opens > 0 ? (
-                          <span
-                            className="vb-trend-seg vb-trend-seg-open"
-                            style={{ flexGrow: day.opens }}
-                          />
-                        ) : null}
-                        {day.queries > 0 ? (
-                          <span
-                            className="vb-trend-seg vb-trend-seg-query"
-                            style={{ flexGrow: day.queries }}
-                          />
-                        ) : null}
-                      </div>
+              {series.map((day) => (
+                <Tooltip
+                  key={day.date}
+                  trigger={["hover", "focus"]}
+                  title={
+                    <div className="vb-trend-tooltip">
+                      <div className="vb-trend-tooltip-date">{day.date}</div>
+                      <div>报表访问 {day.opens} 次</div>
+                      <div>报表查询 {day.queries} 次</div>
                     </div>
-                  </Tooltip>
-                );
-              })}
+                  }
+                >
+                  <div
+                    className="vb-trend-col vb-trend-col-dual"
+                    tabIndex={0}
+                    aria-label={`${day.date}：报表访问 ${day.opens} 次，报表查询 ${day.queries} 次`}
+                  >
+                    <span
+                      className="vb-trend-bar vb-trend-bar-open"
+                      style={{ height: `${(day.opens / axisMax) * 100}%` }}
+                    />
+                    <span
+                      className="vb-trend-bar vb-trend-bar-query"
+                      style={{ height: `${(day.queries / axisMax) * 100}%` }}
+                    />
+                  </div>
+                </Tooltip>
+              ))}
             </div>
             <div className="vb-trend-xaxis" aria-hidden="true">
               <span>{series[0]?.date.slice(5)}</span>
