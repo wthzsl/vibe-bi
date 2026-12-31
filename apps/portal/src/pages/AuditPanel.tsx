@@ -104,29 +104,12 @@ function KpiCard({
 }
 
 function KpiRow({ kpis }: { kpis: AuditKpis }) {
-  const queriesDelta = deltaView(kpis.report_queries);
   return (
     <div className="vb-kpi-grid">
       <KpiCard
-        label="活跃报表数"
-        kpi={kpis.active_reports}
-        hint="周期内至少被打开 1 次的报表数（按报表去重），来自门户与分享链接的打开记录。"
-      />
-      <KpiCard
-        label="报表访问 / 查询量"
-        kpi={kpis.report_opens}
-        hint="报表访问 = 门户与分享链接打开次数；报表查询 = 报表实际取数次数。比值为与上一等长周期对比。"
-        footer={
-          <span>
-            查询 <strong>{kpis.report_queries.value.toLocaleString("zh-CN")}</strong> 次 ·{" "}
-            {queriesDelta.text}
-          </span>
-        }
-      />
-      <KpiCard
         label="活跃用户数"
         kpi={kpis.active_users}
-        hint="周期内打开过报表、执行过查询或有操作记录的去重用户数。"
+        hint="周期内打开过报表、执行过查询或有平台操作记录的去重用户数。"
       />
       <KpiCard
         label="登录失败 / 异常"
@@ -256,173 +239,6 @@ function UsageTrend({ days, rangeDays }: { days: AuditUsageDay[]; rangeDays: num
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-interface RankItem {
-  key: string;
-  label: string;
-  title?: string;
-  count: number;
-  active: boolean;
-  onSelect: () => void;
-}
-
-function RankList({ items }: { items: RankItem[] }) {
-  const max = Math.max(1, ...items.map((item) => item.count));
-  return (
-    <div className="vb-rank-list">
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          className={`vb-rank-item${item.active ? " vb-rank-item-active" : ""}`}
-          title={item.title}
-          aria-pressed={item.active}
-          onClick={item.onSelect}
-        >
-          <span className="vb-rank-label">{item.label}</span>
-          <span className="vb-rank-track" aria-hidden="true">
-            <span className="vb-rank-bar" style={{ width: `${(item.count / max) * 100}%` }} />
-          </span>
-          <span className="vb-rank-count">{item.count}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function RankToggle({ open, label, onClick }: { open: boolean; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="vb-rank-toggle"
-      aria-expanded={open}
-      onClick={onClick}
-    >
-      <svg
-        className={`vb-admin-group-caret${open ? " vb-admin-group-caret-open" : ""}`}
-        width="10"
-        height="10"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <polyline points="9 6 15 12 9 18" />
-      </svg>
-      {label}
-    </button>
-  );
-}
-
-function RankingCard({
-  stats,
-  action,
-  onAction,
-  userId,
-  onUser,
-  target,
-  onTarget,
-}: {
-  stats: AuditStats;
-  action: string | undefined;
-  onAction: (action: string | undefined) => void;
-  userId: number | undefined;
-  onUser: (userId: number | undefined) => void;
-  target: string | undefined;
-  onTarget: (target: string | undefined) => void;
-}) {
-  const [showDev, setShowDev] = useState(false);
-  const devActions = (stats.top_dev_actions ?? []).filter((item) => isDevAction(item.action));
-  const actions = stats.top_actions.slice(0, 6);
-  const users = stats.by_user.slice(0, 6);
-  const reports = (stats.top_reports ?? []).slice(0, 5);
-
-  return (
-    <div className="vb-audit-card vb-rank-card">
-      <div className="vb-card-head">
-        <div>
-          <div className="vb-card-title">Top 排行</div>
-          <div className="vb-card-sub">点击任一条目可筛选下方明细</div>
-        </div>
-      </div>
-      <div className="vb-rank-section">
-        <div className="vb-rank-head">动作</div>
-        {actions.length === 0 ? (
-          <div className="vb-rank-empty">暂无</div>
-        ) : (
-          <RankList
-            items={actions.map((item) => ({
-              key: item.action,
-              label: describeAction(item.action).label,
-              title: item.action,
-              count: item.count,
-              active: action === item.action,
-              onSelect: () => onAction(action === item.action ? undefined : item.action),
-            }))}
-          />
-        )}
-        {devActions.length > 0 ? (
-          <>
-            <RankToggle
-              open={showDev}
-              label={`开发调试动作 ${devActions.length}`}
-              onClick={() => setShowDev((value) => !value)}
-            />
-            {showDev ? (
-              <RankList
-                items={devActions.map((item) => ({
-                  key: item.action,
-                  label: describeAction(item.action).label,
-                  title: item.action,
-                  count: item.count,
-                  active: action === item.action,
-                  onSelect: () => onAction(action === item.action ? undefined : item.action),
-                }))}
-              />
-            ) : null}
-          </>
-        ) : null}
-      </div>
-      <div className="vb-rank-section">
-        <div className="vb-rank-head">操作人</div>
-        {users.length === 0 ? (
-          <div className="vb-rank-empty">暂无</div>
-        ) : (
-          <RankList
-            items={users.map((item) => ({
-              key: item.user_id === null ? "system" : String(item.user_id),
-              label: item.name,
-              count: item.count,
-              active: item.user_id !== null && userId === item.user_id,
-              onSelect: () => {
-                if (item.user_id === null) return;
-                onUser(userId === item.user_id ? undefined : item.user_id);
-              },
-            }))}
-          />
-        )}
-      </div>
-      {reports.length > 0 ? (
-        <div className="vb-rank-section">
-          <div className="vb-rank-head">报表访问</div>
-          <RankList
-            items={reports.map((item) => ({
-              key: item.report_key,
-              label: item.name,
-              title: item.report_key,
-              count: item.count,
-              active: target === item.report_key,
-              onSelect: () => onTarget(target === item.report_key ? undefined : item.report_key),
-            }))}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -711,8 +527,6 @@ export function AuditPanel() {
   const [dashboards, setDashboards] = useState<DashboardSummary[]>([]);
   const [rangeDays, setRangeDays] = useState(30);
   const [category, setCategory] = useState("all");
-  const [action, setAction] = useState<string | undefined>(undefined);
-  const [target, setTarget] = useState<string | undefined>(undefined);
   const [userId, setUserId] = useState<number | undefined>(undefined);
   const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
@@ -727,12 +541,10 @@ export function AuditPanel() {
       next.start = new Date(Date.now() - rangeDays * 24 * 60 * 60 * 1000).toISOString();
     }
     if (category !== "all") next.category = category;
-    if (action) next.action = action;
-    if (target) next.target = target;
     if (userId !== undefined) next.user_id = userId;
     if (keyword) next.q = keyword;
     return next;
-  }, [rangeDays, category, action, target, userId, keyword]);
+  }, [rangeDays, category, userId, keyword]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -797,14 +609,6 @@ export function AuditPanel() {
     setCategory(next);
     setPage(1);
   };
-  const applyAction = (next: string | undefined) => {
-    setAction(next);
-    setPage(1);
-  };
-  const applyTarget = (next: string | undefined) => {
-    setTarget(next);
-    setPage(1);
-  };
   const applyUser = (next: number | undefined) => {
     setUserId(next);
     setPage(1);
@@ -813,10 +617,6 @@ export function AuditPanel() {
   const categoryCounts = stats?.by_category ?? [];
   const allCategoryCount = categoryCounts.reduce((sum, item) => sum + item.count, 0);
   const categories = categoryCounts.filter((item) => item.count > 0);
-  const targetView =
-    target === undefined
-      ? null
-      : { name: dashboardsByKey.get(target)?.name ?? target, key: target };
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -873,41 +673,6 @@ export function AuditPanel() {
               setPage(1);
             }}
           />
-          {action ? (
-            <Tag
-              closable
-              className="vb-filter-tag"
-              onClose={(event) => {
-                event.preventDefault();
-                applyAction(undefined);
-              }}
-            >
-              动作：{describeAction(action).label}
-            </Tag>
-          ) : null}
-          {targetView ? (
-            <Tag
-              closable
-              className="vb-filter-tag"
-              onClose={(event) => {
-                event.preventDefault();
-                applyTarget(undefined);
-              }}
-            >
-              对象：{targetView.name}
-            </Tag>
-          ) : null}
-        </Space>
-        <Space size={10} align="center">
-          <span className="vb-panel-count">共 {total} 条记录</span>
-          <Button
-            size="small"
-            onClick={() => void exportCsv()}
-            loading={exporting}
-            disabled={loading || total === 0}
-          >
-            导出 CSV
-          </Button>
         </Space>
       </div>
 
@@ -941,20 +706,7 @@ export function AuditPanel() {
         </div>
       ) : null}
 
-      {stats ? (
-        <div className="vb-audit-overview">
-          <UsageTrend days={stats.usage_by_day ?? []} rangeDays={rangeDays} />
-          <RankingCard
-            stats={stats}
-            action={action}
-            onAction={applyAction}
-            userId={userId}
-            onUser={applyUser}
-            target={target}
-            onTarget={applyTarget}
-          />
-        </div>
-      ) : null}
+      {stats ? <UsageTrend days={stats.usage_by_day ?? []} rangeDays={rangeDays} /> : null}
 
       <div className="vb-audit-section">
         <div className="vb-audit-section-head">
@@ -986,11 +738,20 @@ export function AuditPanel() {
               ariaLabel="审计明细说明"
             />
           </div>
-          <span className="vb-panel-count">
-            {keyword || action || target || userId !== undefined || category !== "all"
-              ? "已按筛选条件过滤"
-              : "全部记录"}
-          </span>
+          <Space size={10} align="center">
+            <span className="vb-panel-count">
+              共 {total} 条记录
+              {keyword || userId !== undefined || category !== "all" ? " · 已筛选" : ""}
+            </span>
+            <Button
+              size="small"
+              onClick={() => void exportCsv()}
+              loading={exporting}
+              disabled={loading || total === 0}
+            >
+              导出 CSV
+            </Button>
+          </Space>
         </div>
         {detailOpen ? (
           <Table<AuditItem>

@@ -787,7 +787,7 @@
 }
 
 .vb-trend-swatch-query {
-  background: var(--vb-info);
+  background: var(--vb-warning);
 }
 
 .vb-trend {
@@ -862,7 +862,7 @@
 }
 
 .vb-trend-seg-query {
-  background: var(--vb-info);
+  background: var(--vb-warning);
   opacity: 0.85;
 }
 

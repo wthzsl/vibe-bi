@@ -1294,7 +1294,17 @@ describe("portal 路由守卫与主流程", () => {
   it("审计日志页按条件查询并展示统计汇总", async () => {
     localStorage.setItem(TOKEN_KEY, "tok-admin");
     vi.mocked(api.me).mockResolvedValue(adminProfile);
-    vi.mocked(api.adminUsers).mockResolvedValue([]);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 9,
+        name: "示例用户",
+        external_id: "mock:EMP009",
+        department: "示例部门",
+        status: "active",
+        roles: ["viewer"],
+        attributes: {},
+      },
+    ]);
     vi.mocked(api.adminAudit).mockResolvedValue({
       items: [
         {
@@ -1341,9 +1351,10 @@ describe("portal 路由守卫与主流程", () => {
     expect(typeof firstQuery?.start).toBe("string");
     expect(screen.getByRole("button", { name: /报表\s*1/ })).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
-    expect(screen.getByText("活跃报表数")).toBeInTheDocument();
-    expect(screen.getByText("报表访问 / 查询量")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /开发调试动作/ })).toBeInTheDocument();
+    expect(screen.getByText("活跃用户数")).toBeInTheDocument();
+    expect(screen.getByText("登录失败 / 异常")).toBeInTheDocument();
+    expect(screen.queryByText("活跃报表数")).toBeNull();
+    expect(screen.queryByText("Top 排行")).toBeNull();
 
     Object.defineProperty(window.URL, "createObjectURL", {
       value: vi.fn(() => "blob:mock"),
