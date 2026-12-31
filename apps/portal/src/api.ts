@@ -308,6 +308,8 @@ export interface AuditKpis {
   report_queries: AuditKpiValue;
   active_users: AuditKpiValue;
   login_failures: AuditKpiValue;
+  online_users: AuditKpiValue;
+  daily_avg_visits: AuditKpiValue;
 }
 
 export interface AuditReportCount {

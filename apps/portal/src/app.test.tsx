@@ -1333,6 +1333,8 @@ describe("portal 路由守卫与主流程", () => {
         report_queries: { value: 6, previous: null },
         active_users: { value: 1, previous: 1 },
         login_failures: { value: 0, previous: 1 },
+        online_users: { value: 2, previous: null },
+        daily_avg_visits: { value: 1.3, previous: 0.7 },
       },
     });
     renderAt("/admin");
@@ -1352,9 +1354,12 @@ describe("portal 路由守卫与主流程", () => {
     expect(screen.getByRole("button", { name: /报表\s*1/ })).toBeInTheDocument();
     expect(screen.getByText("示例用户")).toBeInTheDocument();
     expect(screen.getByText("活跃用户数")).toBeInTheDocument();
-    expect(screen.getByText("登录失败 / 异常")).toBeInTheDocument();
-    expect(screen.queryByText("活跃报表数")).toBeNull();
+    expect(screen.getByText("活跃报表数")).toBeInTheDocument();
+    expect(screen.getByText("日均访问量")).toBeInTheDocument();
+    expect(screen.getByText("在线人数")).toBeInTheDocument();
+    expect(screen.queryByText("登录失败 / 异常")).toBeNull();
     expect(screen.queryByText("Top 排行")).toBeNull();
+    expect(screen.queryByText("按天趋势")).toBeNull();
 
     Object.defineProperty(window.URL, "createObjectURL", {
       value: vi.fn(() => "blob:mock"),

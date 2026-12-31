@@ -14,7 +14,6 @@ import {
   type AuditKpiValue,
   type AuditKpis,
   type AuditStats,
-  type AuditUsageDay,
   type DashboardSummary,
 } from "../api";
 import {
@@ -112,133 +111,20 @@ function KpiRow({ kpis }: { kpis: AuditKpis }) {
         hint="周期内打开过报表、执行过查询或有平台操作记录的去重用户数。"
       />
       <KpiCard
-        label="登录失败 / 异常"
-        kpi={kpis.login_failures}
-        invert
-        hint="周期内登录失败次数（账号密码与单点登录均计入）。上升标红，需要排查来源。"
+        label="活跃报表数"
+        kpi={kpis.active_reports}
+        hint="周期内至少被打开 1 次的报表数（按报表去重）。"
       />
-    </div>
-  );
-}
-
-function buildSeries(days: AuditUsageDay[], rangeDays: number): AuditUsageDay[] {
-  if (days.length === 0) return [];
-  const byDate = new Map(days.map((day) => [day.date, day]));
-  const today = new Date().toISOString().slice(0, 10);
-  const earliest = days[0]?.date ?? today;
-  let start = earliest;
-  if (rangeDays > 0) {
-    const windowStart = new Date(Date.now() - rangeDays * 86_400_000).toISOString().slice(0, 10);
-    start = windowStart < earliest ? windowStart : earliest;
-  }
-  const latest = days[days.length - 1]?.date ?? today;
-  const end = latest > today ? latest : today;
-  const series: AuditUsageDay[] = [];
-  const cursor = new Date(`${start}T00:00:00Z`);
-  const last = new Date(`${end}T00:00:00Z`);
-  let guard = 0;
-  while (cursor <= last && guard < 400) {
-    const key = cursor.toISOString().slice(0, 10);
-    series.push(byDate.get(key) ?? { date: key, opens: 0, dev: 0 });
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-    guard += 1;
-  }
-  return series;
-}
-
-function niceMax(value: number): number {
-  if (value <= 4) return Math.max(1, value);
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const scaled = value / magnitude;
-  const step = scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10;
-  return step * magnitude;
-}
-
-function UsageTrend({ days, rangeDays }: { days: AuditUsageDay[]; rangeDays: number }) {
-  const series = useMemo(() => buildSeries(days, rangeDays), [days, rangeDays]);
-  const max = Math.max(1, ...series.map((day) => day.opens + day.dev));
-  const axisMax = niceMax(max);
-  const totalOpens = series.reduce((sum, day) => sum + day.opens, 0);
-  const totalDev = series.reduce((sum, day) => sum + day.dev, 0);
-
-  return (
-    <div className="vb-audit-card vb-trend-card">
-      <div className="vb-card-head">
-        <div>
-          <div className="vb-card-title">按天趋势</div>
-          <div className="vb-card-sub">业务看数（报表访问）对比研发调试</div>
-        </div>
-        <div className="vb-trend-legend">
-          <span className="vb-trend-legend-item">
-            <i className="vb-trend-swatch vb-trend-swatch-open" aria-hidden="true" />
-            报表访问 {totalOpens.toLocaleString("zh-CN")}
-          </span>
-          <span className="vb-trend-legend-item">
-            <i className="vb-trend-swatch vb-trend-swatch-dev" aria-hidden="true" />
-            开发调试 {totalDev.toLocaleString("zh-CN")}
-          </span>
-        </div>
-      </div>
-      {series.length === 0 ? (
-        <div className="vb-trend-empty">当前时间范围内暂无使用记录</div>
-      ) : (
-        <div className="vb-trend">
-          <div className="vb-trend-axis" aria-hidden="true">
-            <span>{axisMax}</span>
-            <span>{Math.round(axisMax / 2)}</span>
-            <span>0</span>
-          </div>
-          <div className="vb-trend-main">
-            <div className="vb-trend-bars">
-              {series.map((day) => {
-                const total = day.opens + day.dev;
-                return (
-                  <Tooltip
-                    key={day.date}
-                    trigger={["hover", "focus"]}
-                    title={
-                      <div className="vb-trend-tooltip">
-                        <div className="vb-trend-tooltip-date">{day.date}</div>
-                        <div>报表访问 {day.opens} 次</div>
-                        <div>开发调试 {day.dev} 次</div>
-                      </div>
-                    }
-                  >
-                    <div
-                      className="vb-trend-col"
-                      tabIndex={0}
-                      aria-label={`${day.date}：报表访问 ${day.opens} 次，开发调试 ${day.dev} 次`}
-                    >
-                      <div
-                        className="vb-trend-stack"
-                        style={{ height: `${(total / axisMax) * 100}%` }}
-                      >
-                        {day.opens > 0 ? (
-                          <span
-                            className="vb-trend-seg vb-trend-seg-open"
-                            style={{ flexGrow: day.opens }}
-                          />
-                        ) : null}
-                        {day.dev > 0 ? (
-                          <span
-                            className="vb-trend-seg vb-trend-seg-dev"
-                            style={{ flexGrow: day.dev }}
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                  </Tooltip>
-                );
-              })}
-            </div>
-            <div className="vb-trend-xaxis" aria-hidden="true">
-              <span>{series[0]?.date.slice(5)}</span>
-              <span>{series[Math.floor(series.length / 2)]?.date.slice(5)}</span>
-              <span>{series[series.length - 1]?.date.slice(5)}</span>
-            </div>
-          </div>
-        </div>
-      )}
+      <KpiCard
+        label="日均访问量"
+        kpi={kpis.daily_avg_visits}
+        hint="周期内报表打开总次数 ÷ 周期天数；全部时间按有记录的自然日天数计算。"
+      />
+      <KpiCard
+        label="在线人数"
+        kpi={kpis.online_users}
+        hint="最近 15 分钟内有报表访问、查询或平台操作记录的去重用户数。"
+      />
     </div>
   );
 }
@@ -705,8 +591,6 @@ export function AuditPanel() {
           })}
         </div>
       ) : null}
-
-      {stats ? <UsageTrend days={stats.usage_by_day ?? []} rangeDays={rangeDays} /> : null}
 
       <div className="vb-audit-section">
         <div className="vb-audit-section-head">

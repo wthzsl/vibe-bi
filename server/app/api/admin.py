@@ -3,7 +3,7 @@
 import csv
 import io
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
@@ -91,12 +91,19 @@ class AuditKpiValue(BaseModel):
     previous: int | None = None
 
 
+class AuditRatioKpiValue(BaseModel):
+    value: float
+    previous: float | None = None
+
+
 class AuditKpis(BaseModel):
     active_reports: AuditKpiValue
     report_opens: AuditKpiValue
     report_queries: AuditKpiValue
     active_users: AuditKpiValue
     login_failures: AuditKpiValue
+    online_users: AuditKpiValue
+    daily_avg_visits: AuditRatioKpiValue
 
 
 class AuditReportCount(BaseModel):
@@ -829,15 +836,14 @@ async def audit_stats(
     previous_metrics = (
         await _usage_metrics(db, prev_start, start_at, user_id) if prev_start is not None else None
     )
-    kpis = AuditKpis(
-        **{
-            key: AuditKpiValue(
-                value=value,
-                previous=None if previous_metrics is None else previous_metrics[key],
-            )
-            for key, value in current_metrics.items()
-        }
-    )
+    online_since = now - timedelta(minutes=15)
+    online_ids: set[int] = set()
+    for model in (ReportEvent, QueryLog, AuditLog):
+        online_conditions = [model.created_at >= online_since, model.user_id.is_not(None)]
+        if user_id is not None:
+            online_conditions.append(model.user_id == user_id)
+        online_ids.update((await db.scalars(select(model.user_id).where(*online_conditions))).all())
+    online_users = len(online_ids)
 
     # 趋势双系列：报表访问（业务看数）vs 开发调试（研发刷接口）
     open_conds = _window_conditions(ReportEvent.created_at, start_at, window_end)
@@ -868,6 +874,27 @@ async def audit_stats(
         AuditUsageDay(date=day, opens=counts[0], dev=counts[1])
         for day, counts in sorted(usage_days.items())
     ]
+
+    if start_at is not None and window_end > start_at:
+        current_days = max(1.0, (window_end - start_at).total_seconds() / 86400)
+    else:
+        current_days = max(1.0, float(len(usage_days)))
+    current_avg_visits = round(current_metrics["report_opens"] / current_days, 1)
+    previous_avg_visits: float | None = None
+    if previous_metrics is not None and prev_start is not None and start_at is not None:
+        previous_days = max(1.0, (start_at - prev_start).total_seconds() / 86400)
+        previous_avg_visits = round(previous_metrics["report_opens"] / previous_days, 1)
+    kpis = AuditKpis(
+        **{
+            key: AuditKpiValue(
+                value=value,
+                previous=None if previous_metrics is None else previous_metrics[key],
+            )
+            for key, value in current_metrics.items()
+        },
+        online_users=AuditKpiValue(value=online_users, previous=None),
+        daily_avg_visits=AuditRatioKpiValue(value=current_avg_visits, previous=previous_avg_visits),
+    )
 
     report_rows = (
         await db.execute(

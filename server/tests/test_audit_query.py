@@ -211,6 +211,9 @@ async def test_audit_stats_kpis_usage_and_ranking(
     assert kpis["report_queries"] == {"value": 2, "previous": 1}
     assert kpis["active_users"] == {"value": 3, "previous": 1}
     assert kpis["login_failures"] == {"value": 2, "previous": 0}
+    assert kpis["daily_avg_visits"] == {"value": 0.6, "previous": 0.1}
+    assert kpis["online_users"]["previous"] is None
+    assert isinstance(kpis["online_users"]["value"], int)
 
     assert stats["usage_by_day"] == [
         {"date": "2026-12-06", "opens": 2, "dev": 0},
