@@ -1,6 +1,6 @@
 # Vibe-BI
 
-**No drag-and-drop designer — only deliverable dashboard assets.** Vibe-BI is an AI-native BI platform for the data warehouse. It turns dashboards from black-box designer configs into versioned, reviewable code assets.
+**Hand dashboard design entirely to AI agents — deliverable dashboard assets, not a drag-and-drop designer.** Vibe-BI is an AI-native BI platform for the data warehouse. It turns dashboards from black-box designer configs into versioned, reviewable code assets.
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
