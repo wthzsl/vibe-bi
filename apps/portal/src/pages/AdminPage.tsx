@@ -41,6 +41,7 @@ import { ConnectionsPanel } from "./ConnectionsPanel";
 import { DataAssetsPanel } from "./DataAssetsPanel";
 import { GroupsPanel } from "./GroupsPanel";
 import { PerformancePanel } from "./PerformancePanel";
+import { UsagePanel } from "./UsagePanel";
 
 // 角色层级：管理 > 开发 > 查看
 const ROLE_ORDER = ["admin", "developer", "viewer"];
@@ -106,6 +107,14 @@ const NAV_ICON_PATHS: Record<string, ReactNode> = {
     </>
   ),
   performance: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
+  usage: (
+    <>
+      <path d="M4 20V10" />
+      <path d="M10 20V4" />
+      <path d="M16 20v-7" />
+      <path d="M22 20H2" />
+    </>
+  ),
   audit: (
     <>
       <rect x="5" y="3" width="14" height="18" rx="2" />
@@ -861,6 +870,7 @@ const ADMIN_MENU_GROUPS: { label: string; items: { key: string; label: string }[
   {
     label: "运行与审计",
     items: [
+      { key: "usage", label: "报表使用" },
       { key: "audit", label: "审计日志" },
       { key: "performance", label: "性能管理" },
     ],
@@ -872,6 +882,7 @@ function AdminSection({ section }: { section: string }) {
   if (section === "connections") return <ConnectionsPanel />;
   if (section === "ai-models") return <AIModelsPanel />;
   if (section === "performance") return <PerformancePanel />;
+  if (section === "usage") return <UsagePanel />;
   if (section === "assets") return <DataAssetsPanel />;
   if (section === "visibility") return <VisibilityTab />;
   if (section === "audit") return <AuditPanel />;

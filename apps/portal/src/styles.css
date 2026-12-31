@@ -786,6 +786,10 @@
   background: var(--vb-warning);
 }
 
+.vb-trend-swatch-query {
+  background: var(--vb-info);
+}
+
 .vb-trend {
   display: flex;
   gap: 8px;
@@ -854,6 +858,11 @@
 
 .vb-trend-seg-dev {
   background: var(--vb-warning);
+  opacity: 0.85;
+}
+
+.vb-trend-seg-query {
+  background: var(--vb-info);
   opacity: 0.85;
 }
 

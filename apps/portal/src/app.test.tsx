@@ -141,6 +141,17 @@ vi.mock("./api", () => {
     adminAuditExport: vi.fn(
       async () => new Blob(["时间,操作人ID,动作,对象,详情\n"], { type: "text/csv" }),
     ),
+    adminUsageOverview: vi.fn(async () => ({
+      kpis: {
+        active_reports: { value: 0, previous: null },
+        report_opens: { value: 0, previous: null },
+        open_users: { value: 0, previous: null },
+        report_queries: { value: 0, previous: null },
+      },
+      by_day: [],
+      reports: [],
+    })),
+    adminUsageEvents: vi.fn(async () => ({ items: [], total: 0 })),
     adminUpdateRoles: vi.fn(async () => undefined),
     adminUpdateUser: vi.fn(async () => undefined),
     adminDepartments: vi.fn(async () => [{ code: "D001", name: "旧部门" }]),
@@ -1356,6 +1367,80 @@ describe("portal 路由守卫与主流程", () => {
     fireEvent.click(screen.getByRole("button", { name: "查看" }));
     expect(await screen.findByRole("button", { name: "复制详情" })).toBeInTheDocument();
     expect(await screen.findByText("可一键复制")).toBeInTheDocument();
+  }, 90000);
+
+  it("报表使用页只展示访问统计与明细，点选报表可下钻", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-admin");
+    vi.mocked(api.me).mockResolvedValue(adminProfile);
+    vi.mocked(api.adminUsers).mockResolvedValue([
+      {
+        id: 9,
+        name: "示例用户",
+        external_id: "mock:EMP009",
+        department: "示例部门",
+        status: "active",
+        roles: ["viewer"],
+        attributes: {},
+      },
+    ]);
+    vi.mocked(api.adminUsageOverview).mockResolvedValue({
+      kpis: {
+        active_reports: { value: 2, previous: 1 },
+        report_opens: { value: 8, previous: 4 },
+        open_users: { value: 3, previous: 2 },
+        report_queries: { value: 6, previous: null },
+      },
+      by_day: [{ date: "2026-12-01", opens: 5, queries: 3 }],
+      reports: [
+        { report_key: "sales_overview", name: "销售月度概览", opens: 5, users: 2, queries: 4 },
+        { report_key: "stock_detail", name: "示例库存报表", opens: 2, users: 1, queries: 1 },
+      ],
+    });
+    vi.mocked(api.adminUsageEvents).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          report_key: "sales_overview",
+          report_name: "销售月度概览",
+          user_id: 9,
+          source: "portal",
+          created_at: "2026-12-01T09:30:00",
+        },
+        {
+          id: 2,
+          report_key: "sales_overview",
+          report_name: "销售月度概览",
+          user_id: null,
+          source: "share",
+          created_at: "2026-12-01T08:00:00",
+        },
+      ],
+      total: 2,
+    });
+    renderAt("/admin");
+
+    fireEvent.click(await screen.findByRole("button", { name: /运行与审计/ }, { timeout: 15000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "报表使用" }));
+    await waitFor(() => expect(api.adminUsageEvents).toHaveBeenCalled());
+    expect(api.adminAudit).not.toHaveBeenCalled();
+    expect(typeof vi.mocked(api.adminUsageOverview).mock.calls[0]?.[0]?.start).toBe("string");
+
+    expect(await screen.findByText("报表访问量", undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByText("访问人数")).toBeInTheDocument();
+    expect(screen.getByText("报表查询量")).toBeInTheDocument();
+    expect(screen.getByText("匿名访客")).toBeInTheDocument();
+    expect(screen.getByText("分享链接")).toBeInTheDocument();
+    expect(screen.getByText("示例用户")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /销售月度概览/ }));
+    await waitFor(() =>
+      expect(api.adminUsageOverview).toHaveBeenCalledWith(
+        expect.objectContaining({ report_key: "sales_overview" }),
+      ),
+    );
+    expect(api.adminUsageEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ report_key: "sales_overview", limit: 20, offset: 0 }),
+    );
   }, 90000);
 
   it("已下线报表的菜单里点上线会调用状态接口", async () => {

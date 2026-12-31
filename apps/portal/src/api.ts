@@ -334,6 +334,53 @@ export interface AuditStats {
   kpis?: AuditKpis;
 }
 
+export interface UsageKpis {
+  active_reports: AuditKpiValue;
+  report_opens: AuditKpiValue;
+  open_users: AuditKpiValue;
+  report_queries: AuditKpiValue;
+}
+
+export interface UsageDay {
+  date: string;
+  opens: number;
+  queries: number;
+}
+
+export interface UsageReportRow {
+  report_key: string;
+  name: string;
+  opens: number;
+  users: number;
+  queries: number;
+}
+
+export interface UsageOverview {
+  kpis: UsageKpis;
+  by_day: UsageDay[];
+  reports: UsageReportRow[];
+}
+
+export interface UsageEventItem {
+  id: number;
+  report_key: string;
+  report_name: string;
+  user_id: number | null;
+  source: string;
+  created_at: string | null;
+}
+
+export interface UsageEventPage {
+  items: UsageEventItem[];
+  total: number;
+}
+
+export interface UsageFilters {
+  report_key?: string;
+  start?: string;
+  end?: string;
+}
+
 export interface ApiToken {
   id: number;
   name: string;
@@ -627,6 +674,10 @@ export const api = {
     request<AuditPage>(`/api/admin/audit?${auditQueryString(params)}`),
   adminAuditStats: (filters: AuditFilters = {}) =>
     request<AuditStats>(`/api/admin/audit/stats?${auditQueryString(filters)}`),
+  adminUsageOverview: (filters: UsageFilters = {}) =>
+    request<UsageOverview>(`/api/admin/usage/overview?${auditQueryString(filters)}`),
+  adminUsageEvents: (params: UsageFilters & { limit?: number; offset?: number } = {}) =>
+    request<UsageEventPage>(`/api/admin/usage/events?${auditQueryString(params)}`),
   adminAuditExport: async (filters: AuditFilters = {}): Promise<Blob> => {
     const headers: Record<string, string> = {};
     const token = getToken();

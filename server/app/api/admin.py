@@ -123,6 +123,47 @@ class AuditStats(BaseModel):
     kpis: AuditKpis
 
 
+class UsageKpis(BaseModel):
+    active_reports: AuditKpiValue
+    report_opens: AuditKpiValue
+    open_users: AuditKpiValue
+    report_queries: AuditKpiValue
+
+
+class UsageDay(BaseModel):
+    date: str
+    opens: int
+    queries: int
+
+
+class UsageReportRow(BaseModel):
+    report_key: str
+    name: str
+    opens: int
+    users: int
+    queries: int
+
+
+class UsageOverview(BaseModel):
+    kpis: UsageKpis
+    by_day: list[UsageDay]
+    reports: list[UsageReportRow]
+
+
+class UsageEventItem(BaseModel):
+    id: int
+    report_key: str
+    report_name: str
+    user_id: int | None = None
+    source: str
+    created_at: str | None = None
+
+
+class UsageEventPage(BaseModel):
+    items: list[UsageEventItem]
+    total: int
+
+
 # 审计类别 → action 前缀，用于界面上的大类筛选与统计
 AUDIT_CATEGORIES: dict[str, tuple[str, ...]] = {
     "report": ("dashboard.", "asset."),
@@ -885,6 +926,238 @@ async def audit_stats(
         ],
         usage_by_day=usage_by_day,
         kpis=kpis,
+    )
+
+
+def _usage_conditions(
+    time_column,
+    report_column,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    report_key: str | None,
+) -> list:
+    conditions = _window_conditions(time_column, start_at, end_at)
+    if report_key:
+        conditions.append(report_column == report_key)
+    return conditions
+
+
+async def _report_usage_metrics(
+    db: AsyncSession,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    report_key: str | None,
+) -> dict[str, int]:
+    open_conds = _usage_conditions(
+        ReportEvent.created_at, ReportEvent.report_key, start_at, end_at, report_key
+    )
+    query_conds = _usage_conditions(
+        QueryLog.created_at, QueryLog.report_id, start_at, end_at, report_key
+    )
+    return {
+        "active_reports": await db.scalar(
+            select(func.count(func.distinct(ReportEvent.report_key))).where(*open_conds)
+        )
+        or 0,
+        "report_opens": await db.scalar(
+            select(func.count()).select_from(ReportEvent).where(*open_conds)
+        )
+        or 0,
+        "open_users": await db.scalar(
+            select(func.count(func.distinct(ReportEvent.user_id))).where(*open_conds)
+        )
+        or 0,
+        "report_queries": await db.scalar(
+            select(func.count()).select_from(QueryLog).where(*query_conds)
+        )
+        or 0,
+    }
+
+
+async def _report_usage_days(
+    db: AsyncSession,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    report_key: str | None,
+) -> list[UsageDay]:
+    open_conds = _usage_conditions(
+        ReportEvent.created_at, ReportEvent.report_key, start_at, end_at, report_key
+    )
+    query_conds = _usage_conditions(
+        QueryLog.created_at, QueryLog.report_id, start_at, end_at, report_key
+    )
+    open_day = func.date(ReportEvent.created_at)
+    query_day = func.date(QueryLog.created_at)
+    days: dict[str, list[int]] = {}
+    open_rows = (
+        await db.execute(select(open_day, func.count()).where(*open_conds).group_by(open_day))
+    ).all()
+    for day, count in open_rows:
+        if day is not None:
+            days.setdefault(str(day), [0, 0])[0] = count
+    query_rows = (
+        await db.execute(select(query_day, func.count()).where(*query_conds).group_by(query_day))
+    ).all()
+    for day, count in query_rows:
+        if day is not None:
+            days.setdefault(str(day), [0, 0])[1] = count
+    return [
+        UsageDay(date=day, opens=counts[0], queries=counts[1])
+        for day, counts in sorted(days.items())
+    ]
+
+
+async def _usage_report_ranking(
+    db: AsyncSession, start_at: datetime | None, end_at: datetime | None
+) -> list[UsageReportRow]:
+    open_conds = _window_conditions(ReportEvent.created_at, start_at, end_at)
+    query_conds = _window_conditions(QueryLog.created_at, start_at, end_at)
+    open_rows = (
+        await db.execute(
+            select(
+                ReportEvent.report_key,
+                func.count(),
+                func.count(func.distinct(ReportEvent.user_id)),
+            )
+            .where(*open_conds)
+            .group_by(ReportEvent.report_key)
+        )
+    ).all()
+    query_rows = (
+        await db.execute(
+            select(QueryLog.report_id, func.count())
+            .where(*query_conds)
+            .group_by(QueryLog.report_id)
+        )
+    ).all()
+    merged: dict[str, list[int]] = {}
+    for key, opens, users in open_rows:
+        if key:
+            merged.setdefault(key, [0, 0, 0])[:2] = [opens, users]
+    for key, queries in query_rows:
+        if key:
+            merged.setdefault(key, [0, 0, 0])[2] = queries
+    keys = sorted(merged, key=lambda key: (-merged[key][0], -merged[key][2], key))[:50]
+    names = (
+        dict(
+            (
+                await db.execute(
+                    select(Dashboard.report_key, Dashboard.name).where(
+                        Dashboard.report_key.in_(keys)
+                    )
+                )
+            ).all()
+        )
+        if keys
+        else {}
+    )
+    return [
+        UsageReportRow(
+            report_key=key,
+            name=names.get(key, key),
+            opens=merged[key][0],
+            users=merged[key][1],
+            queries=merged[key][2],
+        )
+        for key in keys
+    ]
+
+
+@router.get("/usage/overview", response_model=UsageOverview)
+async def usage_overview(
+    report_key: str | None = Query(default=None, max_length=128),
+    start: str | None = Query(default=None, max_length=40),
+    end: str | None = Query(default=None, max_length=40),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> UsageOverview:
+    """报表使用概览：KPI/趋势可限定单报表，排行始终展示全部报表便于切换。"""
+    start_at = _parse_audit_time(start)
+    end_at = _parse_audit_time(end)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    window_end = end_at if end_at is not None else now
+    prev_start: datetime | None = None
+    if start_at is not None and window_end > start_at:
+        prev_start = start_at - (window_end - start_at)
+    current = await _report_usage_metrics(db, start_at, window_end, report_key)
+    previous = (
+        await _report_usage_metrics(db, prev_start, start_at, report_key)
+        if prev_start is not None
+        else None
+    )
+    return UsageOverview(
+        kpis=UsageKpis(
+            **{
+                key: AuditKpiValue(
+                    value=value,
+                    previous=None if previous is None else previous[key],
+                )
+                for key, value in current.items()
+            }
+        ),
+        by_day=await _report_usage_days(db, start_at, window_end, report_key),
+        reports=await _usage_report_ranking(db, start_at, window_end),
+    )
+
+
+@router.get("/usage/events", response_model=UsageEventPage)
+async def usage_events(
+    report_key: str | None = Query(default=None, max_length=128),
+    start: str | None = Query(default=None, max_length=40),
+    end: str | None = Query(default=None, max_length=40),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(admin_only),
+) -> UsageEventPage:
+    """报表访问明细：仅来自 ReportEvent（门户打开 / 分享链接），不含保存、生成、撤销等操作。"""
+    start_at = _parse_audit_time(start)
+    end_at = _parse_audit_time(end)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    conditions = _usage_conditions(
+        ReportEvent.created_at,
+        ReportEvent.report_key,
+        start_at,
+        end_at if end_at is not None else now,
+        report_key,
+    )
+    total = await db.scalar(select(func.count()).select_from(ReportEvent).where(*conditions)) or 0
+    rows = (
+        await db.scalars(
+            select(ReportEvent)
+            .where(*conditions)
+            .order_by(ReportEvent.created_at.desc(), ReportEvent.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    keys = {row.report_key for row in rows if row.report_key}
+    names = (
+        dict(
+            (
+                await db.execute(
+                    select(Dashboard.report_key, Dashboard.name).where(
+                        Dashboard.report_key.in_(keys)
+                    )
+                )
+            ).all()
+        )
+        if keys
+        else {}
+    )
+    return UsageEventPage(
+        items=[
+            UsageEventItem(
+                id=row.id,
+                report_key=row.report_key,
+                report_name=names.get(row.report_key, row.report_key),
+                user_id=row.user_id,
+                source=row.source,
+                created_at=row.created_at.isoformat() if row.created_at else None,
+            )
+            for row in rows
+        ],
+        total=total,
     )
 
 
